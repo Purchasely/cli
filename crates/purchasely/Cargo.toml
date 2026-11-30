@@ -19,3 +19,4 @@ libc = "0.2"
 webpki-roots = "=1.0.12"
 webpki-root-certs = "=1.0.12"
 rustls-pki-types = { version = "1", features = ["std"] }
+sha1 = "0.10"

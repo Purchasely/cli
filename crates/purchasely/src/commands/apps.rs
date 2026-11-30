@@ -16,26 +16,24 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-fn applications(action: &str) -> Result<spec::Command, CliError> {
+fn generated(resource: &str, action: &str) -> Result<spec::Command, CliError> {
     spec::derive_commands(&spec::embedded_spec().1)
         .into_iter()
-        .find(|c| c.resource == "applications" && c.action == action)
-        .ok_or_else(|| {
-            usage(format!(
-                "applications {action} is missing from the API spec"
-            ))
-        })
+        .find(|c| c.resource == resource && c.action == action)
+        .ok_or_else(|| usage(format!("{resource} {action} is missing from the API spec")))
 }
 
-/// One read of the applications of the key. `Some(body)` when the answer is a success.
-fn read(
+/// One Management read: the body of a 2xx answer, the error of any other.
+pub(crate) fn read(
     rt: &Runtime,
     p: &Parsed,
+    resource: &str,
     action: &str,
     values: BTreeMap<String, Value>,
 ) -> Result<Value, CliError> {
     let ctx = exec::context(rt, &Globals::from(p))?;
-    let built = request::build_request(&applications(action)?, &values, &ctx.env, None, None)?;
+    let built =
+        request::build_request(&generated(resource, action)?, &values, &ctx.env, None, None)?;
     let response = exec::read_request(
         rt,
         &ctx,
@@ -68,7 +66,7 @@ pub fn first_app(rt: &Runtime, p: &Parsed) -> Result<Option<String>, CliError> {
         ),
         ("per_page".into(), Value::Number(1.0)),
     ]);
-    let body = read(rt, p, "list", values)?;
+    let body = read(rt, p, "applications", "list", values)?;
     Ok(match &body {
         Value::Object(items) => items
             .iter()
@@ -97,6 +95,7 @@ fn use_app(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             read(
                 rt,
                 p,
+                "applications",
                 "get",
                 BTreeMap::from([("application_id".into(), Value::from(id.clone()))]),
             )?;

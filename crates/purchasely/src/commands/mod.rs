@@ -19,6 +19,7 @@ pub mod dashboard;
 pub mod demo;
 pub mod doctor;
 pub mod games;
+pub mod products;
 pub mod reference;
 pub mod search;
 pub mod update;

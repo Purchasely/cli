@@ -219,28 +219,41 @@ mod tests {
     }
 }
 
-/// A runtime on a host that records its requests and answers each applications list with one app.
+/// A runtime on a host that records its requests. Each applications list answers with one app; a test adds
+/// `(url part, status, body)` answers, the first match wins.
 #[cfg(test)]
 pub(crate) mod testkit {
     use crate::core::{deps::*, runtime::Runtime};
     use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc};
 
     pub type Log = Rc<RefCell<Vec<String>>>;
+    pub type Requests = Rc<RefCell<Vec<Request>>>;
+    pub type Answer = (&'static str, u16, &'static str);
     struct Rec {
         urls: Log,
+        reqs: Requests,
         out: Log,
+        answers: Vec<Answer>,
         now: std::cell::Cell<i64>,
     }
     impl Host for Rec {
         fn fetch(&self, r: Request) -> Result<Response, NetError> {
             self.urls.borrow_mut().push(r.url.clone());
-            let body = if r.url.contains("/applications?") || r.url.ends_with("/applications") {
-                r#"{"mobile_applications":[{"id":"app_first","name":"First"}]}"#
-            } else {
-                "{}"
+            self.reqs.borrow_mut().push(r.clone());
+            let found = self
+                .answers
+                .iter()
+                .find(|(part, _, _)| r.url.contains(part));
+            let (status, body) = match found {
+                Some((_, status, body)) => (*status, *body),
+                None if r.url.contains("/applications?") || r.url.ends_with("/applications") => (
+                    200,
+                    r#"{"mobile_applications":[{"id":"app_first","name":"First"}]}"#,
+                ),
+                None => (200, "{}"),
             };
             Ok(Response {
-                status: 200,
+                status,
                 headers: vec![],
                 body: body.as_bytes().to_vec(),
             })
@@ -280,6 +293,14 @@ pub(crate) mod testkit {
     }
     /// The runtime, the URLs it fetched and what it printed. `config` is the text of `config.json`.
     pub fn runtime(env: &[(&str, &str)], config: Option<&str>) -> (Runtime, Log, Log) {
+        let (rt, urls, _, out) = runtime_with(env, config, vec![]);
+        (rt, urls, out)
+    }
+    pub fn runtime_with(
+        env: &[(&str, &str)],
+        config: Option<&str>,
+        answers: Vec<Answer>,
+    ) -> (Runtime, Log, Requests, Log) {
         let root = std::env::temp_dir().join(format!(
             "testkit-{}-{:?}",
             std::process::id(),
@@ -290,7 +311,7 @@ pub(crate) mod testkit {
         if let Some(config) = config {
             std::fs::write(root.join("config.json"), config).unwrap();
         }
-        let (urls, out) = (Log::default(), Log::default());
+        let (urls, out, reqs) = (Log::default(), Log::default(), Requests::default());
         let mut env: BTreeMap<String, String> = env
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
@@ -299,7 +320,9 @@ pub(crate) mod testkit {
         let d = Deps {
             host: Box::new(Rec {
                 urls: urls.clone(),
+                reqs: reqs.clone(),
                 out: out.clone(),
+                answers,
                 now: std::cell::Cell::new(1_000_000),
             }),
             env,
@@ -318,6 +341,6 @@ pub(crate) mod testkit {
             stdin_tty: false,
             columns: None,
         };
-        (Runtime::new(d), urls, out)
+        (Runtime::new(d), urls, reqs, out)
     }
 }

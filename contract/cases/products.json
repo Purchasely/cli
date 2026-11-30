@@ -1,0 +1,316 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "products",
+            "show",
+            "prod_1"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"product\":{\"id\":\"prod_1\",\"name\":\"Pro\"}}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/products/prod_1"
+            },
+            {
+              "at": 1700000001250,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"plans\":[{\"vendor_id\":\"monthly\",\"stores\":{\"app_store\":{\"store_product_id\":\"x\"},\"play_store\":null,\"stripe\":[]}}]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/plans?product_id=prod_1"
+            },
+            {
+              "at": 1700000002500,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"status\":\"ready\",\"stale\":false,\"pricings\":[{\"plan_vendor_id\":\"monthly\",\"platform\":\"APPLE_APP_STORE\",\"country\":\"US\",\"currency\":\"USD\",\"price\":4.99,\"promo_offer_vendor_id\":null}]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/plan_pricings?country=US&platform=APPLE_APP_STORE&product_id=prod_1"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030333735302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000003750,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f70726f64756374732f7b69647d222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2233316636386161392d306564612d343639372d386362632d386233363065323764396435227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c616e73222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2261336332663538642d646433302d346535332d623134312d313564373432363837313439227d0a7b227473223a22323032332d31312d31345432323a31333a32322e3530305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c616e5f70726963696e6773222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2234313563373632312d356264302d343064392d613234362d383333633063326634653137227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/products/{id}\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/plans\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n{\"ts\":\"2023-11-14T22:13:22.500Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/plan_pricings\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID3>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"product\": {\n    \"id\": \"prod_1\",\n    \"name\": \"Pro\"\n  },\n  \"country\": \"US\",\n  \"plans\": [\n    {\n      \"vendor_id\": \"monthly\",\n      \"stores\": {\n        \"app_store\": {\n          \"store_product_id\": \"x\"\n        },\n        \"play_store\": null,\n        \"stripe\": []\n      },\n      \"prices\": [\n        {\n          \"plan_vendor_id\": \"monthly\",\n          \"platform\": \"APPLE_APP_STORE\",\n          \"country\": \"US\",\n          \"currency\": \"USD\",\n          \"price\": 4.99,\n          \"promo_offer_vendor_id\": null\n        }\n      ]\n    }\n  ]\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000002500,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "products::products show > joins the prices of each plan and keeps stores raw"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "products",
+            "show",
+            "prod_1",
+            "--country",
+            "fr"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"product\":{\"id\":\"prod_1\",\"name\":\"Pro\"}}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/products/prod_1"
+            },
+            {
+              "at": 1700000001250,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"plans\":[{\"vendor_id\":\"monthly\",\"stores\":{\"app_store\":{\"store_product_id\":\"x\"},\"play_store\":null,\"stripe\":[]}}]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/plans?product_id=prod_1"
+            },
+            {
+              "at": 1700000002500,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; products show; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"status\":\"pending\",\"pricings\":[]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/plan_pricings?country=FR&platform=APPLE_APP_STORE&product_id=prod_1"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030333735302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000003750,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f70726f64756374732f7b69647d222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2263663837616432302d663334632d346535382d623063372d363732663334353037323031227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c616e73222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2239373565636532332d303362652d346332302d616636632d393535656537636230623631227d0a7b227473223a22323032332d31312d31345432323a31333a32322e3530305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c616e5f70726963696e6773222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2263396663306538342d386434302d346430322d623531372d353434363137646565643964227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/products/{id}\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/plans\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n{\"ts\":\"2023-11-14T22:13:22.500Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/plan_pricings\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID3>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"product\": {\n    \"id\": \"prod_1\",\n    \"name\": \"Pro\"\n  },\n  \"country\": \"FR\",\n  \"plans\": [\n    {\n      \"vendor_id\": \"monthly\",\n      \"stores\": {\n        \"app_store\": {\n          \"store_product_id\": \"x\"\n        },\n        \"play_store\": null,\n        \"stripe\": []\n      },\n      \"prices\": \"pending\"\n    }\n  ]\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000002500,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "products::products show > a pending answer marks the prices pending"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "products",
+            "show",
+            "prod_1",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 2,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"products show sends several reads: use --dry-run on products get and plans list instead.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "products::products show > --dry-run is refused before any request"
+    }
+  ]
+}

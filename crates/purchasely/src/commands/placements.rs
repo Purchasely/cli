@@ -99,8 +99,17 @@ pub fn summarize(body: &Value) -> Value {
     let Some(presentation) = presentation else {
         return Value::Object(vec![("result".into(), Value::from("none".to_owned()))]);
     };
-    let fallback = matches!(get(presentation, "is_fallback"), Some(Value::Bool(true)));
-    let result = if fallback { "fallback" } else { "served" };
+    // The SDK order: a client paywall, then a deactivated placement, then the fallback.
+    let flag = |k: &str, v: bool| matches!(get(presentation, k), Some(Value::Bool(b)) if *b == v);
+    let result = if flag("is_client", true) {
+        "client"
+    } else if flag("has_paywall", false) {
+        "none"
+    } else if flag("is_fallback", true) {
+        "fallback"
+    } else {
+        "served"
+    };
     Value::Object(vec![
         ("result".into(), Value::from(result.to_owned())),
         (
@@ -301,7 +310,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
         "the anonymous user of the call. Default: one fixed id derived from the app id",
     ));
     leaf = leaf.after_help(
-        "\nSends the call that the SDK sends, with the SDK key and the package id of the app, and a fixed test identity.\nThe screen JSON is never printed. result is served, fallback or none. A/B tests bucket by identity: the\ndefault identity gives the same variant on each run, which may differ from a real user.\n\nExample:\n  purchasely placements preview onboarding --platform ios\n",
+        "\nSends the call that the SDK sends, with the SDK key and the package id of the app, and a fixed test identity.\nThe screen JSON is never printed. result is served, fallback, client (the app draws its own paywall) or none. A/B tests bucket by identity: the\ndefault identity gives the same variant on each run, which may differ from a real user.\n\nExample:\n  purchasely placements preview onboarding --platform ios\n",
     );
     runtime::group(program, "placements")
         .commands
@@ -367,22 +376,25 @@ mod tests {
 
     #[test]
     fn preview_reports_none_and_fallback() {
-        let none = summarize(&json::parse(r#"{"presentation":null}"#).unwrap());
+        let result = |body: &str| {
+            let v = summarize(&json::parse(body).unwrap());
+            get(&v, "result").and_then(Value::as_str).unwrap()
+        };
+        assert_eq!(result(r#"{}"#), "none");
+        assert_eq!(result(r#"{"presentation":null}"#), "none");
+        assert_eq!(result(r#"{"presentation":{"has_paywall":false}}"#), "none");
+        assert_eq!(result(r#"{"presentation":{"is_client":true}}"#), "client");
         assert_eq!(
-            get(&none, "result").and_then(Value::as_str).as_deref(),
-            Some("none")
-        );
-        let fallback = summarize(
-            &json::parse(r#"{"presentation":{"id":"pres_f","is_fallback":true}}"#).unwrap(),
+            result(r#"{"presentation":{"is_client":true,"has_paywall":false}}"#),
+            "client"
         );
         assert_eq!(
-            get(&fallback, "result").and_then(Value::as_str).as_deref(),
-            Some("fallback")
+            result(r#"{"presentation":{"id":"pres_f","is_fallback":true}}"#),
+            "fallback"
         );
-        let served = summarize(&json::parse(r#"{"presentation":{"id":"pres_s"}}"#).unwrap());
         assert_eq!(
-            get(&served, "result").and_then(Value::as_str).as_deref(),
-            Some("served")
+            result(r#"{"presentation":{"id":"pres_s","has_paywall":true}}"#),
+            "served"
         );
     }
 

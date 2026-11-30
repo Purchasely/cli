@@ -1,5 +1,6 @@
 //! Owner: P0
 pub mod ai;
+pub mod app;
 pub mod breaker;
 pub mod config;
 pub mod credentials;

@@ -72,6 +72,11 @@ impl Runtime {
                         }
                     }
                     "write_allowlist" => cfg.write_allowlist = Some(value),
+                    "default_app" => {
+                        if let super::json::Value::Object(_) = value {
+                            cfg.default_app = Some(value);
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -191,7 +196,10 @@ pub fn group<'a>(program: &'a mut Command, name: &str) -> &'a mut Command {
 
 pub fn add_globals(command: &mut Command) {
     command.options.extend([
-        OptionDef::value("--output <format>", "json (default) or table"),
+        OptionDef::value(
+            "--output <format>",
+            "json or table. Default: table in a terminal, json when piped, with --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI. Use --output json to force json",
+        ),
         OptionDef::value("--env <env>", "prod or staging. Mandatory for writes"),
         OptionDef::boolean("--dry-run", "print the request without sending it"),
         OptionDef::boolean("--yes", "accept the confirmation prompt of a risky change"),
@@ -283,6 +291,31 @@ mod tests {
             stdin_tty: false,
             columns: None,
         })
+    }
+
+    #[test]
+    fn default_app_survives_a_second_process() {
+        let dir = std::env::temp_dir().join(format!("default-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let new_runtime = || {
+            let mut rt = runtime(&[]);
+            rt.d.config_dir = dir.clone();
+            Runtime::new(rt.d)
+        };
+        crate::core::config::set_default_app(&dir, "prod", Some("app_prod")).unwrap();
+        crate::core::config::set_default_app(&dir, "staging", Some("app_stg")).unwrap();
+        let second = new_runtime();
+        let saved = |rt: &Runtime, env: &str| {
+            rt.cfg
+                .default_app
+                .as_ref()
+                .and_then(|v| crate::core::app::member(v, env))
+        };
+        assert_eq!(saved(&second, "prod"), Some("app_prod".to_owned()));
+        assert_eq!(saved(&second, "staging"), Some("app_stg".to_owned()));
+        crate::core::config::set_default_app(&dir, "prod", None).unwrap();
+        assert_eq!(saved(&new_runtime(), "prod"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

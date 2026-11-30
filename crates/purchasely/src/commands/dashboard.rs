@@ -2,6 +2,7 @@
 use crate::{
     cli::{Command, Parsed},
     core::{
+        app,
         errors::{self, CliError, EXIT},
         http::{self, Ctx, HttpRequest},
         json::{self, Value},
@@ -190,9 +191,16 @@ fn read(
 }
 
 fn summary(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
-    let app = p
-        .opt("app")
-        .ok_or_else(|| errors::usage("dashboard summary needs --app <app_id>."))?;
+    let resolved = resolve(rt, p)?;
+    let unresolved = resolved.is_none();
+    let app = resolved.as_deref().unwrap_or("{application_id}");
+    if unresolved && !p.flag("dry-run") {
+        return Err(CliError::new(
+            EXIT::NOT_FOUND,
+            "NOT_FOUND",
+            vec!["No application found for this key.".into()],
+        ));
+    }
     let days_text = p.opt("days").unwrap_or("30");
     let days = days_text
         .parse::<u32>()
@@ -231,7 +239,10 @@ fn summary(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
                 )?;
                 Ok(Value::Object(vec![
                     ("method".into(), Value::from("GET".to_owned())),
-                    ("url".into(), Value::from(built.url)),
+                    (
+                        "url".into(),
+                        Value::from(app::unresolved_target(&built.url)),
+                    ),
                     (
                         "headers".into(),
                         Value::Object(vec![
@@ -303,8 +314,7 @@ fn summary(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
         ("Paywall unique viewers", kpi, &viewers),
         ("Conversions", sum(&conversions), &conversions),
     ];
-    let output = p.opt("output").unwrap_or("json");
-    if output == "table" {
+    if output::wants_table(&rt.d, p.opt("output"), p.opt("out")) {
         let name_width = panels
             .iter()
             .map(|(name, _, _)| name.len())
@@ -454,6 +464,62 @@ fn list_value(name: &str) -> Value {
         ])
     }));
     Value::Array(rows)
+}
+
+enum Bare {
+    List,
+    Summary(String),
+}
+
+/// Bare `dashboard`: the JSON list for a script, the summary of the resolved app for a person.
+fn bare_target(rt: &Runtime, p: &Parsed) -> Result<Bare, CliError> {
+    if !output::wants_table(&rt.d, p.opt("output"), p.opt("out")) {
+        return Ok(Bare::List);
+    }
+    match resolve(rt, p)? {
+        Some(app) => Ok(Bare::Summary(app)),
+        None => Err(CliError::new(
+            EXIT::NOT_FOUND,
+            "NOT_FOUND",
+            vec!["No application found for this key.".into()],
+        )),
+    }
+}
+
+/// The app of a dashboard command: `--app`, then the saved levels, then (not for a dry run) the first app.
+fn resolve(rt: &Runtime, p: &Parsed) -> Result<Option<String>, CliError> {
+    let env = rt.env(p.opt("env"))?;
+    let mode = if p.flag("dry-run") {
+        app::Mode::DryRun
+    } else {
+        app::Mode::Read
+    };
+    let found = app::resolve_app(&rt.d.env, &rt.cfg, p.opt("app"), &env, mode, || {
+        super::apps::first_app(rt, p)
+    })?;
+    Ok(found.map(|a| {
+        if a.source != "flag" {
+            rt.d.host
+                .stderr(&format!("app={} source={}\n", a.id, a.source));
+        }
+        a.id
+    }))
+}
+
+fn bare(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
+    match bare_target(rt, p)? {
+        Bare::List => {
+            rt.d.host.stdout(
+                &(json::stringify_pretty(&list_value(&rt.d.name)).unwrap_or_default() + "\n"),
+            );
+            Ok(())
+        }
+        Bare::Summary(app) => {
+            let mut args = p.clone();
+            args.options.insert("app".into(), vec![app]);
+            summary(rt, &args)
+        }
+    }
 }
 
 fn print_list_only(output: Option<&str>, terminal: bool) -> bool {
@@ -658,7 +724,7 @@ fn menu(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
         &rt.d,
         &value,
         &EmitOptions {
-            table: p.opt("output").unwrap_or("table") == "table",
+            table: p.opt("output").unwrap_or("table") == "table", // the interactive menu only
             width: rt.d.columns.unwrap_or(120) as usize,
             ..EmitOptions::default()
         },
@@ -721,19 +787,28 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     runtime::add_globals(&mut group);
     group = group.option(crate::cli::OptionDef::value(
         "--app <app_id>",
-        "application public id. Without it, a menu shows the apps of the key",
+        "application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps use`, then the first app of the key",
     ));
     group = group.after_help(format!(
-        "\nWithout a subcommand, an interactive terminal shows a menu of the dashboards, then runs the chosen one for the last 30 days, as a table.\nThe menu leaves out the dashboards that need another flag (funnel, flow-paths): run them by name.\nWith --output json, or without a terminal, it prints the list of all the dashboards as JSON, with their required flags, and sends no request.\n\nExample:\n  {} dashboard --output json | jq -r '.[].command'\n",
+        "\nWithout a subcommand, a person at a terminal gets the summary of the app, as a table.\nWith --output json, or when the output is piped or run by an agent or CI, it prints the list of all the dashboards as JSON, with their required flags, and sends no request.\n`dashboard pick` opens a menu of the apps and the dashboards. The menu leaves out the dashboards that need another flag (funnel, flow-paths): run them by name.\n\nExample:\n  {} dashboard --output json | jq -r '.[].command'\n",
         rt.d.name
     ));
+    let mut pick = Command::new("pick").description(
+        "Interactive menu: choose an app, then a dashboard, and run it for the last 30 days",
+    );
+    runtime::add_globals(&mut pick);
+    pick.options.push(crate::cli::OptionDef::value(
+        "--app <app_id>",
+        "application public id (skips the app menu)",
+    ));
+    group.commands.push(pick.action(|p, rt| menu(rt, p)));
     let mut summary_command = Command::new("summary").description(
         "Analytics dashboard of an app: MRR, subscriptions, viewers, conversions with trend charts",
     );
     runtime::add_globals(&mut summary_command);
     summary_command.options.push(crate::cli::OptionDef::value(
         "--app <app_id>",
-        "application public id (required)",
+        "application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps use`, then the first app of the key",
     ));
     summary_command.options.push(
         crate::cli::OptionDef::value("--days <n>", "number of days up to today, from 2 to 730")
@@ -748,7 +823,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
         .push(summary_command.action(|p, rt| summary(rt, p)));
     // TS `menuGroup`: `.helpCommand(true)` and `.enablePositionalOptions()`.
     group = group
-        .action(|p, rt| menu(rt, p))
+        .action(|p, rt| bare(rt, p))
         .help_command(true)
         .positional_options();
     if let Some(existing) = program.commands.iter_mut().find(|c| c.name == "dashboard") {
@@ -760,6 +835,31 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
 
 #[cfg(test)]
 mod tests {
+    use super::{Bare, bare_target};
+    use crate::core::app::testkit::runtime;
+
+    #[test]
+    fn bare_pipe_prints_list() {
+        let (rt, _, _) = runtime(&[("PWD", "/nonexistent-purchasely-dir")], None);
+        let p = crate::cli::Parsed::default();
+        assert!(matches!(bare_target(&rt, &p), Ok(Bare::List)));
+    }
+
+    #[test]
+    fn bare_tty_runs_summary_of_default_app() {
+        let (mut rt, urls, _) = runtime(
+            &[("PWD", "/nonexistent-purchasely-dir")],
+            Some(r#"{"default_app":{"prod":"app_saved"}}"#),
+        );
+        rt.d.stdout_tty = true;
+        rt.d.stdin_tty = true;
+        let p = crate::cli::Parsed::default();
+        assert!(matches!(bare_target(&rt, &p), Ok(Bare::Summary(id)) if id == "app_saved"));
+        assert!(urls.borrow().is_empty());
+        let mut json = p.clone();
+        json.options.insert("output".into(), vec!["json".into()]);
+        assert!(matches!(bare_target(&rt, &json), Ok(Bare::List)));
+    }
     #[test]
     fn sparkline_scales_values_and_keeps_flat_series_low() {
         assert_eq!(super::sparkline(&[1.0, 2.0, 3.0]), "▁▄▇");

@@ -166,7 +166,7 @@ fn usage(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         &rt.d,
         &result,
         &EmitOptions {
-            table: p.opt("output") == Some("table"),
+            table: crate::core::output::wants_table(&rt.d, p.opt("output"), p.opt("out")),
             out: p.opt("out").map(str::to_owned),
             env,
             key: credential.map(|credential| credential.key),

@@ -198,6 +198,21 @@ pub fn cache_dir_for(d: &Deps, env: &str, key: Option<&str>) -> std::path::PathB
     }
     dir
 }
+/// Table or JSON. `--output` wins. `--out` means JSON. Else a table only for a person at a terminal:
+/// stdout and stdin are terminals, and the caller is no known agent and no CI. Stderr is not part of the rule.
+pub fn wants_table(d: &Deps, output: Option<&str>, out: Option<&str>) -> bool {
+    match output {
+        Some(format) => format == "table",
+        None => {
+            let runner = super::http::runner(d);
+            out.is_none()
+                && d.stdout_tty
+                && d.stdin_tty
+                && !runner.starts_with("agent:")
+                && runner != "ci"
+        }
+    }
+}
 #[derive(Clone, Debug, Default)]
 pub struct EmitOptions {
     pub table: bool,
@@ -310,6 +325,71 @@ mod tests {
                 .starts_with("a")
         );
         assert!(table("[1]").is_none());
+    }
+    fn tty_deps(stdout: bool, stdin: bool, env: &[(&str, &str)]) -> Deps {
+        let mut d = crate::commands::ai::tests::test_deps();
+        d.stdout_tty = stdout;
+        d.stdin_tty = stdin;
+        d.env = env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        d
+    }
+    #[test]
+    fn wants_table_tty_human() {
+        assert!(wants_table(&tty_deps(true, true, &[]), None, None));
+    }
+    #[test]
+    fn wants_table_pipe_is_json() {
+        assert!(!wants_table(&tty_deps(false, true, &[]), None, None));
+    }
+    #[test]
+    fn wants_table_agent_env_is_json() {
+        for var in [
+            "CLAUDECODE",
+            "CODEX_THREAD_ID",
+            "GEMINI_CLI",
+            "CURSOR_AGENT",
+        ] {
+            assert!(!wants_table(
+                &tty_deps(true, true, &[(var, "1")]),
+                None,
+                None
+            ));
+        }
+    }
+    #[test]
+    fn wants_table_ci_is_json() {
+        assert!(!wants_table(
+            &tty_deps(true, true, &[("CI", "true")]),
+            None,
+            None
+        ));
+    }
+    #[test]
+    fn wants_table_explicit_flag_wins() {
+        let pipe = tty_deps(false, false, &[("CI", "1")]);
+        assert!(wants_table(&pipe, Some("table"), None));
+        assert!(!wants_table(&tty_deps(true, true, &[]), Some("json"), None));
+    }
+    #[test]
+    fn wants_table_out_file_is_json() {
+        assert!(!wants_table(
+            &tty_deps(true, true, &[]),
+            None,
+            Some("a.json")
+        ));
+    }
+    #[test]
+    fn wants_table_stderr_redirected_is_table() {
+        let mut d = tty_deps(true, true, &[]);
+        d.is_tty = false; // is_tty needs stderr; the table rule ignores it
+        assert!(wants_table(&d, None, None));
+    }
+    #[test]
+    fn wants_table_stdin_redirected_is_json() {
+        assert!(!wants_table(&tty_deps(true, false, &[]), None, None));
     }
     #[test]
     fn out_file_failure_is_an_error() {

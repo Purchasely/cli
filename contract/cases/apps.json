@@ -1,0 +1,623 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "apps",
+            "use",
+            "app_1",
+            "--env",
+            "prod"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; applications use; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"id\":\"app_1\"}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "config"
+              },
+              {
+                "directory": false,
+                "hex": "7b0a20202264656661756c745f617070223a207b0a202020202270726f64223a20226170705f31220a20207d0a7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\n  \"default_app\": {\n    \"prod\": \"app_1\"\n  }\n}\n"
+              },
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2239613535663734642d623134362d343866622d613164652d373634313435626465313333227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"env\": \"prod\",\n  \"default_app\": \"app_1\"\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::apps use > saves the default app of the env after one applications get"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "apps",
+            "use",
+            "--clear",
+            "--env",
+            "prod"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "config"
+              },
+              {
+                "directory": false,
+                "hex": "7b7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              }
+            ]
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"env\": \"prod\",\n  \"default_app\": null\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::apps use > --clear removes the saved app and sends no request"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "list"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements list; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"placements\":[]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_saved/placements"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_saved source=config\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 493,
+                "path": "config"
+              },
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              },
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c6163656d656e7473222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2237376264343734612d303564362d343530622d386538332d613166343130613861333565227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/placements\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              }
+            ]
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"placements\": []\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::default app > a read without --app uses the saved app of the env and says so on stderr"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "list"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements list; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"placements\":[]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_env/placements"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_env",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_env source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 493,
+                "path": "config"
+              },
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              },
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c6163656d656e7473222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2233666562633061392d383230372d346239332d613437312d316535393864343437373837227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/placements\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              }
+            ]
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"placements\": []\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::default app > PURCHASELY_APP beats the saved app"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "list"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements list; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"mobile_applications\":[{\"id\":\"app_first\"}]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications?fields[]=id&per_page=1"
+            },
+            {
+              "at": 1700000001250,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements list; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"placements\":[]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_first/placements"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_first source=first\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030323530302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000002500,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e73222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2238626435636435612d316230382d343230332d623935662d656635346637366631383135227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c6163656d656e7473222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2233383464353535612d396535312d343165312d613665312d353937346236386637353861227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/placements\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"placements\": []\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000001250,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::default app > a read with no app source uses the first app of the key"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "list",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"GET\",\n  \"url\": \"https://api.purchasely.io/management/v1/placements\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <redacted>\",\n    \"Accept\": \"application/json\",\n    \"User-Agent\": \"purchasely-cli/<VERSION> (-; -; placements list; script)\"\n  },\n  \"body\": null\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::default app > a dry run without an app sends no request"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "delete",
+            "--env",
+            "staging",
+            "--id",
+            "p"
+          ],
+          "calls": [],
+          "code": 2,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=staging surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--app is required for placements delete.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 493,
+                "path": "config"
+              },
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2264656661756c745f617070223a7b2270726f64223a226170705f7361766564227d7d0a",
+                "mode": 384,
+                "path": "config/config.json",
+                "text": "{\"default_app\":{\"prod\":\"app_saved\"}}\n"
+              }
+            ]
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "apps::default app > a write without an app is refused even with a saved app of another env"
+    }
+  ]
+}

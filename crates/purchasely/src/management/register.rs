@@ -7,6 +7,7 @@ use super::{
 use crate::{
     cli::{Command, OptionDef, Parsed},
     core::{
+        app,
         errors::CliError,
         json::Value,
         runtime::{Runtime, add_globals},
@@ -181,8 +182,37 @@ fn find_param<'a>(command: &'a Generated, name: &str) -> Option<&'a Param> {
 /// TS `runOp`: the values of the options, the body, then one Management request.
 fn run_op(rt: &mut Runtime, c: &Generated, p: &Parsed) -> Result<(), CliError> {
     let mut values = BTreeMap::new();
+    let mut unresolved = false;
     if let Some(app) = p.opt("app") {
         values.insert("application_id".to_owned(), Value::from(app.to_owned()));
+    } else if let Some(op) = &c.app_op {
+        let env = rt.env(p.opt("env"))?;
+        let mode = if op.method != "GET" {
+            app::Mode::Write
+        } else if p.flag("dry-run") {
+            app::Mode::DryRun
+        } else {
+            app::Mode::Read
+        };
+        let found = app::resolve_app(&rt.d.env, &rt.cfg, None, &env, mode, || {
+            crate::commands::apps::first_app(rt, p)
+        })?;
+        match found {
+            Some(app) => {
+                rt.d.host
+                    .stderr(&format!("app={} source={}\n", app.id, app.source));
+                values.insert("application_id".to_owned(), Value::from(app.id));
+            }
+            // A dry run names an app-only target `{application_id}`; a dual-form one shows the global request.
+            None if mode == app::Mode::DryRun && c.global_op.is_none() => {
+                unresolved = true;
+                values.insert(
+                    "application_id".to_owned(),
+                    Value::from("{application_id}".to_owned()),
+                );
+            }
+            None => {}
+        }
     }
     for option in &c.options {
         // Only a flag given on the command line: the parser fills an absent boolean with false, commander does not.
@@ -213,7 +243,11 @@ fn run_op(rt: &mut Runtime, c: &Generated, p: &Parsed) -> Result<(), CliError> {
     let not_found = not_found(c, &values);
     let command = c.clone();
     let build = move |env: &str, token: Option<&str>| {
-        request::build_request(&command, &values, env, data.as_deref(), token)
+        let mut built = request::build_request(&command, &values, env, data.as_deref(), token)?;
+        if unresolved {
+            built.url = app::unresolved_target(&built.url);
+        }
+        Ok(built)
     };
     exec::execute(
         rt,
@@ -248,4 +282,80 @@ fn not_found(c: &Generated, values: &BTreeMap<String, Value>) -> Option<String> 
         naming::singular(&c.resource),
         app.map(|a| format!(" in app {a}")).unwrap_or_default()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::app::testkit::runtime;
+
+    fn command(resource: &str, action: &str) -> Generated {
+        spec::derive_commands(&spec::embedded_spec().1)
+            .into_iter()
+            .find(|c| c.resource == resource && c.action == action)
+            .unwrap()
+    }
+    fn parsed(flags: &[(&str, &str)]) -> Parsed {
+        let mut p = Parsed::default();
+        for (k, v) in flags {
+            p.options.insert((*k).into(), vec![(*v).into()]);
+        }
+        p
+    }
+
+    #[test]
+    fn dual_form_read_without_default_uses_first_app() {
+        let (mut rt, urls, _) = runtime(&[("PWD", "/nonexistent-purchasely-dir")], None);
+        run_op(&mut rt, &command("placements", "list"), &parsed(&[])).unwrap();
+        let urls = urls.borrow();
+        assert_eq!(urls.len(), 2, "{urls:?}");
+        assert!(urls[0].contains("/applications?"), "{urls:?}");
+        assert!(
+            urls[1].contains("/applications/app_first/placements"),
+            "{urls:?}"
+        );
+    }
+
+    #[test]
+    fn dual_form_dry_run_sends_no_request() {
+        let (mut rt, urls, out) = runtime(&[("PWD", "/nonexistent-purchasely-dir")], None);
+        run_op(
+            &mut rt,
+            &command("placements", "list"),
+            &parsed(&[("dry-run", "true")]),
+        )
+        .unwrap();
+        assert!(urls.borrow().is_empty());
+        let out = out.borrow().concat();
+        assert!(out.contains("/management/v1/placements"), "{out}");
+        assert!(!out.contains("/applications/"), "{out}");
+        let (mut rt, urls, out) = runtime(&[("PWD", "/nonexistent-purchasely-dir")], None);
+        run_op(
+            &mut rt,
+            &command("applications", "get"),
+            &parsed(&[("dry-run", "true")]),
+        )
+        .unwrap();
+        assert!(urls.borrow().is_empty());
+        assert!(
+            out.borrow()
+                .concat()
+                .contains("/applications/{application_id}")
+        );
+    }
+
+    #[test]
+    fn saved_default_scopes_dual_form_command() {
+        let (mut rt, urls, _) = runtime(
+            &[("PWD", "/nonexistent-purchasely-dir")],
+            Some(r#"{"default_app":{"prod":"app_saved"}}"#),
+        );
+        run_op(&mut rt, &command("placements", "list"), &parsed(&[])).unwrap();
+        let urls = urls.borrow();
+        assert_eq!(urls.len(), 1, "{urls:?}");
+        assert!(
+            urls[0].contains("/applications/app_saved/placements"),
+            "{urls:?}"
+        );
+    }
 }

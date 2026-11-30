@@ -12,6 +12,7 @@
 pub mod ai;
 pub mod api;
 pub mod apply;
+pub mod apps;
 pub mod auth;
 pub mod completion;
 pub mod dashboard;

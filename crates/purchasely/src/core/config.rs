@@ -11,6 +11,8 @@ pub struct Config {
     pub auto_update: Option<bool>,
     pub read_only: Option<bool>,
     pub write_allowlist: Option<Value>,
+    /// An object keyed by env (`{"prod": "app_x"}`): prod ids do not exist in staging.
+    pub default_app: Option<Value>,
 }
 pub fn read_json(file: impl AsRef<Path>, fallback: Value) -> Value {
     fs::read_to_string(file)
@@ -50,6 +52,31 @@ pub fn read_config(dir: impl AsRef<Path>) -> Value {
 }
 pub fn write_config(dir: impl AsRef<Path>, value: &Value) -> io::Result<()> {
     write_secret_json(config_path(dir), value)
+}
+/// Save (or clear, with `None`) the default app of one env. The other keys of `config.json` stay.
+pub fn set_default_app(dir: impl AsRef<Path>, env: &str, app: Option<&str>) -> io::Result<()> {
+    let dir = dir.as_ref();
+    let Value::Object(mut config) = read_config(dir) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "config.json is not an object",
+        ));
+    };
+    let mut per_env = match config.iter().position(|(k, _)| k == "default_app") {
+        Some(i) => match config.remove(i).1 {
+            Value::Object(v) => v,
+            _ => Vec::new(),
+        },
+        None => Vec::new(),
+    };
+    per_env.retain(|(k, _)| k != env);
+    if let Some(app) = app {
+        per_env.push((env.to_owned(), Value::from(app.to_owned())));
+    }
+    if !per_env.is_empty() {
+        config.push(("default_app".into(), Value::Object(per_env)));
+    }
+    write_config(dir, &Value::Object(config))
 }
 #[cfg(test)]
 mod tests {

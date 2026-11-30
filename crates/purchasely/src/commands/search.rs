@@ -213,7 +213,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
             &rt.d,
             &value,
             &EmitOptions {
-                table: p.opt("output") == Some("table"),
+                table: crate::core::output::wants_table(&rt.d, p.opt("output"), p.opt("out")),
                 out: p.opt("out").map(str::to_owned),
                 env,
                 key: None,

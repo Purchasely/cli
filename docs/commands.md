@@ -58,6 +58,7 @@ Commands:
   web-flows                      Management API: web-flows
   webhook-deliveries             Management API: webhook-deliveries
   webhooks                       Management API: webhooks
+  open [options] <section> [id]  Open a Console page of an app in the browser
   help [command]                 display help for command
 
 Conventions:
@@ -5021,6 +5022,45 @@ Example:
   purchasely one-time-purchases list --app app_xxx
 ```
 
+## open
+
+Open a Console page of an app in the browser
+
+### `purchasely open`
+
+```text
+Usage: purchasely open [options] <section> [id]
+
+Open a Console page of an app in the browser
+
+Arguments:
+  section            products, placements, dashboard, pulse, ...
+  id                 the id of one item, for a section with a detail page
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
+  --print            print the address, open nothing
+  -h, --help         display help for command
+
+Sections: ab-tests, ai-insight, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.
+Aliases: products (products-plans), dashboard (dashboards/overview), pulse (chat).
+`open products prod_xxx` opens the page of one product.
+
+Example:
+  purchasely open placements --print
+```
+
 ## placements
 
 Management API: placements
@@ -5033,19 +5073,21 @@ Usage: purchasely placements [options] [command]
 Management API: placements
 
 Options:
-  -h, --help                 display help for command
+  -h, --help                     display help for command
 
 Commands:
-  list [options]             List placements
-  create [options]           Create a placement
-  get [options]              Get a placement
-  update [options]           Update a placement
-  delete [options]           Discard a placement
-  audiences [options]        Replace a placement's audiences
-  delete-audience [options]  Remove an audience from a placement
-  duplicate [options]        Duplicate a placement's targeting
-  make-default [options]     Set the default placement
-  help [command]             display help for command
+  list [options]                 List placements
+  create [options]               Create a placement
+  get [options]                  Get a placement
+  update [options]               Update a placement
+  delete [options]               Discard a placement
+  audiences [options]            Replace a placement's audiences
+  delete-audience [options]      Remove an audience from a placement
+  duplicate [options]            Duplicate a placement's targeting
+  make-default [options]         Set the default placement
+  preview [options] <placement>  What the SDK gets for a placement: served, fallback or none, with
+                                 the A/B test and campaign
+  help [command]                 display help for command
 ```
 
 ### `purchasely placements audiences`
@@ -5377,6 +5419,42 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Example:
   purchasely placements make-default --app app_xxx --id <id> --env prod
+```
+
+### `purchasely placements preview`
+
+```text
+Usage: purchasely placements preview [options] <placement>
+
+What the SDK gets for a placement: served, fallback or none, with the A/B test and campaign
+
+Arguments:
+  placement                 placement vendor id
+
+Options:
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>               prod or staging. Mandatory for writes
+  --dry-run                 print the request without sending it
+  --yes                     accept the confirmation prompt of a risky change
+  --reason <text>           why you run this command (sent in the User-Agent)
+  --rate <n>                requests per second, lower than the default
+  --i-asked-backend         allow a rate above the hard cap
+  --out <file>              write the JSON output to a file, or - for stdout
+  --app <app_id>            application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                            `apps use`, then the first app of the key
+  --platform <platform>     android or ios (default: "android")
+  --user-anonymous-id <id>  the anonymous user of the call. Default: one fixed id derived from the
+                            app id
+  -h, --help                display help for command
+
+Sends the call that the SDK sends, with the SDK key and the package id of the app, and a fixed test identity.
+The screen JSON is never printed. result is served, fallback or none. A/B tests bucket by identity: the
+default identity gives the same variant on each run, which may differ from a real user.
+
+Example:
+  purchasely placements preview onboarding --platform ios
 ```
 
 ### `purchasely placements update`
@@ -5922,15 +6000,16 @@ Usage: purchasely products [options] [command]
 Management API: products
 
 Options:
-  -h, --help        display help for command
+  -h, --help           display help for command
 
 Commands:
-  list [options]    List products
-  create [options]  Create a product
-  get [options]     Get a product
-  update [options]  Update a product
-  delete [options]  Delete a product
-  help [command]    display help for command
+  list [options]       List products
+  create [options]     Create a product
+  get [options]        Get a product
+  update [options]     Update a product
+  delete [options]     Delete a product
+  show [options] <id>  A product with its plans and their prices in one country
+  help [command]       display help for command
 ```
 
 ### `purchasely products create`
@@ -6093,6 +6172,40 @@ Request:
 
 Example:
   purchasely products list --app app_xxx
+```
+
+### `purchasely products show`
+
+```text
+Usage: purchasely products show [options] <id>
+
+A product with its plans and their prices in one country
+
+Arguments:
+  id                 product public id
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
+  --country <code>   ISO 3166 country code of the prices (default: "US")
+  -h, --help         display help for command
+
+Sends products get, plans list, then one plan_pricings read per store of the plans.
+Each plan has prices: a list of rows, "unavailable" (the store has no price in this country), or
+"pending" (the Backend builds the prices: retry in a few minutes). stores is the raw value of plans list.
+
+Example:
+  purchasely products show prod_xxx --country FR
 ```
 
 ### `purchasely products update`

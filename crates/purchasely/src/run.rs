@@ -62,8 +62,8 @@ const MODULES: [Register; 15] = [
     commands::doctor::register,
     commands::dashboard::register,
     commands::demo::register,
-    commands::apps::register,
     crate::management::register::register,
+    commands::apps::register,
 ];
 
 /// Tops that need no key, no update check and no status line (`run.ts` preAction).

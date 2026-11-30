@@ -14,7 +14,8 @@ use std::collections::BTreeMap;
 pub enum Answer {
     /// The Backend builds the prices: retry in a few minutes.
     Pending,
-    Ready(Vec<Value>),
+    /// `stale`: the Backend serves rows older than its refresh time.
+    Ready(bool, Vec<Value>),
 }
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -67,22 +68,29 @@ pub fn join(plans: &[Value], answers: &BTreeMap<&'static str, Answer>) -> Vec<Va
             );
             let stores = stores_of(plan);
             let mut rows = Vec::new();
-            let mut pending = false;
+            let mut pending_stores = Vec::new();
+            let mut stale = false;
             for platform in &stores {
                 match answers.get(platform) {
-                    Some(Answer::Pending) => pending = true,
-                    Some(Answer::Ready(all)) => rows.extend(all.iter().filter(|r| {
-                        text(get(r, "plan_vendor_id")) == vendor
-                            && (*platform != "GOOGLE_PLAY_STORE"
-                                || base.is_none()
-                                || text(get(r, "google_base_plan_id")) == base)
-                    })),
+                    Some(Answer::Pending) => {
+                        pending_stores.push(Value::from((*platform).to_owned()))
+                    }
+                    Some(Answer::Ready(is_stale, all)) => {
+                        stale |= *is_stale;
+                        rows.extend(all.iter().filter(|r| {
+                            text(get(r, "plan_vendor_id")) == vendor
+                                && (*platform != "GOOGLE_PLAY_STORE"
+                                    || base.is_none()
+                                    || text(get(r, "google_base_plan_id")) == base)
+                        }));
+                    }
                     None => {}
                 }
             }
+            let all_pending = !pending_stores.is_empty() && pending_stores.len() == stores.len();
             let prices = if !rows.is_empty() {
                 Value::Array(rows.into_iter().cloned().collect())
-            } else if pending {
+            } else if all_pending {
                 Value::from("pending".to_owned())
             } else if stores.is_empty() {
                 Value::Array(Vec::new())
@@ -94,6 +102,13 @@ pub fn join(plans: &[Value], answers: &BTreeMap<&'static str, Answer>) -> Vec<Va
                 _ => Vec::new(),
             };
             object.push(("prices".into(), prices));
+            // Some prices are still being built: the list above is not complete.
+            if !pending_stores.is_empty() && !all_pending {
+                object.push(("pending_stores".into(), Value::Array(pending_stores)));
+            }
+            if stale {
+                object.push(("stale".into(), Value::Bool(true)));
+            }
             Value::Object(object)
         })
         .collect()
@@ -158,12 +173,13 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 ("product_id", id),
             ]),
         )?;
+        let stale = matches!(get(&body, "stale"), Some(Value::Bool(true)));
         let answer = if text(get(&body, "status")).as_deref() == Some("pending") {
             Answer::Pending
         } else {
             match get(&body, "pricings") {
-                Some(Value::Array(rows)) => Answer::Ready(rows.clone()),
-                _ => Answer::Ready(Vec::new()),
+                Some(Value::Array(rows)) => Answer::Ready(stale, rows.clone()),
+                _ => Answer::Ready(stale, Vec::new()),
             }
         };
         answers.insert(platform, answer);
@@ -242,21 +258,24 @@ mod tests {
         let answers = BTreeMap::from([
             (
                 "GOOGLE_PLAY_STORE",
-                Answer::Ready(vec![
-                    row("monthly", "GOOGLE_PLAY_STORE", Some("m-base"), None),
-                    row(
-                        "monthly",
-                        "GOOGLE_PLAY_STORE",
-                        Some("m-base"),
-                        Some("welcome"),
-                    ),
-                    row("monthly", "GOOGLE_PLAY_STORE", Some("other-base"), None),
-                    row("yearly", "GOOGLE_PLAY_STORE", Some("y-base"), None),
-                ]),
+                Answer::Ready(
+                    false,
+                    vec![
+                        row("monthly", "GOOGLE_PLAY_STORE", Some("m-base"), None),
+                        row(
+                            "monthly",
+                            "GOOGLE_PLAY_STORE",
+                            Some("m-base"),
+                            Some("welcome"),
+                        ),
+                        row("monthly", "GOOGLE_PLAY_STORE", Some("other-base"), None),
+                        row("yearly", "GOOGLE_PLAY_STORE", Some("y-base"), None),
+                    ],
+                ),
             ),
             (
                 "APPLE_APP_STORE",
-                Answer::Ready(vec![row("monthly", "APPLE_APP_STORE", None, None)]),
+                Answer::Ready(false, vec![row("monthly", "APPLE_APP_STORE", None, None)]),
             ),
         ]);
         let joined = join(&plans, &answers);
@@ -291,9 +310,39 @@ mod tests {
         let plans = vec![v(
             r#"{"vendor_id":"monthly","stores":{"app_store":{"store_product_id":"x"}}}"#,
         )];
-        let answers = BTreeMap::from([("APPLE_APP_STORE", Answer::Ready(vec![]))]);
+        let answers = BTreeMap::from([("APPLE_APP_STORE", Answer::Ready(false, vec![]))]);
         let joined = join(&plans, &answers);
         assert_eq!(prices(&joined[0]).as_str().as_deref(), Some("unavailable"));
+    }
+
+    #[test]
+    fn show_keeps_rows_and_lists_pending_stores() {
+        let plans = vec![
+            v(
+                r#"{"vendor_id":"monthly","stores":{"app_store":{"store_product_id":"x"},"play_store":{"google_base_plan_id":null}}}"#,
+            ),
+            v(r#"{"vendor_id":"lonely","stores":{"play_store":{"google_base_plan_id":null}}}"#),
+        ];
+        let answers = BTreeMap::from([
+            (
+                "APPLE_APP_STORE",
+                Answer::Ready(true, vec![row("monthly", "APPLE_APP_STORE", None, None)]),
+            ),
+            ("GOOGLE_PLAY_STORE", Answer::Pending),
+        ]);
+        let joined = join(&plans, &answers);
+        let Value::Array(rows) = prices(&joined[0]) else {
+            panic!("the App Store rows stay")
+        };
+        assert_eq!(rows.len(), 1);
+        let pending = get(&joined[0], "pending_stores").expect("pending_stores");
+        assert_eq!(
+            json::stringify(pending, None).unwrap(),
+            r#"["GOOGLE_PLAY_STORE"]"#
+        );
+        assert!(matches!(get(&joined[0], "stale"), Some(Value::Bool(true))));
+        assert_eq!(prices(&joined[1]).as_str().as_deref(), Some("pending"));
+        assert!(get(&joined[1], "stale").is_none());
     }
 
     #[test]

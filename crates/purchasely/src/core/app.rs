@@ -4,7 +4,7 @@ use super::{
     errors::CliError,
     json::{self, Value},
 };
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolved {

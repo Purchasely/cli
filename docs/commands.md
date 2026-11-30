@@ -5053,7 +5053,7 @@ Options:
   --print            print the address, open nothing
   -h, --help         display help for command
 
-Sections: ab-tests, ai-insight, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.
+Sections: ab-tests, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, events, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.
 Aliases: products (products-plans), dashboard (dashboards/overview), pulse (chat).
 `open products prod_xxx` opens the page of one product.
 
@@ -5450,7 +5450,7 @@ Options:
   -h, --help                display help for command
 
 Sends the call that the SDK sends, with the SDK key and the package id of the app, and a fixed test identity.
-The screen JSON is never printed. result is served, fallback or none. A/B tests bucket by identity: the
+The screen JSON is never printed. result is served, fallback, client (the app draws its own paywall) or none. A/B tests bucket by identity: the
 default identity gives the same variant on each run, which may differ from a real user.
 
 Example:

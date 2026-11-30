@@ -19,7 +19,7 @@
             "PURCHASELY_APP": "app_1",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n",
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -70,7 +70,7 @@
             "PURCHASELY_APP": "app_1",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=staging surface=management identity=- key=…T123\napp=app_1 source=env\n",
+          "err": "purchasely env=staging surface=management identity=- key=\u2026T123\napp=app_1 source=env\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -120,7 +120,7 @@
             "PURCHASELY_APP": "app_1",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The section chat has no page for one id.\"]}}\n",
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The section chat has no page for one id.\"]}}\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -152,7 +152,7 @@
       "test": "open::open > an id on a section without a detail page is refused"
     },
     {
-      "source": "bless",
+      "test": "open::open > an unknown section lists the sections",
       "steps": [
         {
           "answers": [],
@@ -169,7 +169,7 @@
             "PURCHASELY_APP": "app_1",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"Unknown section \\\"nope\\\". Sections: ab-tests, ai-insight, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.\"]}}\n",
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"Unknown section \\\"nope\\\". Sections: ab-tests, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, events, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.\"]}}\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -198,7 +198,7 @@
           "wall": "2026-01-15T12:00:00.000Z"
         }
       ],
-      "test": "open::open > an unknown section lists the sections"
+      "source": "bless"
     }
   ]
 }

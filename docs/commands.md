@@ -5438,15 +5438,16 @@ Usage: purchasely plans [options] [command]
 Management API: plans
 
 Options:
-  -h, --help        display help for command
+  -h, --help               display help for command
 
 Commands:
-  list [options]    List plans
-  create [options]  Create a plan
-  get [options]     Get a plan
-  update [options]  Update a plan
-  delete [options]  Delete a plan
-  help [command]    display help for command
+  plan-pricings [options]  List plan prices
+  list [options]           List plans
+  create [options]         Create a plan
+  get [options]            Get a plan
+  update [options]         Update a plan
+  delete [options]         Delete a plan
+  help [command]           display help for command
 ```
 
 ### `purchasely plans create`
@@ -5618,6 +5619,45 @@ Request:
 
 Example:
   purchasely plans list --app app_xxx --product-id <product-id>
+```
+
+### `purchasely plans plan-pricings`
+
+```text
+Usage: purchasely plans plan-pricings [options]
+
+List plan prices
+
+Options:
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
+  --env <env>           prod or staging. Mandatory for writes
+  --dry-run             print the request without sending it
+  --yes                 accept the confirmation prompt of a risky change
+  --reason <text>       why you run this command (sent in the User-Agent)
+  --rate <n>            requests per second, lower than the default
+  --i-asked-backend     allow a rate above the hard cap
+  --out <file>          write the JSON output to a file, or - for stdout
+  --app <app_id>        application public id (required)
+  --country <value>     ISO 3166 country code, with platform. [string]
+  --platform <value>    Store, for example APPLE_APP_STORE or GOOGLE_PLAY_STORE, with country.
+                        [string]
+  --currency <value>    ISO 4217 currency code, instead of country and platform. [string]
+  --product-id <value>  Public ID of a product: only the prices of its plans. [string]
+  --fields[] <a,b>      Field selection for token economy: an explicit list of field names to
+                        include in the response, or ["*"] for every field. Omit for this endpoint's
+                        own default field set. [array of string] comma separated or repeated
+  -h, --help            display help for command
+
+The prices of the app's plans per country and platform: price, intro price and period, the plan and offer ids, and the Google base-plan id. Filter by country and platform, or by currency. The answer is `pending` with no row while the prices are being built (try again in a minute), `ready` otherwise, `stale: true` when they are over an hour old.
+
+Required scope: setup.plans:view
+Request:
+  GET /management/v1/applications/{application_id}/plan_pricings
+
+Example:
+  purchasely plans plan-pricings --app app_xxx
 ```
 
 ### `purchasely plans update`

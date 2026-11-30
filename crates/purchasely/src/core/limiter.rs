@@ -251,6 +251,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         };
         (d, n, dir)
@@ -330,6 +331,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         }
     }

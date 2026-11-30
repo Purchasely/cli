@@ -205,7 +205,7 @@ mod tests {
     fn write_without_saved_app_fails() {
         // The resolver names no app for a write; `build_request` then refuses with "--app is required".
         let got = resolve_app(
-            &env(&[]),
+            &env(&[("PWD", "/nonexistent-purchasely-dir")]),
             &Config::default(),
             None,
             "prod",
@@ -214,7 +214,7 @@ mod tests {
         );
         assert_eq!(got.unwrap(), None);
         let saved = resolve_app(
-            &env(&[]),
+            &env(&[("PWD", "/nonexistent-purchasely-dir")]),
             &cfg("prod", "app_c"),
             None,
             "prod",
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn dry_run_sends_no_request_and_shows_unresolved_target() {
         let got = resolve_app(
-            &env(&[]),
+            &env(&[("PWD", "/nonexistent-purchasely-dir")]),
             &Config::default(),
             None,
             "prod",

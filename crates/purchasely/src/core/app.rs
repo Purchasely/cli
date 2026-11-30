@@ -32,6 +32,17 @@ pub fn member(v: &Value, key: &str) -> Option<String> {
     }
 }
 
+/// Where the search for `.purchasely.json` starts: `PWD`, else the current directory of the process.
+fn start_dir(
+    env: &BTreeMap<String, String>,
+    cwd: Option<std::path::PathBuf>,
+) -> Option<std::path::PathBuf> {
+    match env.get("PWD").filter(|v| !v.is_empty()) {
+        Some(pwd) => Some(pwd.into()),
+        None => cwd,
+    }
+}
+
 /// Levels 1 to 4. No request.
 pub fn saved_app(
     env: &BTreeMap<String, String>,
@@ -46,7 +57,8 @@ pub fn saved_app(
     if let Some(id) = env.get("PURCHASELY_APP").filter(|v| !v.is_empty()) {
         return found(id.clone(), "env");
     }
-    let mut dir = env.get("PWD").map(Path::new);
+    let start = start_dir(env, std::env::current_dir().ok());
+    let mut dir = start.as_deref();
     while let Some(d) = dir {
         let file = std::fs::read_to_string(d.join(".purchasely.json")).ok();
         if let Some(id) = file
@@ -163,8 +175,21 @@ mod tests {
     }
 
     #[test]
+    fn file_found_from_the_current_dir_when_pwd_is_unset() {
+        let cwd = Some(std::path::PathBuf::from("/work/project"));
+        let with_pwd = env(&[("PWD", "/from/shell")]);
+        assert_eq!(
+            start_dir(&with_pwd, cwd.clone()),
+            Some("/from/shell".into())
+        );
+        assert_eq!(start_dir(&env(&[]), cwd.clone()), cwd);
+        assert_eq!(start_dir(&env(&[("PWD", "")]), cwd.clone()), cwd);
+        assert_eq!(start_dir(&env(&[]), None), None);
+    }
+
+    #[test]
     fn first_app_only_for_reads() {
-        let e = env(&[]);
+        let e = env(&[("PWD", "/nonexistent-purchasely-dir")]);
         let c = Config::default();
         let read = resolve_app(&e, &c, None, "prod", Mode::Read, first_app).unwrap();
         assert_eq!(read.map(|r| r.source), Some("first"));

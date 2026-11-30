@@ -1,0 +1,209 @@
+//! `open`: the page of a Console section for the app, printed or opened in the browser.
+use crate::{
+    cli::{Argument, Command, OptionDef, Parsed},
+    core::{
+        deps::ExecOpts,
+        errors::{CliError, EXIT, usage},
+        runtime::{self, Runtime},
+    },
+    management::request::encode_component,
+};
+
+/// Sections with a page, then the sections whose page has a detail route for one id.
+const SECTIONS: [&str; 25] = [
+    "ab-tests",
+    "ai-insight",
+    "ai-library",
+    "audiences",
+    "audit-trails",
+    "campaigns",
+    "chat",
+    "custom-events",
+    "dashboards",
+    "experiments",
+    "external-integrations",
+    "flows",
+    "issues",
+    "one-time-purchases",
+    "placements",
+    "products-plans",
+    "quizzes",
+    "retention-messages",
+    "screens",
+    "segments",
+    "settings",
+    "subscriptions",
+    "user-attributes",
+    "users",
+    "webhooks",
+];
+const WITH_ID: [&str; 15] = [
+    "ab-tests",
+    "audiences",
+    "audit-trails",
+    "campaigns",
+    "custom-events",
+    "experiments",
+    "external-integrations",
+    "one-time-purchases",
+    "placements",
+    "products-plans",
+    "quizzes",
+    "segments",
+    "subscriptions",
+    "user-attributes",
+    "users",
+];
+
+/// The address of a section for an app. `host` has no trailing slash.
+pub fn page_url(
+    host: &str,
+    app: &str,
+    section: &str,
+    id: Option<&str>,
+) -> Result<String, CliError> {
+    let route = match section {
+        "products" => "products-plans",
+        "dashboard" => "dashboards/overview",
+        "pulse" => "chat",
+        other if SECTIONS.contains(&other) => other,
+        other => {
+            return Err(usage(format!(
+                "Unknown section \"{other}\". Sections: {}.",
+                SECTIONS.join(", ")
+            )));
+        }
+    };
+    let mut url = format!("{host}/{}/{route}", encode_component(app));
+    if let Some(id) = id {
+        if !WITH_ID.contains(&route) {
+            return Err(usage(format!(
+                "The section {section} has no page for one id."
+            )));
+        }
+        url.push_str(&format!("/{}", encode_component(id)));
+    }
+    Ok(url)
+}
+
+fn host(env: &str) -> &'static str {
+    if env == "staging" {
+        "https://console-staging.purchasely.io"
+    } else {
+        "https://console.purchasely.io"
+    }
+}
+
+fn open(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    let section = p
+        .arguments
+        .first()
+        .ok_or_else(|| usage("open needs a section, for example: open products."))?;
+    let env = rt.env(p.opt("env"))?;
+    let app = super::dashboard::resolve(rt, p)?.ok_or_else(|| {
+        CliError::new(
+            EXIT::NOT_FOUND,
+            "NOT_FOUND",
+            vec!["No application found for this key.".into()],
+        )
+    })?;
+    let url = page_url(
+        host(&env),
+        &app,
+        section,
+        p.arguments.get(1).map(String::as_str),
+    )?;
+    if p.flag("print") {
+        rt.d.host.stdout(&format!("{url}\n"));
+        return Ok(());
+    }
+    let program = if rt.d.platform == "darwin" {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    rt.d.host
+        .exec(
+            program,
+            &[url],
+            ExecOpts {
+                timeout_ms: 10_000,
+                ..ExecOpts::default()
+            },
+        )
+        .map_err(|_| {
+            usage(format!(
+                "{program} is not available. Use --print and open the address yourself."
+            ))
+        })?;
+    Ok(())
+}
+
+pub fn register(program: &mut Command, rt: &mut Runtime) {
+    let mut c = Command::new("open")
+        .description("Open a Console page of an app in the browser")
+        .argument(Argument::required(
+            "<section>",
+            "products, placements, dashboard, pulse, ...",
+        ))
+        .argument(Argument::optional(
+            "[id]",
+            "the id of one item, for a section with a detail page",
+        ));
+    runtime::add_globals(&mut c);
+    c.options.push(OptionDef::value(
+        "--app <app_id>",
+        "application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps use`, then the first app of the key",
+    ));
+    c.options.push(OptionDef::boolean(
+        "--print",
+        "print the address, open nothing",
+    ));
+    c = c.after_help(format!(
+        "\nSections: {}.\nAliases: products (products-plans), dashboard (dashboards/overview), pulse (chat).\n`open products prod_xxx` opens the page of one product.\n\nExample:\n  {} open placements --print\n",
+        SECTIONS.join(", "),
+        rt.d.name
+    ));
+    program.commands.push(c.action(open));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn product_url_uses_products_plans_route() {
+        let url = page_url(
+            "https://console.purchasely.io",
+            "app_1",
+            "products",
+            Some("prod_1"),
+        );
+        assert_eq!(
+            url.unwrap(),
+            "https://console.purchasely.io/app_1/products-plans/prod_1"
+        );
+        assert_eq!(
+            page_url("https://h", "app_1", "dashboard", None).unwrap(),
+            "https://h/app_1/dashboards/overview"
+        );
+        assert_eq!(
+            page_url("https://h", "app_1", "pulse", None).unwrap(),
+            "https://h/app_1/chat"
+        );
+    }
+
+    #[test]
+    fn id_is_one_encoded_segment() {
+        let url = page_url("https://h", "app_1", "placements", Some("a/b c?d"));
+        assert_eq!(url.unwrap(), "https://h/app_1/placements/a%2Fb%20c%3Fd");
+        let refused = page_url("https://h", "app_1", "chat", Some("x"));
+        assert_eq!(refused.unwrap_err().exit, EXIT::USAGE);
+        assert_eq!(
+            page_url("https://h", "app_1", "nope", None)
+                .unwrap_err()
+                .exit,
+            EXIT::USAGE
+        );
+    }
+}

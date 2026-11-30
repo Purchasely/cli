@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "placements",
+            "preview",
+            "home"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements preview; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"mobile_application\":{\"sdk_api_key\":\"sdk_k\"}}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1?fields[]=sdk_api_key"
+            },
+            {
+              "at": 1700000001250,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements preview; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"platforms\":[{\"store\":\"GOOGLE_PLAY_STORE\",\"app_package_id\":\"com.x\"}]}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/platforms?fields[]=store&fields[]=app_package_id"
+            },
+            {
+              "at": 1700000001250,
+              "body": "{}",
+              "headers": {
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; placements preview; script)",
+                "X-ANDROID-APP-PACKAGE-ID": "com.x",
+                "X-API-KEY": "sdk_k",
+                "X-API-VERSION": "4",
+                "X-DEVICE-ID": "2b0e2d0a129ee45a064a9d7d052ee79b",
+                "X-IS-NO-FALLBACK-SUPPORTED": "true",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc",
+                "X-SDK-VERSION": "6.2.0",
+                "X-USER-ANONYMOUS-ID": "2b0e2d0a129ee45a064a9d7d052ee79b"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"presentation\":{\"id\":\"pres_1\",\"vendor_id\":\"home_v\",\"root_component\":{\"x\":1},\"ab_test_vendor_id\":\"ab1\"}}"
+              },
+              "url": "https://paywall.purchasely.io/app/80cc15be8633e8b6c62685ca5f69c89d97295d50/presentations/for_placement/home"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030323530302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000002500,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030323530302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-paywall-aa6e750e194f.limiter.json",
+                "text": "{\"next_at\":1700000002500,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2261396638393662362d643439352d343834322d383232642d316433356463333139333430227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f706c6174666f726d73222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2230303765356139322d383263372d343561382d616334342d353333653633396136363065227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a2270617977616c6c222c226b6579223a22616136653735306531393466222c226d6574686f64223a22504f5354222c2270617468223a222f6170702f7b736861317d2f70726573656e746174696f6e732f666f725f706c6163656d656e742f7b706c6163656d656e747d222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2236366634343937662d623362632d346435332d613134322d643938636338366134653033227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/platforms\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"paywall\",\"key\":\"aa6e750e194f\",\"method\":\"POST\",\"path\":\"/app/{sha1}/presentations/for_placement/{placement}\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID3>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"result\": \"served\",\n  \"screen\": {\n    \"id\": \"pres_1\",\n    \"vendor_id\": \"home_v\"\n  },\n  \"ab_test\": {\n    \"id\": null,\n    \"vendor_id\": \"ab1\"\n  },\n  \"ab_test_variant\": {\n    \"id\": null,\n    \"vendor_id\": null\n  },\n  \"campaign\": {\n    \"id\": null,\n    \"vendor_id\": null\n  },\n  \"audience\": {\n    \"id\": null,\n    \"vendor_id\": null\n  },\n  \"platform\": \"android\",\n  \"identity\": {\n    \"device_id\": \"2b0e2d0a129ee45a064a9d7d052ee79b\",\n    \"user_anonymous_id\": \"2b0e2d0a129ee45a064a9d7d052ee79b\"\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000001250,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "placements::placements preview > sends the SDK call with the package id and prints no screen JSON"
+    }
+  ]
+}

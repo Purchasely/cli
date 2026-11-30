@@ -12,7 +12,6 @@ use crate::{
 /// Sections with a page, then the sections whose page has a detail route for one id.
 const SECTIONS: [&str; 25] = [
     "ab-tests",
-    "ai-insight",
     "ai-library",
     "audiences",
     "audit-trails",
@@ -20,6 +19,7 @@ const SECTIONS: [&str; 25] = [
     "chat",
     "custom-events",
     "dashboards",
+    "events",
     "experiments",
     "external-integrations",
     "flows",
@@ -37,12 +37,13 @@ const SECTIONS: [&str; 25] = [
     "users",
     "webhooks",
 ];
-const WITH_ID: [&str; 15] = [
+const WITH_ID: [&str; 16] = [
     "ab-tests",
     "audiences",
     "audit-trails",
     "campaigns",
     "custom-events",
+    "events",
     "experiments",
     "external-integrations",
     "one-time-purchases",
@@ -190,6 +191,20 @@ mod tests {
         assert_eq!(
             page_url("https://h", "app_1", "pulse", None).unwrap(),
             "https://h/app_1/chat"
+        );
+    }
+
+    #[test]
+    fn sections_match_the_console_routes() {
+        assert_eq!(
+            page_url("https://h", "app_1", "events", Some("evt_1")).unwrap(),
+            "https://h/app_1/events/evt_1"
+        );
+        assert_eq!(
+            page_url("https://h", "app_1", "ai-insight", None)
+                .unwrap_err()
+                .exit,
+            EXIT::USAGE
         );
     }
 

@@ -114,6 +114,38 @@ pub fn join(plans: &[Value], answers: &BTreeMap<&'static str, Answer>) -> Vec<Va
         .collect()
 }
 
+/// The table of `products show`: one row per plan price, so the plans are not cut by the generic writer.
+/// A plan without a price row gets one row with `"pending"`, `"unavailable"` or null as its price.
+pub fn table_rows(plans: &[Value]) -> Value {
+    let cell = |v: &Value, key: &str| get(v, key).cloned().unwrap_or(Value::Null);
+    let mut rows = Vec::new();
+    for plan in plans {
+        let name = cell(plan, "vendor_id");
+        let line = |price: &Value, status: Option<Value>| {
+            Value::Object(vec![
+                ("plan".into(), name.clone()),
+                ("store".into(), cell(price, "platform")),
+                ("currency".into(), cell(price, "currency")),
+                (
+                    "price".into(),
+                    status.unwrap_or_else(|| cell(price, "price")),
+                ),
+                ("intro_price".into(), cell(price, "intro_price")),
+                ("intro_period".into(), cell(price, "intro_period")),
+                ("promo_offer".into(), cell(price, "promo_offer_vendor_id")),
+            ])
+        };
+        match get(plan, "prices") {
+            Some(Value::Array(prices)) if !prices.is_empty() => {
+                rows.extend(prices.iter().map(|price| line(price, None)))
+            }
+            Some(status @ Value::String(_)) => rows.push(line(&Value::Null, Some(status.clone()))),
+            _ => rows.push(line(&Value::Null, Some(Value::Null))),
+        }
+    }
+    Value::Object(vec![("prices".into(), Value::Array(rows))])
+}
+
 fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let id = p
         .arguments
@@ -184,19 +216,25 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         };
         answers.insert(platform, answer);
     }
-    let value = Value::Object(vec![
-        (
-            "product".into(),
-            get(&product, "product").cloned().unwrap_or(Value::Null),
-        ),
-        ("country".into(), Value::from(country)),
-        ("plans".into(), Value::Array(join(&plans, &answers))),
-    ]);
+    let plans = join(&plans, &answers);
+    let table = output::wants_table(&rt.d, p.opt("output"), p.opt("out"));
+    let value = if table {
+        table_rows(&plans)
+    } else {
+        Value::Object(vec![
+            (
+                "product".into(),
+                get(&product, "product").cloned().unwrap_or(Value::Null),
+            ),
+            ("country".into(), Value::from(country)),
+            ("plans".into(), Value::Array(plans)),
+        ])
+    };
     output::emit(
         &rt.d,
         &value,
         &EmitOptions {
-            table: output::wants_table(&rt.d, p.opt("output"), p.opt("out")),
+            table,
             out: p.opt("out").map(str::to_owned),
             name: "products-show".into(),
             width: rt.d.columns.unwrap_or(120) as usize,
@@ -394,5 +432,45 @@ mod tests {
         assert!(pricing[0].contains("product_id=prod_1"), "{urls:?}");
         let out = out.borrow().concat();
         assert!(out.contains("\"price\": 9.99"), "{out}");
+    }
+
+    #[test]
+    fn table_has_one_row_per_plan_price() {
+        let plans = vec![
+            v(
+                r#"{"vendor_id":"monthly","prices":[{"platform":"APPLE_APP_STORE","currency":"USD","price":4.99},{"platform":"GOOGLE_PLAY_STORE","currency":"USD","price":5.49}]}"#,
+            ),
+            v(r#"{"vendor_id":"yearly","prices":"pending"}"#),
+            v(r#"{"vendor_id":"web","prices":[]}"#),
+        ];
+        let Value::Object(root) = table_rows(&plans) else {
+            panic!("object")
+        };
+        let Some((_, Value::Array(rows))) = root.first() else {
+            panic!("rows")
+        };
+        let plan_price: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                (
+                    text(get(r, "plan")),
+                    json::stringify(get(r, "price").unwrap(), None).unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            plan_price,
+            vec![
+                (Some("monthly".into()), "4.99".into()),
+                (Some("monthly".into()), "5.49".into()),
+                (Some("yearly".into()), "\"pending\"".into()),
+                (Some("web".into()), "null".into()),
+            ]
+        );
+        let grid = output::to_table_value(&table_rows(&plans), None, 120).unwrap();
+        assert!(
+            grid.contains("GOOGLE_PLAY_STORE") && grid.contains("yearly"),
+            "{grid}"
+        );
     }
 }

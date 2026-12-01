@@ -367,8 +367,8 @@ mod tests {
     #[test]
     fn reads_spec_counts() {
         let (paths, ops) = parse_spec(SPEC);
-        assert_eq!(paths, 128);
-        assert_eq!(ops.len(), 172);
+        assert_eq!(paths, 129);
+        assert_eq!(ops.len(), 173);
     }
 
     /// dashboard-one.test.ts "plain help > names no internal system in any summary or description".
@@ -397,15 +397,15 @@ mod tests {
             .map(|c| format!("{} {}", c.resource, c.action))
             .collect::<BTreeSet<_>>();
         assert_eq!(names.len(), commands.len());
-        assert_eq!(commands.len(), 140);
-        // Every operation is reached once: the distinct operations of the commands are the 172 of the spec.
+        assert_eq!(commands.len(), 141);
+        // Every operation is reached once: the distinct operations of the commands are the 173 of the spec.
         let reached = commands
             .iter()
             .flat_map(|c| [&c.app_op, &c.global_op])
             .flatten()
             .map(|op| (op.method.as_str(), op.path.as_str()))
             .collect::<BTreeSet<_>>();
-        assert_eq!(reached.len(), 172);
+        assert_eq!(reached.len(), 173);
         // commands.test.ts "prints a table of resource action to METHOD path": one row per command.
         let table = commands
             .iter()
@@ -419,7 +419,7 @@ mod tests {
                 format!("{} {} -> {}", c.resource, c.action, ops.join(" | "))
             })
             .collect::<Vec<_>>();
-        assert_eq!(table.len(), 140);
+        assert_eq!(table.len(), 141);
     }
 
     #[test]

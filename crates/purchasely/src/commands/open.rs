@@ -2,7 +2,7 @@
 use crate::{
     cli::{Argument, Command, OptionDef, Parsed},
     core::{
-        deps::ExecOpts,
+        deps::{ExecError, ExecOpts, ExecResult},
         errors::{CliError, EXIT, usage},
         runtime::{self, Runtime},
     },
@@ -114,7 +114,8 @@ fn open(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         section,
         p.arguments.get(1).map(String::as_str),
     )?;
-    if p.flag("print") {
+    // A dry run opens nothing: it shows the address, like --print.
+    if p.flag("print") || p.flag("dry-run") {
         rt.d.host.stdout(&format!("{url}\n"));
         return Ok(());
     }
@@ -123,21 +124,37 @@ fn open(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     } else {
         "xdg-open"
     };
-    rt.d.host
-        .exec(
-            program,
-            &[url],
-            ExecOpts {
-                timeout_ms: 10_000,
-                ..ExecOpts::default()
-            },
-        )
-        .map_err(|_| {
-            usage(format!(
-                "{program} is not available. Use --print and open the address yourself."
-            ))
-        })?;
-    Ok(())
+    let result = rt.d.host.exec(
+        program,
+        &[url],
+        ExecOpts {
+            timeout_ms: 10_000,
+            ..ExecOpts::default()
+        },
+    );
+    opened(program, result)
+}
+
+/// An exec that fails, ends with a code other than 0 or times out did not open the page.
+fn opened(program: &str, result: Result<ExecResult, ExecError>) -> Result<(), CliError> {
+    match result {
+        Ok(r) if r.code == 0 && !r.timed_out => Ok(()),
+        Ok(r) => Err(CliError::new(
+            EXIT::GENERIC,
+            "OPEN_FAILED",
+            vec![format!(
+                "{program} did not open the page ({}). Use --print and open the address yourself.",
+                if r.timed_out {
+                    "timeout".to_owned()
+                } else {
+                    format!("exit {}", r.code)
+                }
+            )],
+        )),
+        Err(_) => Err(usage(format!(
+            "{program} is not available. Use --print and open the address yourself."
+        ))),
+    }
 }
 
 pub fn register(program: &mut Command, rt: &mut Runtime) {
@@ -218,6 +235,44 @@ mod tests {
             page_url("https://h", "app_1", "nope", None)
                 .unwrap_err()
                 .exit,
+            EXIT::USAGE
+        );
+    }
+
+    #[test]
+    fn dry_run_prints_the_address_and_opens_nothing() {
+        let (mut rt, _, out) = crate::core::app::testkit::runtime(&[], None);
+        let mut p = Parsed {
+            arguments: vec!["placements".into()],
+            ..Default::default()
+        };
+        p.options.insert("app".into(), vec!["app_1".into()]);
+        p.options.insert("dry-run".into(), vec!["true".into()]);
+        open(&p, &mut rt).unwrap();
+        assert_eq!(
+            out.borrow().join(""),
+            "https://console.purchasely.io/app_1/placements\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_open_is_an_error() {
+        let ok = ExecResult::default();
+        assert!(opened("open", Ok(ok.clone())).is_ok());
+        let failed = ExecResult {
+            code: 1,
+            ..ok.clone()
+        };
+        let err = opened("xdg-open", Ok(failed)).unwrap_err();
+        assert_eq!(err.exit, EXIT::GENERIC);
+        assert!(err.messages[0].contains("exit 1"), "{:?}", err.messages);
+        let timed_out = ExecResult {
+            timed_out: true,
+            ..ok
+        };
+        assert!(opened("open", Ok(timed_out)).unwrap_err().messages[0].contains("timeout"));
+        assert_eq!(
+            opened("open", Err(ExecError::default())).unwrap_err().exit,
             EXIT::USAGE
         );
     }

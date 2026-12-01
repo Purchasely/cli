@@ -84,6 +84,7 @@ pub fn first_app(rt: &Runtime, p: &Parsed) -> Result<Option<String>, CliError> {
 
 fn use_app(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
+    let dry_run = p.flag("dry-run");
     let saved = if p.flag("clear") {
         None
     } else {
@@ -91,30 +92,48 @@ fn use_app(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             .arguments
             .first()
             .ok_or_else(|| usage("apps use needs an app id, or --clear."))?;
-        // One read proves that the key sees the app before it is saved.
-        read(
-            rt,
-            p,
-            "get",
-            BTreeMap::from([("application_id".into(), Value::from(id.clone()))]),
-        )?;
+        // One read proves that the key sees the app before it is saved. A dry run sends nothing.
+        if !dry_run {
+            read(
+                rt,
+                p,
+                "get",
+                BTreeMap::from([("application_id".into(), Value::from(id.clone()))]),
+            )?;
+        }
         Some(id.as_str())
     };
-    config::set_default_app(&rt.d.config_dir, &env, saved).map_err(|e| {
-        CliError::new(
-            EXIT::GENERIC,
-            "INTERNAL_ERROR",
-            vec![format!("config.json: {e}")],
-        )
-    })?;
-    let value = Value::Object(vec![
-        ("env".into(), Value::from(env)),
+    if !dry_run {
+        config::set_default_app(&rt.d.config_dir, &env, saved).map_err(|e| {
+            CliError::new(
+                EXIT::GENERIC,
+                "INTERNAL_ERROR",
+                vec![format!("config.json: {e}")],
+            )
+        })?;
+    }
+    let mut fields = vec![
+        ("env".into(), Value::from(env.clone())),
         (
             "default_app".into(),
             saved.map_or(Value::Null, |id| Value::from(id.to_owned())),
         ),
-    ]);
-    output::emit(&rt.d, &value, &EmitOptions::default())
+    ];
+    if dry_run {
+        fields.push(("dry_run".into(), Value::Bool(true)));
+    }
+    output::emit(
+        &rt.d,
+        &Value::Object(fields),
+        &EmitOptions {
+            table: output::wants_table(&rt.d, p.opt("output"), p.opt("out")),
+            out: p.opt("out").map(str::to_owned),
+            env,
+            name: "apps".into(),
+            width: rt.d.columns.unwrap_or(120) as usize,
+            ..EmitOptions::default()
+        },
+    )
 }
 
 pub fn register(program: &mut Command, _rt: &mut Runtime) {
@@ -132,4 +151,49 @@ pub fn register(program: &mut Command, _rt: &mut Runtime) {
     runtime::group(program, "applications")
         .commands
         .push(leaf.action(use_app));
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::core::app::testkit::runtime;
+
+    fn parsed(arguments: &[&str], options: &[(&str, &str)]) -> crate::cli::Parsed {
+        let mut p = crate::cli::Parsed {
+            arguments: arguments.iter().map(|a| (*a).to_owned()).collect(),
+            ..Default::default()
+        };
+        for (k, v) in options {
+            p.options.insert((*k).into(), vec![(*v).into()]);
+        }
+        p
+    }
+
+    #[test]
+    fn use_dry_run_sends_nothing_and_keeps_the_saved_app() {
+        let saved = r#"{"default_app":{"prod":"app_saved"}}"#;
+        for p in [
+            parsed(&["app_1"], &[("dry-run", "true")]),
+            parsed(&[], &[("clear", "true"), ("dry-run", "true")]),
+        ] {
+            let (mut rt, urls, _) = runtime(&[], Some(saved));
+            super::use_app(&p, &mut rt).unwrap();
+            assert!(urls.borrow().is_empty());
+            let config = std::fs::read_to_string(rt.d.config_dir.join("config.json")).unwrap();
+            assert!(config.contains("app_saved"), "{config}");
+        }
+    }
+
+    #[test]
+    fn use_writes_to_out() {
+        let (mut rt, _, out) = runtime(&[], Some(r#"{"default_app":{"prod":"app_saved"}}"#));
+        let file = rt.d.config_dir.join("result.json");
+        let p = parsed(&[], &[("clear", "true"), ("out", file.to_str().unwrap())]);
+        super::use_app(&p, &mut rt).unwrap();
+        assert!(
+            std::fs::read_to_string(&file)
+                .unwrap()
+                .contains("default_app")
+        );
+        assert!(out.borrow().iter().all(|s| !s.contains("default_app")));
+    }
 }

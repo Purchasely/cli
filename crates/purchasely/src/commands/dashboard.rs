@@ -468,7 +468,7 @@ fn list_value(name: &str) -> Value {
 
 enum Bare {
     List,
-    Summary(String),
+    Summary(Option<String>),
 }
 
 /// Bare `dashboard`: the JSON list for a script, the summary of the resolved app for a person.
@@ -477,7 +477,9 @@ fn bare_target(rt: &Runtime, p: &Parsed) -> Result<Bare, CliError> {
         return Ok(Bare::List);
     }
     match resolve(rt, p)? {
-        Some(app) => Ok(Bare::Summary(app)),
+        Some(app) => Ok(Bare::Summary(Some(app))),
+        // `summary` prints the request with `{application_id}`, like `dashboard summary --dry-run`.
+        None if p.flag("dry-run") => Ok(Bare::Summary(None)),
         None => Err(CliError::new(
             EXIT::NOT_FOUND,
             "NOT_FOUND",
@@ -514,7 +516,8 @@ fn bare(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
             );
             Ok(())
         }
-        Bare::Summary(app) => {
+        Bare::Summary(None) => summary(rt, p),
+        Bare::Summary(Some(app)) => {
             let mut args = p.clone();
             args.options.insert("app".into(), vec![app]);
             summary(rt, &args)
@@ -854,11 +857,22 @@ mod tests {
         rt.d.stdout_tty = true;
         rt.d.stdin_tty = true;
         let p = crate::cli::Parsed::default();
-        assert!(matches!(bare_target(&rt, &p), Ok(Bare::Summary(id)) if id == "app_saved"));
+        assert!(matches!(bare_target(&rt, &p), Ok(Bare::Summary(Some(id))) if id == "app_saved"));
         assert!(urls.borrow().is_empty());
         let mut json = p.clone();
         json.options.insert("output".into(), vec!["json".into()]);
         assert!(matches!(bare_target(&rt, &json), Ok(Bare::List)));
+    }
+    #[test]
+    fn bare_tty_dry_run_without_app_previews_the_summary() {
+        let (mut rt, urls, out) = runtime(&[("PWD", "/nonexistent-purchasely-dir")], None);
+        rt.d.stdout_tty = true;
+        rt.d.stdin_tty = true;
+        let mut p = crate::cli::Parsed::default();
+        p.options.insert("dry-run".into(), vec!["true".into()]);
+        super::bare(&mut rt, &p).unwrap();
+        assert!(urls.borrow().is_empty());
+        assert!(out.borrow().concat().contains("{application_id}"));
     }
     #[test]
     fn sparkline_scales_values_and_keeps_flat_series_low() {

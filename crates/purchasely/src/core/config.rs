@@ -20,8 +20,8 @@ pub fn read_json(file: impl AsRef<Path>, fallback: Value) -> Value {
         .and_then(|s| json::parse(&s).ok())
         .unwrap_or(fallback)
 }
-/// The file that a write changes: the target of a symlink (a dotfiles repo), else the path itself.
-pub fn resolve_target(file: &Path) -> io::Result<PathBuf> {
+/// The file that a config write changes: the target of a symlink (a dotfiles repo), else the path itself.
+fn resolve_target(file: &Path) -> io::Result<PathBuf> {
     if fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
         let dir = file.parent().unwrap_or(Path::new("."));
         fs::canonicalize(file).or_else(|_| fs::read_link(file).map(|t| dir.join(t)))
@@ -29,24 +29,29 @@ pub fn resolve_target(file: &Path) -> io::Result<PathBuf> {
         Ok(file.to_path_buf())
     }
 }
-pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()> {
-    let file = file.as_ref();
-    let dir = file.parent().unwrap_or(Path::new("."));
+/// Creates a CLI directory (mode 0700, also for an existing one). Only the CLI's own directories.
+fn own_dir(dir: &Path) -> io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)?;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+}
+/// Writes the JSON at `file` itself (a symlink there is replaced, never followed), in a 0700 directory.
+pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()> {
+    let file = file.as_ref();
+    own_dir(file.parent().unwrap_or(Path::new(".")))?;
+    write_atomic(file, value)
+}
+/// A new temp file next to `target`, then a rename: a reader sees the old file or the new one, never part.
+/// Its name is random and create_new refuses an existing file: no planted file is reused.
+fn write_atomic(target: &Path, value: &Value) -> io::Result<()> {
     let data = format!(
         "{}\n",
         json::stringify_pretty(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?
     );
-    // A symlinked file is written at its target: the rename must not replace the link.
-    let target = resolve_target(file)?;
-    // A new temp file next to the target, then a rename: a reader sees the old file or the new one, never
-    // part. Its name is random and create_new refuses an existing file: no planted file is reused.
-    let target_dir = target.parent().unwrap_or(dir);
+    let target_dir = target.parent().unwrap_or(Path::new("."));
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let (tmp, mut f) = {
         let mut tries = 0;
@@ -72,7 +77,7 @@ pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()
         .write_all(data.as_bytes())
         .and_then(|()| f.set_permissions(fs::Permissions::from_mode(0o600)))
         .and_then(|()| f.sync_all())
-        .and_then(|()| fs::rename(&tmp, &target));
+        .and_then(|()| fs::rename(&tmp, target));
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -87,8 +92,12 @@ pub fn credentials_path(dir: impl AsRef<Path>) -> PathBuf {
 pub fn read_config(dir: impl AsRef<Path>) -> Value {
     read_json(config_path(dir), Value::Object(Vec::new()))
 }
+/// `config.json` holds no secret: a symlinked one is written at its target, resolved once. Only the CLI's
+/// config directory gets mode 0700, never the directory of the target.
 pub fn write_config(dir: impl AsRef<Path>, value: &Value) -> io::Result<()> {
-    write_secret_json(config_path(dir), value)
+    let dir = dir.as_ref();
+    own_dir(dir)?;
+    write_atomic(&resolve_target(&config_path(dir))?, value)
 }
 /// Save (or clear, with `None`) the default app of one env. The other keys of `config.json` stay.
 pub fn set_default_app(dir: impl AsRef<Path>, env: &str, app: Option<&str>) -> io::Result<()> {

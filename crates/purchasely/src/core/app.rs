@@ -260,6 +260,7 @@ pub(crate) mod testkit {
         out: Log,
         answers: Vec<Answer>,
         now: std::cell::Cell<i64>,
+        keychain: Option<Box<dyn Keychain>>,
     }
     impl Host for Rec {
         fn fetch(&self, r: Request) -> Result<Response, NetError> {
@@ -312,7 +313,7 @@ pub(crate) mod testkit {
         }
         fn stderr(&self, _: &str) {}
         fn keychain(&self) -> Option<&dyn Keychain> {
-            None
+            self.keychain.as_deref()
         }
         fn io(&self) -> Option<&dyn Io> {
             None
@@ -323,10 +324,26 @@ pub(crate) mod testkit {
         let (rt, urls, _, out) = runtime_with(env, config, vec![]);
         (rt, urls, out)
     }
+    /// `runtime` on a host with this keychain.
+    pub fn runtime_with_keychain(
+        env: &[(&str, &str)],
+        keychain: Box<dyn Keychain>,
+    ) -> (Runtime, Log, Log) {
+        let (rt, urls, _, out) = build(env, None, vec![], Some(keychain));
+        (rt, urls, out)
+    }
     pub fn runtime_with(
         env: &[(&str, &str)],
         config: Option<&str>,
         answers: Vec<Answer>,
+    ) -> (Runtime, Log, Requests, Log) {
+        build(env, config, answers, None)
+    }
+    fn build(
+        env: &[(&str, &str)],
+        config: Option<&str>,
+        answers: Vec<Answer>,
+        keychain: Option<Box<dyn Keychain>>,
     ) -> (Runtime, Log, Requests, Log) {
         let root = std::env::temp_dir().join(format!(
             "testkit-{}-{:?}",
@@ -351,6 +368,7 @@ pub(crate) mod testkit {
                 out: out.clone(),
                 answers,
                 now: std::cell::Cell::new(1_000_000),
+                keychain,
             }),
             env,
             is_tty: false,

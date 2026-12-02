@@ -198,10 +198,22 @@ fn logout(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             "auth logout takes no --dry-run: it sends no request, it deletes the stored credentials.",
         ));
     }
-    remove_credential(&rt.d, &env, "management").map_err(|message| {
-        CliError::new(EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED", vec![message])
-    })?;
-    oauth::remove(&rt.d, &env)?;
+    // Every store of both surfaces is tried; the error lists each one that kept a credential.
+    let mut failures = Vec::new();
+    let mut removed = Vec::new();
+    match remove_credential(&rt.d, &env, "management") {
+        Ok(()) => removed.push(Value::from("management".to_owned())),
+        Err(message) => failures.push(message),
+    }
+    match oauth::remove(&rt.d, &env) {
+        Ok(()) => removed.push(Value::from(oauth::SURFACE.to_owned())),
+        Err(e) => failures.extend(e.messages),
+    }
+    if !failures.is_empty() {
+        let mut e = CliError::new(EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED", failures);
+        e.extra.insert("removed".into(), Value::Array(removed));
+        return Err(e);
+    }
     json_output(
         rt,
         Value::Object(vec![
@@ -358,5 +370,47 @@ mod tests {
             kept.contains("pk_kept") && kept.contains("at_secret"),
             "{kept}"
         );
+    }
+
+    /// A keychain that answers no item, refuses writes (the file gets them) and refuses deletes.
+    struct LockedKeychain;
+    impl crate::core::deps::Keychain for LockedKeychain {
+        fn get(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<String>, crate::core::deps::KeychainError> {
+            Ok(None)
+        }
+        fn set(&self, _: &str, _: &str, _: &str) -> Result<(), crate::core::deps::KeychainError> {
+            Err(crate::core::deps::KeychainError("locked".into()))
+        }
+        fn delete(&self, _: &str, _: &str) -> Result<(), crate::core::deps::KeychainError> {
+            Err(crate::core::deps::KeychainError("locked".into()))
+        }
+    }
+
+    #[test]
+    fn logout_tries_every_store_and_lists_what_failed() {
+        let (mut rt, _, out) =
+            crate::core::app::testkit::runtime_with_keychain(&[], Box::new(LockedKeychain));
+        store_credential(&rt.d, "prod", "management", "pk_kept").unwrap();
+        browser_login(&rt);
+        let e = logout(&Parsed::default(), &mut rt).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED")
+        );
+        let all = e.message();
+        assert!(
+            all.contains("prod:management") && all.contains("prod:oauth"),
+            "{all}"
+        );
+        let file = crate::core::config::credentials_path(&rt.d.config_dir);
+        assert!(
+            !file.exists(),
+            "the file entries of both surfaces are removed"
+        );
+        assert!(out.borrow().is_empty(), "no removed:true");
     }
 }

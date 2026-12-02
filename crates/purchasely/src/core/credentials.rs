@@ -206,15 +206,16 @@ fn with_file_lock(d: &Deps, f: impl FnMut() -> Result<(), String>) -> Result<(),
 }
 pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), String> {
     let account = format!("{env}:{surface}");
-    // A missing item is removed already; any other refusal leaves the credential in place: say so.
+    // Both stores are tried; each failure is reported. A missing item is removed already.
+    let mut failures = Vec::new();
     if let Some(kc) = d.host.keychain() {
         match kc.delete("purchasely-cli", &account) {
             Ok(()) => {}
             Err(e) if e.0 == NOT_FOUND => {}
-            Err(e) => return Err(format!("The keychain kept {account}: {}", e.0)),
+            Err(e) => failures.push(format!("the keychain kept {account}: {}", e.0)),
         }
     }
-    with_file_lock(d, || {
+    let file = with_file_lock(d, || {
         let path = credentials_path(&d.config_dir);
         let mut c = read_creds(path.clone());
         if let Some(x) = c.get_mut(env) {
@@ -224,12 +225,22 @@ pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), Strin
             }
         }
         if c.is_empty() {
-            let _ = std::fs::remove_file(path);
-            Ok(())
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            }
         } else {
             write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
         }
-    })
+    });
+    if let Err(e) = file {
+        failures.push(format!("the credentials file kept {account}: {e}"));
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
 }
 /// The macOS keychain through `/usr/bin/security` (D3). `program` is `security`; tests give a fake.
 pub struct SecurityKeychain {
@@ -492,6 +503,43 @@ mod tests {
                 "{env}: lost writes"
             );
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn remove_reports_a_fallback_file_that_cannot_be_unlinked() {
+        let dir = std::env::temp_dir().join(format!("credential-unlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A directory where the file should be: unlink fails with an error other than NotFound.
+        std::fs::create_dir_all(credentials_path(&dir)).unwrap();
+        let e = remove_credential(&d(dir.clone(), None), "prod", "management").unwrap_err();
+        assert!(e.contains("credentials file"), "{e}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn remove_cleans_the_file_even_when_the_keychain_refuses() {
+        let dir = std::env::temp_dir().join(format!("credential-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let creds = Value::Object(vec![(
+            "prod".into(),
+            Value::Object(vec![(
+                "management".into(),
+                Value::from("file-secret".into()),
+            )]),
+        )]);
+        write_secret_json(credentials_path(&dir), &creds).unwrap();
+        let e = remove_credential(
+            &d(dir.clone(), Some(Box::new(BrokenKeychain))),
+            "prod",
+            "management",
+        )
+        .unwrap_err();
+        assert!(e.contains("keychain"), "{e}");
+        assert!(
+            !credentials_path(&dir).exists(),
+            "the file entry is removed anyway"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

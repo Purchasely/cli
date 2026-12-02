@@ -376,6 +376,22 @@ fn send_write(
     send_with(rt, env, op, resume, || api.send(call))
 }
 
+/// The write went through but its output failed (a file that cannot be written): the error keeps its code
+/// and names the conversation, the operation id and a read-only command.
+fn sent(rt: &Runtime, mut e: CliError, env: &str, id: &str, op: &str) -> CliError {
+    if !e.extra.contains_key("conversation_id") {
+        e.extra.insert("operation_id".into(), string(op));
+        e.extra.insert("conversation_id".into(), string(id));
+        e.messages.push(format!(
+            "The request was sent. Read the conversation with `{} support show {} --env {}`.",
+            sh(&rt.d.name),
+            sh(id),
+            sh(env)
+        ));
+    }
+    e
+}
+
 /// The request went through: a failure of the follow-up keeps its code and names the conversation and a
 /// read-only command to continue with, from the last anchor when the wait knew one.
 fn recover(rt: &Runtime, mut e: CliError, env: &str, id: &str) -> CliError {
@@ -509,6 +525,7 @@ fn inspect(answer: &Value, seen: &mut HashSet<String>) -> (Vec<Value>, bool, Str
 /// or on the status `error`, and it prints only what the server sent. `seen` holds the ids that the
 /// command already has: a message with a seen id, or with no id, is not new. At the deadline it fails and
 /// names the command that resumes the wait.
+#[allow(clippy::too_many_arguments)]
 fn wait(
     rt: &Runtime,
     api: &Api,
@@ -517,6 +534,7 @@ fn wait(
     mut anchor: Option<String>,
     mut seen: HashSet<String>,
     minutes: i64,
+    mut new: Vec<Value>,
 ) -> Result<Waited, CliError> {
     let deadline = rt.d.host.now() + minutes * 60_000;
     api.set_deadline(deadline);
@@ -541,7 +559,6 @@ fn wait(
         }
         e
     };
-    let mut new: Vec<Value> = vec![];
     loop {
         let left = deadline - rt.d.host.now();
         if left <= 0 {
@@ -706,7 +723,7 @@ fn after_write(
     if let Some(m) = get(&answer, "message").and_then(|m| text(m, "id")) {
         seen.insert(m);
     }
-    let waited = wait(rt, api, env, id, anchor_of(&answer), seen, minutes)
+    let waited = wait(rt, api, env, id, anchor_of(&answer), seen, minutes, vec![])
         .map_err(|e| recover(rt, e, env, id))?;
     present(p, rt, env, id, answer, Some(waited))
 }
@@ -777,7 +794,7 @@ fn new(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 true,
             ));
         }
-        after_write(p, rt, api, env, &id, answer, minutes)
+        after_write(p, rt, api, env, &id, answer, minutes).map_err(|e| sent(rt, e, env, &id, &op))
     })
 }
 
@@ -809,7 +826,7 @@ fn reply(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     };
     run(p, rt, true, &call, |rt, api, env| {
         let answer = send_write(rt, api, env, &call, &op, &format!("support reply {id}"))?;
-        after_write(p, rt, api, env, &id, answer, minutes)
+        after_write(p, rt, api, env, &id, answer, minutes).map_err(|e| sent(rt, e, env, &id, &op))
     })
 }
 
@@ -831,20 +848,25 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         let (fresh, answered, status) = inspect(&answer, &mut seen.clone());
         let latest = get(&answer, "conversation").cloned();
         let last = anchor_of(&answer).or_else(|| fresh.last().and_then(msg_id));
-        if after.is_some() && answered {
-            // Same shape as an answer found while polling: the messages are new, not part of the snapshot.
-            let mut answer = answer;
+        // With --after, every message after it is new, from this read and from the polls alike.
+        let mut answer = answer;
+        let carried = if after.is_some() {
             if let Value::Object(fields) = &mut answer {
                 fields.retain(|(k, _)| k != "messages");
                 fields.push(("messages".into(), Value::Array(vec![])));
             }
+            fresh
+        } else {
+            vec![]
+        };
+        if after.is_some() && answered {
             return present(
                 p,
                 rt,
                 env,
                 &id,
                 answer,
-                Some((fresh, "message", latest, last)),
+                Some((carried, "message", latest, last)),
             );
         }
         if status == "error" {
@@ -854,14 +876,13 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 env,
                 &id,
                 answer,
-                Some((vec![], "status_error", latest, last)),
+                Some((carried, "status_error", latest, last)),
             );
         }
-        seen.extend(messages(&answer).iter().filter_map(|m| text(m, "id")));
-        let anchor = anchor_of(&answer)
-            .or_else(|| messages(&answer).last().and_then(msg_id))
-            .or_else(|| after.map(str::to_owned));
-        let waited = wait(rt, api, env, &id, anchor, seen, minutes)?;
+        seen.extend(carried.iter().filter_map(msg_id));
+        seen.extend(messages(&answer).iter().filter_map(msg_id));
+        let anchor = last.or_else(|| after.map(str::to_owned));
+        let waited = wait(rt, api, env, &id, anchor, seen, minutes, carried)?;
         present(p, rt, env, &id, answer, Some(waited))
     })
 }
@@ -2099,5 +2120,63 @@ mod tests {
             "{e:?}"
         );
         assert_eq!(e.extra.get("operation_id"), Some(&string(op)));
+    }
+
+    fn ids(v: &Value, key: &str) -> Vec<String> {
+        match get(v, key) {
+            Some(Value::Array(items)) => items.iter().filter_map(|m| text(m, "id")).collect(),
+            _ => vec![],
+        }
+    }
+
+    #[test]
+    fn after_collects_every_later_message_the_same_way_whenever_it_came() {
+        let both = leak(conv(
+            "waiting_for_client",
+            &format!("{},{}", msg("m6", "you", "a"), msg("m7", "percy", "b")),
+            "m7",
+        ));
+        let (mut rt, _, out) = session(vec![MINT, (SHOW, 200, both)]);
+        show(
+            &parsed(&["c1"], &[("wait", "true"), ("after", "m5")]),
+            &mut rt,
+        )
+        .unwrap();
+        let first = json::parse(&out.borrow().concat()).unwrap();
+
+        let one = leak(conv("waiting_for_client", &msg("m6", "you", "a"), "m6"));
+        let two = leak(conv("waiting_for_client", &msg("m7", "percy", "b"), "m7"));
+        let (mut rt, _, out) = session(vec![MINT, (SHOW, 200, one), (SHOW, 200, two)]);
+        show(
+            &parsed(&["c1"], &[("wait", "true"), ("after", "m5")]),
+            &mut rt,
+        )
+        .unwrap();
+        let polled = json::parse(&out.borrow().concat()).unwrap();
+
+        for v in [&first, &polled] {
+            assert_eq!(ids(v, "new_messages"), ["m6", "m7"], "{v:?}");
+            assert_eq!(text(v, "anchor").as_deref(), Some("m7"), "{v:?}");
+            assert!(ids(v, "messages").is_empty(), "{v:?}");
+        }
+    }
+
+    #[test]
+    fn an_output_failure_after_the_post_keeps_its_code_and_names_the_ticket() {
+        let (mut rt, _, _) = session(vec![MINT, CREATED]);
+        let bad = format!("{}/missing/dir/out.json", rt.d.state_dir.display());
+        let e = new(
+            &parsed(&[], &[("env", "prod"), ("message", "hi"), ("out", &bad)]),
+            &mut rt,
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "INTERNAL_ERROR");
+        assert_eq!(e.extra.get("conversation_id"), Some(&string("c1")));
+        assert!(e.extra.contains_key("operation_id"), "{e:?}");
+        assert!(
+            e.message()
+                .contains("purchasely support show c1 --env prod"),
+            "{e:?}"
+        );
     }
 }

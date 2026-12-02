@@ -197,8 +197,13 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
 }
 pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), String> {
     let account = format!("{env}:{surface}");
+    // A missing item is removed already; any other refusal leaves the credential in place: say so.
     if let Some(kc) = d.host.keychain() {
-        let _ = kc.delete("purchasely-cli", &account);
+        match kc.delete("purchasely-cli", &account) {
+            Ok(()) => {}
+            Err(e) if e.0 == NOT_FOUND => {}
+            Err(e) => return Err(format!("The keychain kept {account}: {}", e.0)),
+        }
     }
     let path = credentials_path(&d.config_dir);
     let mut c = read_creds(path.clone());
@@ -247,7 +252,7 @@ impl SecurityKeychain {
 }
 /// The exit code of `security` for errSecItemNotFound.
 const ITEM_NOT_FOUND: i32 = 44;
-const NOT_FOUND: &str = "keychain item not found";
+pub const NOT_FOUND: &str = "keychain item not found";
 impl Keychain for SecurityKeychain {
     fn get(&self, s: &str, a: &str) -> Result<Option<String>, KeychainError> {
         // A missing item is no item; a real read error stays an error for read_stored.
@@ -403,6 +408,29 @@ mod tests {
             .unwrap();
         assert_eq!(got.source, "file");
         assert_eq!(got.key, "file-secret");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    struct MissingKeychain;
+    impl Keychain for MissingKeychain {
+        fn get(&self, _: &str, _: &str) -> Result<Option<String>, KeychainError> {
+            Ok(None)
+        }
+        fn set(&self, _: &str, _: &str, _: &str) -> Result<(), KeychainError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str, _: &str) -> Result<(), KeychainError> {
+            Err(KeychainError(NOT_FOUND.into()))
+        }
+    }
+    #[test]
+    fn remove_reports_a_keychain_that_refuses_the_delete() {
+        let dir = std::env::temp_dir().join(format!("credential-remove-{}", std::process::id()));
+        let broken = d(dir.clone(), Some(Box::new(BrokenKeychain)));
+        let e = remove_credential(&broken, "prod", "management").unwrap_err();
+        assert!(e.contains("unavailable"), "{e}");
+        let missing = d(dir.clone(), Some(Box::new(MissingKeychain)));
+        assert_eq!(remove_credential(&missing, "prod", "oauth"), Ok(()));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

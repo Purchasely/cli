@@ -129,8 +129,9 @@ impl<'a> Limiter<'a> {
             let at = self.store.with_lock(|| {
                 let v = self.store.read("limiter", fresh());
                 let n = self.d.host.now().max(number(&v, "next_write_at"));
-                // A refused admission writes nothing: the next caller keeps its turn.
-                if self.deadline.is_some_and(|at| n > at) {
+                // An admission at or after the deadline leaves no time for the request: refused, and it
+                // writes nothing, so the next caller keeps its turn.
+                if self.deadline.is_some_and(|at| n >= at) {
                     return Err(DEADLINE.into());
                 }
                 let s = slots(&v);
@@ -184,7 +185,7 @@ impl<'a> Limiter<'a> {
         let admitted = self.store.with_lock(|| {
             let v = self.store.read("limiter", fresh());
             let n = self.d.host.now().max(number(&v, "next_at"));
-            if self.deadline.is_some_and(|at| n > at) {
+            if self.deadline.is_some_and(|at| n >= at) {
                 return Err(DEADLINE.into());
             }
             let s = slots(&v);
@@ -602,6 +603,22 @@ mod tests {
         // The next admission is at 1250 ms: a deadline at 100 ms refuses it.
         let e = Limiter::new(&d, &store)
             .until(Some(100))
+            .acquire(0.8, false)
+            .err()
+            .unwrap();
+        assert_eq!(e, DEADLINE);
+        assert_eq!(number(&store.read("limiter", fresh()), "next_at"), before);
+    }
+
+    #[test]
+    fn an_admission_at_the_deadline_is_refused() {
+        let (d, _clock, _dir) = fixture();
+        let store = StateStore::new(&d, "deadline-equal");
+        let _first = Limiter::new(&d, &store).acquire(0.8, false).unwrap();
+        let before = number(&store.read("limiter", fresh()), "next_at");
+        // The next admission is exactly at the deadline: no time is left for the request.
+        let e = Limiter::new(&d, &store)
+            .until(Some(before))
             .acquire(0.8, false)
             .err()
             .unwrap();

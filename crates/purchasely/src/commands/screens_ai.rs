@@ -141,7 +141,7 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
     let client = mcp::Client::connect(rt, &env, token, p.opt("reason").map(str::to_owned), rate)?;
     let mut answer = client.call(call.tool, arguments, call.write)?;
     if call.write && !p.flag("no-wait") {
-        answer = wait(rt, &client, &app, answer)?;
+        answer = wait(rt, &client, &app, &env, answer)?;
     }
     let table = output::wants_table(&rt.d, p.opt("output"), p.opt("out"));
     output::emit(
@@ -163,6 +163,7 @@ fn wait(
     rt: &Runtime,
     client: &mcp::Client<'_>,
     app: &str,
+    env: &str,
     mut answer: Value,
 ) -> Result<Value, CliError> {
     let start = rt.d.host.now();
@@ -203,7 +204,7 @@ fn wait(
             return Err(ended(
                 "TIMEOUT",
                 format!(
-                    "Run {id} is still {status} after 10 minutes. Read it later with `{} screens generation-status {id} --app {app}`.",
+                    "Run {id} is still {status} after 10 minutes. Read it later with `{} screens generation-status {id} --app {app} --env {env}`.",
                     rt.d.name
                 ),
             ));
@@ -596,7 +597,7 @@ mod tests {
         assert_eq!(e.code, "TIMEOUT");
         assert!(
             e.message()
-                .contains("screens generation-status run_1 --app app_1"),
+                .contains("screens generation-status run_1 --app app_1 --env prod"),
             "{e:?}"
         );
     }

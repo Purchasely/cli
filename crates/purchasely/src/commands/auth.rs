@@ -414,4 +414,29 @@ mod tests {
         );
         assert!(out.borrow().is_empty(), "no removed:true");
     }
+
+    #[test]
+    fn save_and_logout_refuse_a_symlinked_credentials_file() {
+        let (mut rt, _, out) = runtime(&[], None);
+        let target = rt.d.config_dir.join("elsewhere.json");
+        std::fs::write(&target, "{}").unwrap();
+        let link = crate::core::config::credentials_path(&rt.d.config_dir);
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let tokens = Tokens {
+            access_token: "at_secret".into(),
+            refresh_token: "rt_secret".into(),
+            expires_at: 0,
+            client_id: "cid".into(),
+            redirect_uri: "http://127.0.0.1:5555/callback".into(),
+        };
+        let e = save(&rt.d, "prod", &tokens).unwrap_err();
+        assert_eq!(e.code, "CREDENTIAL_STORE_FAILED");
+        assert!(e.message().contains("is a symbolic link"), "{e:?}");
+        let e = logout(&Parsed::default(), &mut rt).unwrap_err();
+        assert_eq!(e.code, "CREDENTIAL_REMOVE_FAILED");
+        assert!(e.message().contains("is a symbolic link"), "{e:?}");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
+        assert!(out.borrow().is_empty());
+    }
 }

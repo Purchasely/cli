@@ -334,7 +334,9 @@ fn render(id: &str, answer: &Value, new: &[Value]) -> String {
         field("status"),
         field("state")
     );
-    for m in messages(answer).iter().chain(new) {
+    // The answer of a write holds the message that was sent: it opens the transcript.
+    let sent: Vec<Value> = get(answer, "message").cloned().into_iter().collect();
+    for m in sent.iter().chain(messages(answer).iter()).chain(new) {
         out.push_str(&format!(
             "\n[{}] {}  {}\n{}\n",
             safe(&text(m, "role").unwrap_or_default(), false),
@@ -356,6 +358,7 @@ fn present(
     waited: Option<Waited>,
 ) -> Result<(), CliError> {
     let new = waited.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+    let new_waited = waited.is_some();
     let errored = waited.as_ref().is_some_and(|w| w.1 == "status_error");
     if let (Some((new_messages, stopped, latest)), Value::Object(fields)) = (waited, &mut answer) {
         // The conversation of the read that stopped the wait, not of the first read.
@@ -367,7 +370,7 @@ fn present(
         fields.push(("stopped_by".into(), string(stopped)));
     }
     let human = output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none();
-    if human && matches!(rt.command.as_deref(), Some("support show")) {
+    if human && (errored || new_waited || matches!(rt.command.as_deref(), Some("support show"))) {
         rt.d.host.stdout(&render(id, &answer, &new));
     } else {
         emit(p, rt, env, &answer, None)?;
@@ -402,6 +405,23 @@ fn wait_minutes(p: &Parsed) -> Result<i64, CliError> {
     }
 }
 
+/// What one read holds: its new messages (ids not in `seen`, which grows), whether one of them is from
+/// Percy or the team, and the status.
+fn inspect(answer: &Value, seen: &mut HashSet<String>) -> (Vec<Value>, bool, String) {
+    let mut fresh = vec![];
+    for m in messages(answer) {
+        if let Some(mid) = text(&m, "id")
+            && seen.insert(mid)
+        {
+            fresh.push(m);
+        }
+    }
+    let answered = fresh
+        .iter()
+        .any(|m| text(m, "role").is_some_and(|r| r != "you"));
+    (fresh, answered, conversation_status(answer))
+}
+
 /// Reads the conversation after `anchor` every 5 s. It stops on a new public message whose role is not `you`,
 /// or on the status `error`, and it prints only what the server sent. `seen` holds the ids that the
 /// command already has: a message with a seen id, or with no id, is not new. At the deadline it fails and
@@ -417,51 +437,47 @@ fn wait(
 ) -> Result<Waited, CliError> {
     let deadline = rt.d.host.now() + minutes * 60_000;
     api.set_deadline(deadline);
-    let timeout = || {
+    let timeout = |anchor: &Option<String>| {
+        let after = anchor
+            .as_ref()
+            .map(|a| format!(" --after {a}"))
+            .unwrap_or_default();
         let mut e = CliError::new(
             EXIT::GENERIC,
             "TIMEOUT",
             vec![format!(
-                "No answer after {minutes} minutes. Resume with `{} support show {id} --wait --env {env}`.",
+                "No answer after {minutes} minutes. Resume with `{} support show {id} --wait{after} --env {env}`.",
                 rt.d.name
             )],
         );
         e.extra.insert("conversation_id".into(), string(id));
+        if let Some(a) = anchor {
+            e.extra.insert("anchor".into(), string(a));
+        }
         e
     };
     let mut new: Vec<Value> = vec![];
     loop {
         let left = deadline - rt.d.host.now();
         if left <= 0 {
-            return Err(timeout());
+            return Err(timeout(&anchor));
         }
         rt.d.host.sleep(POLL_MS.min(left));
         if deadline - rt.d.host.now() <= 0 {
-            return Err(timeout());
+            return Err(timeout(&anchor));
         }
         let answer = match thread(api, id, anchor.as_deref()) {
             Ok(answer) => answer,
-            Err(e) if e.code == "TIMEOUT" => return Err(timeout()),
+            Err(e) if e.code == "TIMEOUT" => return Err(timeout(&anchor)),
             Err(e) => return Err(e),
         };
-        let mut fresh = vec![];
-        for m in messages(&answer) {
-            if let Some(mid) = text(&m, "id")
-                && seen.insert(mid)
-            {
-                fresh.push(m);
-            }
-        }
+        let (fresh, answered, status) = inspect(&answer, &mut seen);
         // The cursor only moves forward: the server's anchor, else the last message that came.
         if let Some(next) = anchor_of(&answer).or_else(|| fresh.last().and_then(|m| text(m, "id")))
         {
             anchor = Some(next);
         }
-        let answered = fresh
-            .iter()
-            .any(|m| text(m, "role").is_some_and(|r| r != "you"));
         new.extend(fresh);
-        let status = conversation_status(&answer);
         rt.d.host.stderr(&format!(
             "conversation={id} status={}\n",
             safe(&status, false)
@@ -530,7 +546,25 @@ fn list(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 "unread_count",
                 "mobile_application_name",
             ]),
-        )
+        )?;
+        // The cursor is in `meta`, which the table drops: a person needs the command for the next page.
+        let human =
+            output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none();
+        if human && let Some(cursor) = get(&answer, "next_cursor").and_then(Value::as_str) {
+            let quoted = safe(&cursor, false).replace('\'', "'\\''");
+            let mut line = format!("{} support list --env {env}", rt.d.name);
+            for flag in ["status", "limit"] {
+                if let Some(v) = p.opt(flag) {
+                    line.push_str(&format!(
+                        " --{flag} '{}'",
+                        safe(v, false).replace('\'', "'\\''")
+                    ));
+                }
+            }
+            rt.d.host
+                .stdout(&format!("\nNext page: {line} --cursor '{quoted}'\n"));
+        }
+        Ok(())
     })
 }
 
@@ -565,6 +599,17 @@ fn after_write(
 ) -> Result<(), CliError> {
     if !p.flag("wait") {
         return emit(p, rt, env, &answer, None);
+    }
+    if conversation_status(&answer) == "error" {
+        let latest = get(&answer, "conversation").cloned();
+        return present(
+            p,
+            rt,
+            env,
+            id,
+            answer,
+            Some((vec![], "status_error", latest)),
+        );
     }
     let mut seen = HashSet::new();
     if let Some(m) = get(&answer, "message").and_then(|m| text(m, "id")) {
@@ -670,18 +715,37 @@ fn reply(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
 fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let id = conversation_id(p, "show")?;
     let minutes = wait_minutes(p)?;
-    let call = show_call(&id, None);
+    let after = p.opt("after");
+    if let Some(a) = after {
+        token(a, "--after")?;
+    }
+    let call = show_call(&id, after);
     run(p, rt, false, &call, |rt, api, env| {
-        let answer = thread(api, &id, None)?;
+        let answer = thread(api, &id, after)?;
         if !p.flag("wait") {
             return present(p, rt, env, &id, answer, None);
         }
-        let seen = messages(&answer)
-            .iter()
-            .filter_map(|m| text(m, "id"))
-            .collect();
-        let anchor =
-            anchor_of(&answer).or_else(|| messages(&answer).last().and_then(|m| text(m, "id")));
+        // A conversation that already ended, or an answer that came since `--after`, stops the wait at once.
+        let mut seen = HashSet::new();
+        let (_, answered, status) = inspect(&answer, &mut seen.clone());
+        let latest = get(&answer, "conversation").cloned();
+        if after.is_some() && answered {
+            return present(p, rt, env, &id, answer, Some((vec![], "message", latest)));
+        }
+        if status == "error" {
+            return present(
+                p,
+                rt,
+                env,
+                &id,
+                answer,
+                Some((vec![], "status_error", latest)),
+            );
+        }
+        seen.extend(messages(&answer).iter().filter_map(|m| text(m, "id")));
+        let anchor = anchor_of(&answer)
+            .or_else(|| messages(&answer).last().and_then(|m| text(m, "id")))
+            .or_else(|| after.map(str::to_owned));
         let waited = wait(rt, api, env, &id, anchor, seen, minutes)?;
         present(p, rt, env, &id, answer, Some(waited))
     })
@@ -769,8 +833,12 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     new_command = new_command
         .after_help(format!("{AFTER_LOGIN}\nA write: it needs --env prod or --env staging, and --dry-run shows the requests. The context flags are sent with the ticket. The ticket reaches Percy first, then the team, as on the portal.\n{AFTER_WAIT}\nExample:\n  purchasely support new --env prod --app app_xxx --placement onboarding --message \"The paywall does not show\" --wait\n"))
         .action(new);
-    let mut show_command = leaf("show", "Read a support conversation", false, true)
-        .argument(Argument::required("<id>", "conversation id"));
+    let mut show_command = leaf("show", "Read a support conversation", false, true);
+    show_command.options.push(OptionDef::value(
+        "--after <message_id>",
+        "only the messages after this one (a timeout names the id to resume with)",
+    ));
+    show_command = show_command.argument(Argument::required("<id>", "conversation id"));
     show_command = show_command
         .after_help(format!("{AFTER_LOGIN}\nReading a conversation marks it as read, as the portal does.\n{AFTER_WAIT}\nExample:\n  purchasely support show 3f1c2a9e-0000-4000-8000-000000000000 --wait\n"))
         .action(show);
@@ -1228,9 +1296,10 @@ mod tests {
         assert_eq!((e.exit, e.code.as_str()), (EXIT::GENERIC, "TIMEOUT"));
         assert!(
             e.message()
-                .contains("purchasely support show c1 --wait --env prod"),
+                .contains("purchasely support show c1 --wait --after m1 --env prod"),
             "{e:?}"
         );
+        assert_eq!(e.extra.get("anchor"), Some(&string("m1")));
         // Every 5 seconds for a minute, and nothing was invented on stdout.
         let polls = reqs.borrow().iter().filter(|r| r.method == "GET").count();
         assert!((11..=12).contains(&polls), "{polls}");
@@ -1728,5 +1797,122 @@ mod tests {
                 "{e:?}"
             );
         }
+    }
+
+    #[test]
+    fn show_wait_after_a_message_sees_an_answer_that_came_between_the_commands() {
+        let thread = page(&msg("m6", "percy", "Here"), "m6", false);
+        let (mut rt, reqs, out) = session(vec![MINT, (SHOW, 200, thread)]);
+        let start = rt.d.host.now();
+        show(
+            &parsed(&["c1"], &[("wait", "true"), ("after", "m5")]),
+            &mut rt,
+        )
+        .unwrap();
+        let reqs = reqs.borrow();
+        let gets: Vec<_> = reqs
+            .iter()
+            .filter(|r| r.method == "GET")
+            .map(|r| r.url.clone())
+            .collect();
+        assert_eq!(
+            gets,
+            ["https://support.purchasely.io/portal/api/conversations/c1?after=m5"]
+        );
+        assert!(rt.d.host.now() - start < 5_000, "no sleep");
+        let v = json::parse(&out.borrow().concat()).unwrap();
+        assert_eq!(text(&v, "stopped_by").as_deref(), Some("message"));
+    }
+
+    #[test]
+    fn show_wait_stops_at_once_on_an_initial_error_status() {
+        let failed = leak(conv("error", &msg("m1", "you", "hi"), "m1"));
+        let (mut rt, reqs, out) = session(vec![MINT, (SHOW, 200, failed)]);
+        let start = rt.d.host.now();
+        let e = show(&parsed(&["c1"], &[("wait", "true")]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "CONVERSATION_ERROR");
+        assert_eq!(
+            reqs.borrow().iter().filter(|r| r.method == "GET").count(),
+            1
+        );
+        assert!(rt.d.host.now() - start < 5_000);
+        assert!(out.borrow().concat().contains("status_error"));
+    }
+
+    #[test]
+    fn a_waited_write_prints_the_answer_as_a_transcript_at_a_real_width() {
+        let answer = leak(conv(
+            "waiting_for_client",
+            r#"{"id":"3f1c2a9e-0000-4000-8000-000000000001","role":"percy","author_name":"Purchasely Support Assistant","content":"The paywall is blank because the placement has no screen. Publish the screen again.\u001b[2J","created_at":"2026-12-01T10:00:00.123456Z"}"#,
+            "3f1c2a9e-0000-4000-8000-000000000001",
+        ));
+        let (mut rt, _, out) = waiting(vec![(SHOW, 200, answer)]);
+        rt.d.stdout_tty = true;
+        rt.d.stdin_tty = true;
+        rt.d.columns = Some(80);
+        new(
+            &parsed(
+                &[],
+                &[
+                    ("env", "prod"),
+                    ("message", "hi"),
+                    ("wait", "true"),
+                    ("output", "table"),
+                ],
+            ),
+            &mut rt,
+        )
+        .unwrap();
+        let printed = out.borrow().concat();
+        assert!(printed.contains("The paywall is blank because the placement has no screen. Publish the screen again.\u{fffd}[2J"), "{printed}");
+        assert!(
+            printed.contains("[percy] Purchasely Support Assistant"),
+            "{printed}"
+        );
+        assert!(!printed.contains("new_messages") && !printed.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn a_waited_write_that_starts_in_error_stops_at_once() {
+        let created = leak(CREATED.2.replace("collecting", "error"));
+        let (mut rt, reqs, _) = session(vec![MINT, (TICKETS, 201, created)]);
+        let e = new(&parsed(&[], &wait_opts()), &mut rt).unwrap_err();
+        assert_eq!(e.code, "CONVERSATION_ERROR");
+        assert_eq!(
+            reqs.borrow().iter().filter(|r| r.method == "GET").count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_terminal_list_prints_the_next_page_command_and_json_keeps_its_shape() {
+        let page = leak(LIST.2.replace("cur1", "cur\\u001b[2J'1"));
+        let (mut rt, _, out) = session(vec![MINT, (LIST.0, 200, page)]);
+        list(
+            &parsed(
+                &[],
+                &[
+                    ("output", "table"),
+                    ("status", "escalated"),
+                    ("env", "prod"),
+                ],
+            ),
+            &mut rt,
+        )
+        .unwrap();
+        let printed = out.borrow().concat();
+        assert!(
+            printed.contains("purchasely support list --env prod --status 'escalated' --cursor 'cur\u{fffd}[2J'\\''1'"),
+            "{printed}"
+        );
+        assert!(!printed.contains('\u{1b}'));
+        let (mut rt, _, out) = session(vec![MINT, LIST]);
+        list(&parsed(&[], &[("output", "json")]), &mut rt).unwrap();
+        let v = json::parse(&out.borrow().concat()).unwrap();
+        assert_eq!(
+            text(get(&v, "meta").unwrap(), "next_cursor").as_deref(),
+            Some("cur1")
+        );
+        assert!(!out.borrow().concat().contains("Next page"));
     }
 }

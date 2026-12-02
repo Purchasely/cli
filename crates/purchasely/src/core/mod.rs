@@ -12,6 +12,8 @@ pub mod ext;
 pub mod http;
 pub mod json;
 pub mod limiter;
+pub mod mcp;
+pub mod oauth;
 pub mod output;
 pub mod real;
 pub mod reference;

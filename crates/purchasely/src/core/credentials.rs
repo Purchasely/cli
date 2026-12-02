@@ -145,6 +145,10 @@ pub fn resolve_credential(
             key: k.clone(),
         }));
     }
+    Ok(stored_credential(d, env, surface))
+}
+/// The stored credential of a surface: the keychain, then the file. No environment variable.
+pub fn stored_credential(d: &Deps, env: &str, surface: &str) -> Option<Credential> {
     let account = format!("{env}:{surface}");
     let from_keychain = if let Some(kc) = d.host.keychain() {
         kc.get("purchasely-cli", &account)
@@ -154,19 +158,18 @@ pub fn resolve_credential(
     if let Ok(Some(k)) = from_keychain
         && !k.is_empty()
     {
-        return Ok(Some(Credential {
+        return Some(Credential {
             source: "keychain",
             key: k,
-        }));
+        });
     }
     let file = read_creds(credentials_path(&d.config_dir));
-    Ok(file
-        .get(env)
+    file.get(env)
         .and_then(|x| x.get(surface))
         .map(|k| Credential {
             source: "file",
             key: k.clone(),
-        }))
+        })
 }
 pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result<Source, String> {
     let account = format!("{env}:{surface}");

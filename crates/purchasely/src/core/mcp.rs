@@ -1,0 +1,341 @@
+//! A small client of the Backend's client MCP (`/mcp/client`): stateless JSON-RPC over HTTPS with the
+//! browser login's access token. It sends `initialize`, then `tools/call`.
+use super::{
+    errors::{CliError, EXIT, exit_for},
+    http::{self, Ctx, HttpRequest},
+    json::{self, Value},
+    oauth,
+    runtime::Runtime,
+};
+use crate::management::request::base_url;
+use std::cell::Cell;
+
+const PROTOCOL: &str = "2025-03-26";
+
+pub fn url(env: &str) -> String {
+    format!("{}/mcp/client", base_url(env))
+}
+
+fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(items) => items.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// The `params` of a `tools/call`.
+pub fn tool_params(tool: &str, arguments: Value) -> Value {
+    Value::Object(vec![
+        ("name".into(), Value::from(tool.to_owned())),
+        ("arguments".into(), arguments),
+    ])
+}
+
+/// A JSON-RPC request body.
+pub fn request(id: u32, method: &str, params: Value) -> Value {
+    Value::Object(vec![
+        ("jsonrpc".into(), Value::from("2.0".to_owned())),
+        ("id".into(), Value::Number(id as f64)),
+        ("method".into(), Value::from(method.to_owned())),
+        ("params".into(), params),
+    ])
+}
+
+pub struct Client<'a> {
+    ctx: Ctx<'a>,
+    url: String,
+    id: Cell<u32>,
+}
+
+impl<'a> Client<'a> {
+    /// Sends `initialize` with `token`. `reason` and `rate` are the `--reason` and `--rate` of the command.
+    pub fn connect(
+        rt: &'a Runtime,
+        env: &str,
+        token: String,
+        reason: Option<String>,
+        rate: f64,
+    ) -> Result<Self, CliError> {
+        let client = Self {
+            ctx: Ctx {
+                d: &rt.d,
+                env: env.into(),
+                surface: "management".into(),
+                key: Some(token),
+                identity: rt.cfg.identity_email.clone(),
+                reason,
+                command: rt.command.clone(),
+                rate,
+                headers: vec![],
+                read_only: rt.read_only(),
+                timeout_ms: Some(60_000),
+            },
+            url: url(env),
+            id: Cell::new(0),
+        };
+        let params = Value::Object(vec![
+            ("protocolVersion".into(), Value::from(PROTOCOL.to_owned())),
+            ("capabilities".into(), Value::Object(vec![])),
+            (
+                "clientInfo".into(),
+                Value::Object(vec![
+                    ("name".into(), Value::from(rt.d.name.clone())),
+                    ("version".into(), Value::from(rt.d.version.clone())),
+                ]),
+            ),
+        ]);
+        client.rpc("initialize", params, false)?;
+        Ok(client)
+    }
+
+    fn rpc(&self, method: &str, params: Value, write: bool) -> Result<Value, CliError> {
+        let id = self.id.get() + 1;
+        self.id.set(id);
+        let body = request(id, method, params);
+        let response = http::send(
+            &self.ctx,
+            &HttpRequest {
+                method: "POST".into(),
+                url: self.url.clone(),
+                path_template: "/mcp/client".into(),
+                body: Some(json::stringify(&body, None).unwrap_or_default()),
+                write: Some(write),
+                refuse_redirect: true,
+                rate_limited: None,
+            },
+        )?;
+        let fail = |exit, code: &str, message: String| {
+            let mut e = CliError::new(exit, code, vec![message]);
+            e.status = Some(response.status);
+            e
+        };
+        match response.status {
+            401 => {
+                return Err(fail(
+                    EXIT::AUTH,
+                    "UNAUTHORIZED",
+                    format!(
+                        "The browser login is not valid any more. {}",
+                        oauth::login_hint(&self.ctx.d.name)
+                    ),
+                ));
+            }
+            429 => {
+                return Err(fail(
+                    EXIT::RATE_LIMITED,
+                    "RATE_LIMITED",
+                    "The MCP endpoint limits the calls. Wait, then try again.".into(),
+                ));
+            }
+            200..=299 => {}
+            status => {
+                return Err(fail(
+                    exit_for(None, status),
+                    "HTTP_ERROR",
+                    format!("The MCP endpoint answered HTTP {status} to {method}."),
+                ));
+            }
+        }
+        let answer = json::parse(&response.text).unwrap_or(Value::Null);
+        if let Some(error) = get(&answer, "error") {
+            let message = get(error, "message")
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| "no message".into());
+            return Err(fail(
+                EXIT::GENERIC,
+                "MCP_ERROR",
+                format!("The MCP endpoint refused {method}: {message}"),
+            ));
+        }
+        Ok(get(&answer, "result").cloned().unwrap_or(Value::Null))
+    }
+
+    /// Calls a tool and returns the JSON of its text answer. A tool error keeps the Backend's code and messages.
+    pub fn call(&self, tool: &str, arguments: Value, write: bool) -> Result<Value, CliError> {
+        let result = self.rpc("tools/call", tool_params(tool, arguments), write)?;
+        let text = match get(&result, "content") {
+            Some(Value::Array(parts)) => parts
+                .iter()
+                .find(|p| get(p, "type").and_then(Value::as_str).as_deref() == Some("text"))
+                .and_then(|p| get(p, "text"))
+                .and_then(Value::as_str),
+            _ => None,
+        };
+        let data = text.as_deref().and_then(|t| json::parse(t).ok());
+        let is_error = matches!(get(&result, "isError"), Some(Value::Bool(true)));
+        let failed = data
+            .as_ref()
+            .and_then(|d| get(d, "ok"))
+            .is_some_and(|ok| *ok == Value::Bool(false));
+        match data {
+            Some(data) if !is_error && !failed => Ok(data),
+            data => {
+                let error = data.as_ref().and_then(|d| get(d, "error"));
+                let code = error
+                    .and_then(|e| get(e, "code"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_else(|| "TOOL_ERROR".into());
+                let messages = match error.and_then(|e| get(e, "messages")) {
+                    Some(Value::Array(m)) => m.iter().filter_map(Value::as_str).collect(),
+                    _ => vec![text.unwrap_or_else(|| format!("{tool} gave an empty answer."))],
+                };
+                let mut e = CliError::new(exit_for(Some(&code), 200), code, messages);
+                if let Some(retry) = error.and_then(|e| get(e, "retry_after")) {
+                    e.extra.insert("retry_after".into(), retry.clone());
+                }
+                Err(e)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::app::testkit::{Answer, runtime_with};
+
+    const INIT: Answer = (
+        "\"initialize\"",
+        200,
+        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{}}}"#,
+    );
+    fn args() -> Value {
+        Value::Object(vec![
+            ("application_id".into(), Value::from("app_1".to_owned())),
+            ("id".into(), Value::from("run_1".to_owned())),
+        ])
+    }
+
+    #[test]
+    fn calls_a_tool_after_initialize_with_the_bearer_token() {
+        let (rt, urls, reqs, _) = runtime_with(
+            &[],
+            None,
+            vec![
+                INIT,
+                (
+                    "screens_generation_status",
+                    200,
+                    r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"running\"}}"}],"isError":false}}"#,
+                ),
+            ],
+        );
+        let client = Client::connect(&rt, "prod", "at_secret".into(), None, 1.0).unwrap();
+        let got = client
+            .call("screens_generation_status", args(), false)
+            .unwrap();
+        assert_eq!(
+            json::stringify(&got, None).unwrap(),
+            r#"{"screen_generation":{"id":"run_1","status":"running"}}"#
+        );
+        let reqs = reqs.borrow();
+        assert_eq!(reqs.len(), 2);
+        for r in reqs.iter() {
+            assert_eq!(r.method, "POST");
+            assert!(r.refuse_redirect);
+            assert!(
+                r.headers
+                    .iter()
+                    .any(|(k, v)| k == "Authorization" && v == "Bearer at_secret")
+            );
+        }
+        let body = |i: usize| String::from_utf8(reqs[i].body.clone().unwrap()).unwrap();
+        assert!(body(0).contains(r#""method":"initialize""#), "{}", body(0));
+        assert_eq!(
+            body(1),
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"screens_generation_status","arguments":{"application_id":"app_1","id":"run_1"}}}"#
+        );
+        for u in urls.borrow().iter() {
+            assert_eq!(u, "https://api.purchasely.io/mcp/client");
+        }
+    }
+
+    #[test]
+    fn a_tool_error_keeps_the_backend_code_and_message() {
+        let (rt, _, _, _) = runtime_with(
+            &[],
+            None,
+            vec![
+                INIT,
+                (
+                    "tools/call",
+                    200,
+                    r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"NOT_FOUND\",\"messages\":[\"resource not found\"]}}"}],"isError":true}}"#,
+                ),
+            ],
+        );
+        let client = Client::connect(&rt, "prod", "at".into(), None, 1.0).unwrap();
+        let e = client
+            .call("screens_generation_status", args(), false)
+            .unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str(), e.message().as_str()),
+            (EXIT::NOT_FOUND, "NOT_FOUND", "resource not found")
+        );
+    }
+
+    #[test]
+    fn a_rate_limited_tool_exits_7() {
+        let (rt, _, _, _) = runtime_with(
+            &[],
+            None,
+            vec![
+                INIT,
+                (
+                    "tools/call",
+                    200,
+                    r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"RATE_LIMITED\",\"messages\":[\"slow down\"],\"retry_after\":12}}"}],"isError":true}}"#,
+                ),
+            ],
+        );
+        let client = Client::connect(&rt, "prod", "at".into(), None, 1.0).unwrap();
+        let e = client.call("screens_generate", args(), true).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::RATE_LIMITED, "RATE_LIMITED")
+        );
+        assert_eq!(e.extra.get("retry_after"), Some(&Value::Number(12.0)));
+    }
+
+    #[test]
+    fn http_401_gives_the_relogin_hint() {
+        let (rt, _, _, _) = runtime_with(
+            &[],
+            None,
+            vec![("/mcp/client", 401, r#"{"error":"Unauthorized"}"#)],
+        );
+        let e = Client::connect(&rt, "prod", "at_secret".into(), None, 1.0)
+            .err()
+            .unwrap();
+        assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
+        assert!(e.message().contains("auth login --browser"), "{e:?}");
+        assert!(!e.to_json().contains("at_secret"));
+    }
+
+    #[test]
+    fn http_429_exits_7() {
+        let (rt, _, _, _) = runtime_with(&[], None, vec![("/mcp/client", 429, "{}")]);
+        let e = Client::connect(&rt, "prod", "at".into(), None, 1.0)
+            .err()
+            .unwrap();
+        assert_eq!(e.exit, EXIT::RATE_LIMITED);
+    }
+
+    #[test]
+    fn a_json_rpc_error_is_reported() {
+        let (rt, _, _, _) = runtime_with(
+            &[],
+            None,
+            vec![(
+                "/mcp/client",
+                200,
+                r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error"}}"#,
+            )],
+        );
+        let e = Client::connect(&rt, "prod", "at".into(), None, 1.0)
+            .err()
+            .unwrap();
+        assert_eq!(e.code, "MCP_ERROR");
+        assert!(e.message().contains("Internal error"));
+    }
+}

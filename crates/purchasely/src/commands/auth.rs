@@ -190,6 +190,11 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
 
 fn logout(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
+    if p.flag("dry-run") {
+        return Err(usage(
+            "auth logout takes no --dry-run: it sends no request, it deletes the stored credentials.",
+        ));
+    }
     remove_credential(&rt.d, &env, "management").map_err(|message| {
         CliError::new(EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED", vec![message])
     })?;
@@ -326,5 +331,20 @@ mod tests {
         let e = login(&p, &mut rt).unwrap_err();
         assert_eq!(e.exit, EXIT::USAGE, "{e:?}");
         assert!(urls.borrow().is_empty());
+    }
+
+    #[test]
+    fn logout_refuses_dry_run_and_keeps_both_logins() {
+        let (rt, _, _) = runtime(&[("PURCHASELY_DISABLE_AUTOUPDATE", "1")], None);
+        store_credential(&rt.d, "prod", "management", "pk_kept").unwrap();
+        browser_login(&rt);
+        let file = crate::core::config::credentials_path(&rt.d.config_dir);
+        let argv = ["auth", "logout", "--dry-run"].map(String::from).to_vec();
+        assert_eq!(crate::run::run(argv, rt.d), EXIT::USAGE);
+        let kept = std::fs::read_to_string(file).unwrap();
+        assert!(
+            kept.contains("pk_kept") && kept.contains("at_secret"),
+            "{kept}"
+        );
     }
 }

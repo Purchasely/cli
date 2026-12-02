@@ -33,9 +33,16 @@ pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()
         json::stringify_pretty(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?
     );
-    // A temp file in the same directory, then a rename: a reader sees the old file or the new one, never part.
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
+    // A symlinked file (a dotfiles repo) is written at its target: the rename must not replace the link.
+    let target = if fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
+        fs::canonicalize(file).or_else(|_| fs::read_link(file).map(|t| dir.join(t)))?
+    } else {
+        file.to_path_buf()
+    };
+    // A temp file next to the target, then a rename: a reader sees the old file or the new one, never part.
+    let target_dir = target.parent().unwrap_or(dir);
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = target_dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let mut opts = fs::OpenOptions::new();
     opts.create(true).truncate(true).write(true).mode(0o600);
     use std::io::Write;
@@ -44,7 +51,7 @@ pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()
         .write_all(data.as_bytes())
         .and_then(|()| f.set_permissions(fs::Permissions::from_mode(0o600)))
         .and_then(|()| f.sync_all())
-        .and_then(|()| fs::rename(&tmp, file));
+        .and_then(|()| fs::rename(&tmp, &target));
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
     }

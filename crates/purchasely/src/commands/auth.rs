@@ -20,6 +20,9 @@ fn json_output(rt: &Runtime, value: Value) {
 
 fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
+    if p.flag("support") && !p.flag("browser") {
+        return Err(usage("--support needs --browser."));
+    }
     if p.flag("browser") {
         if p.opt("api-key").is_some() || p.opt("email").is_some() {
             return Err(usage(
@@ -442,5 +445,16 @@ mod tests {
         assert!(e.message().contains("is a symbolic link"), "{e:?}");
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
         assert!(out.borrow().is_empty());
+    }
+
+    #[test]
+    fn support_needs_the_browser_login() {
+        let (mut rt, urls, _) = crate::core::app::testkit::runtime(&[], None);
+        let mut p = Parsed::default();
+        p.options.insert("support".into(), vec!["true".into()]);
+        let e = login(&p, &mut rt).unwrap_err();
+        assert_eq!(e.exit, EXIT::USAGE);
+        assert!(e.message().contains("--support needs --browser"), "{e:?}");
+        assert!(urls.borrow().is_empty());
     }
 }

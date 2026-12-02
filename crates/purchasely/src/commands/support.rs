@@ -160,12 +160,23 @@ fn run_call(
                 },
             );
             printed.set(true);
-            return Err(e);
+            return Err(support_login(rt, &env, e));
         }
     };
-    let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
+    let rate = rt.rate("support", p.opt("rate"), p.flag("i-asked-backend"))?;
     let api = Api::new(rt, &env, login, p.opt("reason").map(str::to_owned), rate);
     body(rt, &api, &env)
+}
+
+/// A missing or spent login: the support command to run, with the env of this command.
+fn support_login(rt: &Runtime, env: &str, mut e: CliError) -> CliError {
+    if e.code == "UNAUTHORIZED" {
+        e.messages = vec![format!(
+            "No browser login with the support consent. Run `{} auth login --browser --support --env {env}`.",
+            rt.d.name
+        )];
+    }
+    e
 }
 
 fn emit(
@@ -1551,6 +1562,51 @@ mod tests {
         let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
         assert!(
             e.message().contains("auth login --browser --support"),
+            "{e:?}"
+        );
+    }
+
+    #[test]
+    fn the_support_surface_sets_the_pace() {
+        let elapsed = |rate: Option<f64>| {
+            let (mut rt, _, _) = session(vec![MINT, LIST]);
+            if let Some(r) = rate {
+                rt.cfg.rate = Some(vec![("support".into(), r)]);
+            }
+            let start = rt.d.host.now();
+            list(&parsed(&[], &[]), &mut rt).unwrap();
+            rt.d.host.now() - start
+        };
+        // Two requests: the gap is 1 / rate. Default 0.5 per second, 0.25 when the user lowers it.
+        assert!(elapsed(Some(0.25)) >= 4_000, "{}", elapsed(Some(0.25)));
+        assert!(elapsed(None) < 4_000);
+        // The Management pace does not apply.
+        let (mut rt, _, _) = session(vec![MINT, LIST]);
+        rt.cfg.rate = Some(vec![("management".into(), 0.1)]);
+        let start = rt.d.host.now();
+        list(&parsed(&[], &[]), &mut rt).unwrap();
+        assert!(rt.d.host.now() - start < 4_000);
+    }
+
+    #[test]
+    fn a_missing_login_names_the_support_login_command_with_the_env() {
+        let (rt, _, _, _) = runtime_seq(&[], vec![]);
+        let mut rt = rt;
+        let e = list(&parsed(&[], &[("env", "staging")]), &mut rt).unwrap_err();
+        assert!(
+            e.message()
+                .contains("auth login --browser --support --env staging"),
+            "{e:?}"
+        );
+        let (mut rt, _, _) = session(vec![(
+            "api.purchasely.io/support/portal_token",
+            401,
+            r#"{"error":"invalid_token"}"#,
+        )]);
+        let e = list(&parsed(&[], &[("env", "prod")]), &mut rt).unwrap_err();
+        assert!(
+            e.message()
+                .contains("auth login --browser --support --env prod"),
             "{e:?}"
         );
     }

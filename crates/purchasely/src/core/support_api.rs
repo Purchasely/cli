@@ -18,7 +18,7 @@ pub fn support_url(env: &str) -> &'static str {
             std::env::var("PURCHASELY_LOCAL_SUPPORT_URL")
                 .ok()
                 .as_deref(),
-            "http://localhost:3010",
+            "http://127.0.0.1:3010",
         ),
         _ => "https://support.purchasely.io",
     }
@@ -91,6 +91,15 @@ impl<'a> Api<'a> {
         self.ctx.borrow_mut().deadline = Some(at);
     }
 
+    /// The login that the support commands need, for the env of this command.
+    fn hint(&self) -> String {
+        format!(
+            "Run `{} auth login --browser --support --env {}`.",
+            self.ctx.borrow().d.name,
+            self.env
+        )
+    }
+
     /// A request that got no answer says so: it is not a login problem.
     fn network(mut e: CliError) -> CliError {
         if e.code == "NETWORK_ERROR" {
@@ -151,10 +160,7 @@ impl<'a> Api<'a> {
                 401,
                 EXIT::AUTH,
                 "UNAUTHORIZED",
-                format!(
-                    "The browser login is not valid any more. {}",
-                    oauth::login_hint(&self.ctx.borrow().d.name)
-                ),
+                format!("The browser login is not valid any more. {}", self.hint()),
             )),
             status => Err(self.refusal(status, &body, retry_after(&response))),
         }
@@ -171,10 +177,7 @@ impl<'a> Api<'a> {
                 .join("; "),
             _ => name.clone(),
         };
-        let login = format!(
-            "Run `{} auth login --browser --support`.",
-            self.ctx.borrow().d.name
-        );
+        let login = self.hint();
         let (exit, code, message) = match (status, name.as_str()) {
             (403, "insufficient_scope") => (
                 EXIT::FORBIDDEN,
@@ -313,10 +316,7 @@ impl<'a> Api<'a> {
                 401,
                 EXIT::AUTH,
                 "UNAUTHORIZED",
-                format!(
-                    "Support refused a new support token. {}",
-                    oauth::login_hint(&self.ctx.borrow().d.name)
-                ),
+                format!("Support refused a new support token. {}", self.hint()),
             )),
             status => Err(self.refusal(status, &body, retry_after(&response))),
         }

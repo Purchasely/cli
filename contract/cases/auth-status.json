@@ -59,7 +59,7 @@
           "prompts": [],
           "code": 3,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=-\n{\"error\":{\"code\":\"UNAUTHORIZED\",\"messages\":[\"No Management API key. Run `purchasely auth login` or set PURCHASELY_API_KEY.\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=-\n{\"error\":{\"code\":\"UNAUTHORIZED\",\"messages\":[\"No Management API key. Run `purchasely auth login` or set PURCHASELY_API_KEY.\"],\"oauth\":null}}\n"
         }
       ],
       "source": "bless"

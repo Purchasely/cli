@@ -147,7 +147,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         .map_err(|message| CliError::new(EXIT::GENERIC, "CREDENTIAL_READ_FAILED", vec![message]))?;
     let browser = oauth::status(&rt.d, &env);
     let Some(credential) = credential else {
-        return Err(CliError::new(
+        let mut e = CliError::new(
             EXIT::AUTH,
             "UNAUTHORIZED",
             vec![format!(
@@ -155,7 +155,10 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 what("management").unwrap_or_default(),
                 hint("management", &rt.d.name).unwrap_or_default()
             )],
-        ));
+        );
+        // The browser login is still worth knowing: its source and end, never a token.
+        e.extra.insert("oauth".into(), browser);
+        return Err(e);
     };
     let identity = if rt
         .d
@@ -241,7 +244,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     let mut status_command =
         Command::new("status").description("Show where the credential comes from");
     add_globals(&mut status_command);
-    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity.\noauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no\nManagement API key, also with a browser login.\n");
+    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity.\noauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no\nManagement API key, also with a browser login: the error JSON then carries oauth.\n");
     status_command = status_command.action(status);
     let mut logout_command = Command::new("logout").description("Delete the stored credential");
     add_globals(&mut logout_command);
@@ -298,6 +301,15 @@ mod tests {
         browser_login(&rt);
         let e = status(&Parsed::default(), &mut rt).unwrap_err();
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
+        let json = e.to_json();
+        assert!(
+            json.contains(r#""oauth":{"source":"file","expires_at":"#),
+            "{json}"
+        );
+        assert!(
+            !json.contains("at_secret") && !json.contains("rt_secret"),
+            "{json}"
+        );
         assert!(out.borrow().is_empty());
     }
 

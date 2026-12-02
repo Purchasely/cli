@@ -177,6 +177,15 @@ fn wait(
             e.extra.insert("run_id".into(), string(&id));
             e
         };
+        if id.is_empty() {
+            let mut e = CliError::new(
+                EXIT::GENERIC,
+                "RUN_ID_MISSING",
+                vec!["The answer has no run id (screen_generation.id), so the CLI cannot follow the run.".into()],
+            );
+            e.extra.insert("answer".into(), answer);
+            return Err(e);
+        }
         match status.as_str() {
             "completed" => return Ok(answer),
             "failed" => {
@@ -189,7 +198,8 @@ fn wait(
             }
             _ => {}
         }
-        if rt.d.host.now() - start >= WAIT_MS {
+        let elapsed = rt.d.host.now() - start;
+        if elapsed >= WAIT_MS {
             return Err(ended(
                 "TIMEOUT",
                 format!(
@@ -202,7 +212,8 @@ fn wait(
         let pause = match get(&run, "check_again_in_seconds") {
             Some(Value::Number(n)) if *n > 0.0 => (*n * 1000.0) as i64,
             _ => POLL_MS,
-        };
+        }
+        .min(WAIT_MS - elapsed);
         rt.d.host.sleep(pause);
         answer = client.call(
             "screens_generation_status",
@@ -588,6 +599,35 @@ mod tests {
                 .contains("screens generation-status run_1 --app app_1"),
             "{e:?}"
         );
+    }
+
+    #[test]
+    fn the_wait_never_goes_past_ten_minutes() {
+        let slow: Answer = (
+            "screens_generation_status",
+            200,
+            r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"running\",\"check_again_in_seconds\":900}}"}]}}"#,
+        );
+        let (mut rt, _, _, _) = runtime_with(&[], None, vec![INIT, STARTED, slow]);
+        login(&rt);
+        let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
+        assert_eq!(e.code, "TIMEOUT");
+        let waited = rt.d.host.now() - 1_000_000;
+        assert!(waited <= WAIT_MS + 10_000, "{waited}");
+    }
+
+    #[test]
+    fn an_answer_without_a_run_id_fails_at_once() {
+        let odd: Answer = (
+            "\"screens_generate\"",
+            200,
+            r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"something\":{}}"}]}}"#,
+        );
+        let (mut rt, _, reqs, _) = runtime_with(&[], None, vec![INIT, odd]);
+        login(&rt);
+        let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
+        assert_eq!(e.code, "RUN_ID_MISSING");
+        assert_eq!(reqs.borrow().len(), 2, "no status read with an empty id");
     }
 
     #[test]

@@ -8,7 +8,7 @@ use super::{
     runtime::Runtime,
 };
 use crate::management::request::base_url;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 const PROTOCOL: &str = "2025-03-26";
 
@@ -42,7 +42,8 @@ pub fn request(id: u32, method: &str, params: Value) -> Value {
 }
 
 pub struct Client<'a> {
-    ctx: Ctx<'a>,
+    /// A `RefCell`: a 401 may swap in the token that another process stored after its refresh.
+    ctx: RefCell<Ctx<'a>>,
     url: String,
     id: Cell<u32>,
 }
@@ -57,7 +58,7 @@ impl<'a> Client<'a> {
         rate: f64,
     ) -> Result<Self, CliError> {
         let client = Self {
-            ctx: Ctx {
+            ctx: RefCell::new(Ctx {
                 d: &rt.d,
                 env: env.into(),
                 surface: "management".into(),
@@ -69,7 +70,7 @@ impl<'a> Client<'a> {
                 headers: vec![],
                 read_only: rt.read_only(),
                 timeout_ms: Some(60_000),
-            },
+            }),
             url: url(env),
             id: Cell::new(0),
         };
@@ -92,18 +93,29 @@ impl<'a> Client<'a> {
         let id = self.id.get() + 1;
         self.id.set(id);
         let body = request(id, method, params);
-        let response = http::send(
-            &self.ctx,
-            &HttpRequest {
-                method: "POST".into(),
-                url: self.url.clone(),
-                path_template: "/mcp/client".into(),
-                body: Some(json::stringify(&body, None).unwrap_or_default()),
-                write: Some(write),
-                refuse_redirect: true,
-                rate_limited: None,
-            },
-        )?;
+        let request = HttpRequest {
+            method: "POST".into(),
+            url: self.url.clone(),
+            path_template: "/mcp/client".into(),
+            body: Some(json::stringify(&body, None).unwrap_or_default()),
+            write: Some(write),
+            refuse_redirect: true,
+            rate_limited: None,
+        };
+        let mut response = http::send(&self.ctx.borrow(), &request)?;
+        // A refresh in another process revokes this token: retry once with the token it stored.
+        if response.status == 401 {
+            let refreshed = {
+                let ctx = self.ctx.borrow();
+                oauth::load(ctx.d, &ctx.env)
+                    .map(|t| t.access_token)
+                    .filter(|t| ctx.key.as_deref() != Some(t.as_str()))
+            };
+            if let Some(token) = refreshed {
+                self.ctx.borrow_mut().key = Some(token);
+                response = http::send(&self.ctx.borrow(), &request)?;
+            }
+        }
         let fail = |exit, code: &str, message: String| {
             let mut e = CliError::new(exit, code, vec![message]);
             e.status = Some(response.status);
@@ -116,7 +128,7 @@ impl<'a> Client<'a> {
                     "UNAUTHORIZED",
                     format!(
                         "The browser login is not valid any more. {}",
-                        oauth::login_hint(&self.ctx.d.name)
+                        oauth::login_hint(&self.ctx.borrow().d.name)
                     ),
                 ));
             }
@@ -310,6 +322,54 @@ mod tests {
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
         assert!(e.message().contains("auth login --browser"), "{e:?}");
         assert!(!e.to_json().contains("at_secret"));
+    }
+
+    fn bearer(r: &crate::core::deps::Request) -> String {
+        r.headers
+            .iter()
+            .find(|(k, _)| k == "Authorization")
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    }
+
+    fn stored(rt: &Runtime, access: &str) {
+        oauth::save(
+            &rt.d,
+            "prod",
+            &oauth::Tokens {
+                access_token: access.into(),
+                refresh_token: "rt".into(),
+                expires_at: 0,
+                client_id: "cid".into(),
+                redirect_uri: "http://127.0.0.1:5555/callback".into(),
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_401_retries_once_with_the_token_another_process_refreshed() {
+        let (rt, _, reqs, _) = runtime_with(&[], None, vec![("/mcp/client", 401, "{}")]);
+        stored(&rt, "at_new");
+        let e = Client::connect(&rt, "prod", "at_old".into(), None, 1.0)
+            .err()
+            .unwrap();
+        let reqs = reqs.borrow();
+        assert_eq!(reqs.len(), 2, "one retry, not more");
+        assert_eq!(bearer(&reqs[0]), "Bearer at_old");
+        assert_eq!(bearer(&reqs[1]), "Bearer at_new");
+        assert_eq!(e.exit, EXIT::AUTH);
+    }
+
+    #[test]
+    fn a_401_with_the_same_stored_token_is_not_retried() {
+        let (rt, _, reqs, _) = runtime_with(&[], None, vec![("/mcp/client", 401, "{}")]);
+        stored(&rt, "at_same");
+        let e = Client::connect(&rt, "prod", "at_same".into(), None, 1.0)
+            .err()
+            .unwrap();
+        assert_eq!(reqs.borrow().len(), 1);
+        assert!(e.message().contains("auth login --browser"), "{e:?}");
     }
 
     #[test]

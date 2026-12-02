@@ -345,6 +345,8 @@ mod tests {
 
     #[test]
     fn the_local_env_is_for_auth_and_support_only() {
+        // A release build has no `local` env at all.
+        let debug = cfg!(debug_assertions);
         let mut rt = runtime(&[]);
         for (command, ok) in [
             ("auth login", true),
@@ -354,10 +356,12 @@ mod tests {
             ("api", false),
         ] {
             rt.command = Some(command.into());
-            assert_eq!(rt.env(Some("local")).is_ok(), ok, "{command}");
+            assert_eq!(rt.env(Some("local")).is_ok(), ok && debug, "{command}");
         }
         rt.command = Some("support list".into());
-        assert_eq!(rt.env(Some("local")).unwrap(), "local");
+        if debug {
+            assert_eq!(rt.env(Some("local")).unwrap(), "local");
+        }
         assert_eq!(rt.env(Some("staging")).unwrap(), "staging");
     }
 }

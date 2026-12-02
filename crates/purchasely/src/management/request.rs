@@ -526,7 +526,13 @@ mod tests {
 
     #[test]
     fn the_local_env_points_at_the_dev_stack() {
-        assert_eq!(base_url("local"), "http://127.0.0.1:3000");
+        // `local` is a debug-build env: a release build has no such host and falls back to production.
+        let local = if cfg!(debug_assertions) {
+            "http://127.0.0.1:3000"
+        } else {
+            "https://api.purchasely.io"
+        };
+        assert_eq!(base_url("local"), local);
         assert_eq!(base_url("staging"), "https://api-staging.purchasely.io");
         assert_eq!(base_url("prod"), "https://api.purchasely.io");
     }

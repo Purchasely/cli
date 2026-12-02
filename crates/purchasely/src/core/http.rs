@@ -125,7 +125,7 @@ pub fn ctx_user_agent(ctx: &Ctx<'_>) -> String {
 pub fn refused_redirect_exit() -> i32 {
     EXIT::REFUSED
 }
-fn uuid() -> String {
+pub(crate) fn uuid() -> String {
     let mut b = [0u8; 16];
     let _ = getrandom::fill(&mut b);
     b[6] = (b[6] & 0x0f) | 0x40;

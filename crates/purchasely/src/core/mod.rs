@@ -20,6 +20,7 @@ pub mod reference;
 pub mod reference_html;
 pub mod runtime;
 pub mod state;
+pub mod support_api;
 pub mod time;
 pub mod tls;
 pub mod update;

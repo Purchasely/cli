@@ -259,6 +259,8 @@ pub(crate) mod testkit {
         reqs: Requests,
         out: Log,
         answers: Vec<Answer>,
+        /// Each answer that matches is used once, in order; the last one repeats (`runtime_seq`).
+        sequence: Option<RefCell<Vec<bool>>>,
         now: std::cell::Cell<i64>,
         keychain: Option<Box<dyn Keychain>>,
     }
@@ -268,10 +270,23 @@ pub(crate) mod testkit {
             self.reqs.borrow_mut().push(r.clone());
             // A part matches the URL or the body: the MCP calls share one URL.
             let body = String::from_utf8_lossy(r.body.as_deref().unwrap_or_default());
-            let found = self
-                .answers
-                .iter()
-                .find(|(part, _, _)| r.url.contains(part) || body.contains(part));
+            let matching = |(part, _, _): &&Answer| r.url.contains(part) || body.contains(part);
+            let found = match &self.sequence {
+                None => self.answers.iter().find(matching),
+                Some(used) => {
+                    let mut used = used.borrow_mut();
+                    let at = (0..self.answers.len())
+                        .filter(|i| matching(&&self.answers[*i]))
+                        .find(|i| !used[*i])
+                        .or_else(|| {
+                            (0..self.answers.len()).rfind(|i| matching(&&self.answers[*i]))
+                        });
+                    at.map(|i| {
+                        used[i] = true;
+                        &self.answers[i]
+                    })
+                }
+            };
             let (status, body) = match found {
                 Some((_, status, body)) => (*status, *body),
                 None if r.url.contains("/applications?") || r.url.ends_with("/applications") => (
@@ -329,7 +344,7 @@ pub(crate) mod testkit {
         env: &[(&str, &str)],
         keychain: Box<dyn Keychain>,
     ) -> (Runtime, Log, Log) {
-        let (rt, urls, _, out) = build(env, None, vec![], Some(keychain));
+        let (rt, urls, _, out) = build(env, None, vec![], Some(keychain), false);
         (rt, urls, out)
     }
     pub fn runtime_with(
@@ -337,13 +352,21 @@ pub(crate) mod testkit {
         config: Option<&str>,
         answers: Vec<Answer>,
     ) -> (Runtime, Log, Requests, Log) {
-        build(env, config, answers, None)
+        build(env, config, answers, None, false)
+    }
+    /// `runtime_with` where the answers that match one request are used in order, the last one repeating.
+    pub fn runtime_seq(
+        env: &[(&str, &str)],
+        answers: Vec<Answer>,
+    ) -> (Runtime, Log, Requests, Log) {
+        build(env, None, answers, None, true)
     }
     fn build(
         env: &[(&str, &str)],
         config: Option<&str>,
         answers: Vec<Answer>,
         keychain: Option<Box<dyn Keychain>>,
+        sequence: bool,
     ) -> (Runtime, Log, Requests, Log) {
         let root = std::env::temp_dir().join(format!(
             "testkit-{}-{:?}",
@@ -366,6 +389,7 @@ pub(crate) mod testkit {
                 urls: urls.clone(),
                 reqs: reqs.clone(),
                 out: out.clone(),
+                sequence: sequence.then(|| RefCell::new(vec![false; answers.len()])),
                 answers,
                 now: std::cell::Cell::new(1_000_000),
                 keychain,

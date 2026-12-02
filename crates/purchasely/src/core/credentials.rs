@@ -149,20 +149,26 @@ pub fn resolve_credential(
 }
 /// The stored credential of a surface: the keychain, then the file. No environment variable.
 pub fn stored_credential(d: &Deps, env: &str, surface: &str) -> Option<Credential> {
-    let account = format!("{env}:{surface}");
-    let from_keychain = if let Some(kc) = d.host.keychain() {
-        kc.get("purchasely-cli", &account)
-    } else {
-        Ok(None)
-    };
-    if let Ok(Some(k)) = from_keychain
-        && !k.is_empty()
-    {
-        return Some(Credential {
-            source: "keychain",
-            key: k,
-        });
+    read_stored(d, env, surface).unwrap_or_else(|_| file_credential(d, env, surface))
+}
+/// `stored_credential` that reports a keychain read error instead of reading the file: a keychain that does
+/// not answer is not "no credential".
+pub fn read_stored(d: &Deps, env: &str, surface: &str) -> Result<Option<Credential>, String> {
+    if let Some(kc) = d.host.keychain() {
+        match kc.get("purchasely-cli", &format!("{env}:{surface}")) {
+            Err(e) => return Err(e.0),
+            Ok(Some(k)) if !k.is_empty() => {
+                return Ok(Some(Credential {
+                    source: "keychain",
+                    key: k,
+                }));
+            }
+            Ok(_) => {}
+        }
     }
+    Ok(file_credential(d, env, surface))
+}
+fn file_credential(d: &Deps, env: &str, surface: &str) -> Option<Credential> {
     let file = read_creds(credentials_path(&d.config_dir));
     file.get(env)
         .and_then(|x| x.get(surface))

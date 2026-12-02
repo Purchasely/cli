@@ -1,6 +1,6 @@
 //! The browser login of the client MCP (`/oauth/client` of the Backend): the stored tokens and their refresh.
 use super::{
-    credentials::{Source, remove_credential, store_credential, stored_credential},
+    credentials::{Source, read_stored, remove_credential, store_credential, stored_credential},
     deps::{Deps, Request},
     errors::{CliError, EXIT},
     json::{self, Value},
@@ -101,6 +101,18 @@ impl Tokens {
     }
 }
 
+/// The stored login, with a keychain read error kept apart from "no login".
+fn read(d: &Deps, env: &str) -> Result<Option<Tokens>, CliError> {
+    read_stored(d, env, SURFACE)
+        .map(|c| c.and_then(|c| Tokens::from_json(&c.key)))
+        .map_err(|m| {
+            CliError::new(
+                EXIT::GENERIC,
+                "CREDENTIAL_READ_FAILED",
+                vec![format!("The keychain did not give the browser login: {m}")],
+            )
+        })
+}
 pub fn load(d: &Deps, env: &str) -> Option<Tokens> {
     stored_credential(d, env, SURFACE).and_then(|c| Tokens::from_json(&c.key))
 }
@@ -131,17 +143,26 @@ pub fn remove(d: &Deps, env: &str) -> Result<(), CliError> {
 fn store(d: &Deps, env: &str, tokens: &Tokens) -> Result<Source, CliError> {
     let failed = |m: String| CliError::new(EXIT::GENERIC, "CREDENTIAL_STORE_FAILED", vec![m]);
     let source = store_credential(d, env, SURFACE, &tokens.to_json()).map_err(failed)?;
-    if load(d, env).as_ref() != Some(tokens) {
-        if let Some(kc) = d.host.keychain() {
-            let _ = kc.delete("purchasely-cli", &format!("{env}:{SURFACE}"));
+    match read(d, env) {
+        Ok(Some(back)) if back == *tokens => Ok(source),
+        // The keychain took the write; a read that fails now says nothing about the entry: delete nothing.
+        Err(_) if source == "keychain" => Ok(source),
+        // The file got the tokens and the keychain still gives another login: delete that one only.
+        Ok(Some(_)) if source == "file" => {
+            if let Some(kc) = d.host.keychain() {
+                let _ = kc.delete("purchasely-cli", &format!("{env}:{SURFACE}"));
+            }
+            match read(d, env) {
+                Ok(Some(back)) if back == *tokens => Ok(source),
+                _ => Err(failed(
+                    "The keychain keeps an older browser login and refuses to change it.".into(),
+                )),
+            }
         }
-        if load(d, env).as_ref() != Some(tokens) {
-            return Err(failed(
-                "The keychain keeps an older browser login and refuses to change it.".into(),
-            ));
-        }
+        _ => Err(failed(
+            "The browser login was written but cannot be read back.".into(),
+        )),
     }
-    Ok(source)
 }
 fn erase(d: &Deps, env: &str) -> Result<(), CliError> {
     remove_credential(d, env, SURFACE)
@@ -186,7 +207,7 @@ pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
     }
     locked(d, env, || {
         // Read again under the lock: another process may have refreshed while this one waited.
-        let tokens = load(d, env).ok_or_else(|| not_logged_in(&d.name))?;
+        let tokens = read(d, env)?.ok_or_else(|| not_logged_in(&d.name))?;
         if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
             return Ok(tokens.access_token);
         }
@@ -213,7 +234,16 @@ fn settle(
     spent: &Tokens,
     result: Result<Tokens, CliError>,
 ) -> Result<String, CliError> {
-    let current = load(d, env);
+    let current = match read(d, env) {
+        Ok(current) => current,
+        // The read failed, not the login: the rotated tokens are the only valid ones now (the old refresh
+        // token is spent on the server). Keep them; on a failed refresh, delete nothing.
+        Err(_) => {
+            let fresh = result?;
+            store(d, env, &fresh)?;
+            return Ok(fresh.access_token);
+        }
+    };
     if current.as_ref().map(|t| &t.refresh_token) != Some(&spent.refresh_token) {
         return current
             .map(|t| t.access_token)
@@ -988,19 +1018,32 @@ mod tests {
         assert!(load(&rt.d, "prod").is_some());
     }
 
-    /// A keychain that holds an old login and refuses `set`; `delete` works or not.
+    /// A keychain that holds an old login. `set` and `delete` work or not; the next `failing_gets` reads fail.
+    #[derive(Default)]
     struct Kc {
         map: RefCell<BTreeMap<String, String>>,
+        set_fails: bool,
         delete_fails: bool,
+        failing_gets: std::cell::Cell<u32>,
+        deletes: std::cell::Cell<u32>,
     }
-    impl Keychain for Kc {
+    impl Keychain for &Kc {
         fn get(&self, _: &str, a: &str) -> Result<Option<String>, KeychainError> {
+            if self.failing_gets.get() > 0 {
+                self.failing_gets.set(self.failing_gets.get() - 1);
+                return Err(KeychainError("interaction not allowed".into()));
+            }
             Ok(self.map.borrow().get(a).cloned())
         }
-        fn set(&self, _: &str, _: &str, _: &str) -> Result<(), KeychainError> {
-            Err(KeychainError("locked".into()))
+        fn set(&self, _: &str, a: &str, k: &str) -> Result<(), KeychainError> {
+            if self.set_fails {
+                return Err(KeychainError("locked".into()));
+            }
+            self.map.borrow_mut().insert(a.into(), k.into());
+            Ok(())
         }
         fn delete(&self, _: &str, a: &str) -> Result<(), KeychainError> {
+            self.deletes.set(self.deletes.get() + 1);
             if self.delete_fails {
                 return Err(KeychainError("locked".into()));
             }
@@ -1008,7 +1051,7 @@ mod tests {
             Ok(())
         }
     }
-    struct KcHost(Kc);
+    struct KcHost(&'static Kc);
     impl Host for KcHost {
         fn fetch(&self, _: Request) -> Result<Response, NetError> {
             Err(NetError::default())
@@ -1041,15 +1084,16 @@ mod tests {
             None
         }
     }
-    fn keychain_deps(tag: &str, delete_fails: bool) -> Deps {
+    /// The deps on a keychain that holds the old login, and that keychain (leaked: a test reads it after).
+    fn keychain_deps(tag: &str, kc: Kc) -> (Deps, &'static Kc) {
         let dir = std::env::temp_dir().join(format!("oauth-kc-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let old = tokens(NOW).to_json();
-        Deps {
-            host: Box::new(KcHost(Kc {
-                map: RefCell::new(BTreeMap::from([("prod:oauth".to_owned(), old)])),
-                delete_fails,
-            })),
+        kc.map
+            .borrow_mut()
+            .insert("prod:oauth".into(), tokens(NOW).to_json());
+        let kc: &'static Kc = Box::leak(Box::new(kc));
+        let d = Deps {
+            host: Box::new(KcHost(kc)),
             env: BTreeMap::new(),
             is_tty: false,
             config_dir: dir.clone(),
@@ -1065,12 +1109,45 @@ mod tests {
             stdout_tty: false,
             stdin_tty: false,
             columns: None,
-        }
+        };
+        (d, kc)
+    }
+
+    #[test]
+    fn a_failed_read_after_a_refresh_keeps_the_rotated_tokens() {
+        let (d, kc) = keychain_deps("settle-read", Kc::default());
+        // The read of settle fails; the keychain works again for the save and its read-back.
+        kc.failing_gets.set(1);
+        assert_eq!(
+            settle(&d, "prod", &tokens(NOW), Ok(fresh())).unwrap(),
+            "at_fresh"
+        );
+        assert_eq!(load(&d, "prod"), Some(fresh()));
+        assert_eq!(kc.deletes.get(), 0);
+    }
+
+    #[test]
+    fn a_failed_read_back_deletes_nothing() {
+        let (d, kc) = keychain_deps("readback", Kc::default());
+        kc.failing_gets.set(1);
+        save(&d, "prod", &fresh()).unwrap();
+        assert_eq!(
+            kc.deletes.get(),
+            0,
+            "the keychain write worked: nothing to delete"
+        );
+        assert_eq!(load(&d, "prod"), Some(fresh()));
     }
 
     #[test]
     fn a_save_that_falls_back_to_the_file_is_read_back() {
-        let d = keychain_deps("fallback", false);
+        let (d, _) = keychain_deps(
+            "fallback",
+            Kc {
+                set_fails: true,
+                ..Kc::default()
+            },
+        );
         save(&d, "prod", &fresh()).unwrap();
         assert_eq!(
             load(&d, "prod"),
@@ -1081,7 +1158,14 @@ mod tests {
 
     #[test]
     fn a_save_that_cannot_be_read_back_fails() {
-        let d = keychain_deps("stuck", true);
+        let (d, _) = keychain_deps(
+            "stuck",
+            Kc {
+                set_fails: true,
+                delete_fails: true,
+                ..Kc::default()
+            },
+        );
         let e = save(&d, "prod", &fresh()).unwrap_err();
         assert_eq!(e.code, "CREDENTIAL_STORE_FAILED");
     }

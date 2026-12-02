@@ -1237,7 +1237,8 @@ Options:
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
   --api-key <key>    the key (visible in the shell history: prefer the prompt or stdin)
-  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy)
+  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy,
+                     and support)
   -h, --help         display help for command
 
 The key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.
@@ -7212,6 +7213,8 @@ Options:
   --i-asked-backend      allow a rate above the hard cap
   --out <file>           write the JSON output to a file, or - for stdout
   --message <text>       the text of the message
+  --operation-id <uuid>  resume a write that failed: the id that the error names (default: a new
+                         one)
   --message-file <path>  read the message from a file, or - for stdin (stdin is the default)
   --wait                 wait for the answer of Percy or of the team
   --timeout <minutes>    how long --wait waits (default 10, at most 30)
@@ -7222,6 +7225,7 @@ Options:
   --flow <id>            the flow of the request
   --campaign <id>        the campaign of the request
   --ab-test <id>         the A/B test of the request
+  --audience <id>        the audience of the request
   -h, --help             display help for command
 
 Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
@@ -7255,6 +7259,8 @@ Options:
   --i-asked-backend      allow a rate above the hard cap
   --out <file>           write the JSON output to a file, or - for stdout
   --message <text>       the text of the message
+  --operation-id <uuid>  resume a write that failed: the id that the error names (default: a new
+                         one)
   --message-file <path>  read the message from a file, or - for stdin (stdin is the default)
   --wait                 wait for the answer of Percy or of the team
   --timeout <minutes>    how long --wait waits (default 10, at most 30)

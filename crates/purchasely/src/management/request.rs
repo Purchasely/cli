@@ -349,6 +349,9 @@ pub fn with_token(
 pub fn base_url(env: &str) -> &'static str {
     if env == "staging" {
         "https://api-staging.purchasely.io"
+    } else if cfg!(debug_assertions) && env == "local" {
+        // The local dev stack: `Runtime::env` lets only auth and support name it.
+        "http://localhost:3000"
     } else {
         "https://api.purchasely.io"
     }
@@ -500,5 +503,12 @@ mod tests {
     #[test]
     fn malformed_body_is_usage_error() {
         assert_eq!(json_body("{").unwrap_err().code, "USAGE");
+    }
+
+    #[test]
+    fn the_local_env_points_at_the_dev_stack() {
+        assert_eq!(base_url("local"), "http://localhost:3000");
+        assert_eq!(base_url("staging"), "https://api-staging.purchasely.io");
+        assert_eq!(base_url("prod"), "https://api.purchasely.io");
     }
 }

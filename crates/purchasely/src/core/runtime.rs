@@ -101,7 +101,14 @@ impl Runtime {
         let value = option
             .or_else(|| self.d.env.get("PURCHASELY_ENV").map(String::as_str))
             .unwrap_or("prod");
-        if value != "prod" && value != "staging" {
+        // A debug build only, and only for the commands that talk to the local dev stack.
+        let local = value == "local"
+            && cfg!(debug_assertions)
+            && matches!(
+                self.command.as_deref().and_then(|c| c.split(' ').next()),
+                Some("auth" | "support")
+            );
+        if value != "prod" && value != "staging" && !local {
             return Err(usage(format!(
                 "--env must be prod or staging, got \"{value}\"."
             )));
@@ -334,5 +341,23 @@ mod tests {
     fn demo_mode_reads_no_credential() {
         let rt = runtime(&[("PURCHASELY_DEMO", "1"), ("PURCHASELY_API_KEY", "pk_x")]);
         assert_eq!(rt.credential("prod", "management"), Ok(None));
+    }
+
+    #[test]
+    fn the_local_env_is_for_auth_and_support_only() {
+        let mut rt = runtime(&[]);
+        for (command, ok) in [
+            ("auth login", true),
+            ("support list", true),
+            ("support", true),
+            ("screens list", false),
+            ("api", false),
+        ] {
+            rt.command = Some(command.into());
+            assert_eq!(rt.env(Some("local")).is_ok(), ok, "{command}");
+        }
+        rt.command = Some("support list".into());
+        assert_eq!(rt.env(Some("local")).unwrap(), "local");
+        assert_eq!(rt.env(Some("staging")).unwrap(), "staging");
     }
 }

@@ -114,13 +114,39 @@ pub fn join(plans: &[Value], answers: &BTreeMap<&'static str, Answer>) -> Vec<Va
         .collect()
 }
 
+/// The columns of the `products show` table. The generic writer keeps only 6, which would drop `promo_offer`.
+pub const TABLE_COLUMNS: [&str; 8] = [
+    "plan",
+    "store",
+    "currency",
+    "price",
+    "intro_price",
+    "intro_period",
+    "promo_offer",
+    "note",
+];
+
 /// The table of `products show`: one row per plan price, so the plans are not cut by the generic writer.
 /// A plan without a price row gets one row with `"pending"`, `"unavailable"` or null as its price.
+/// `note` tells that the prices of some stores are still pending, or that the rows are stale.
 pub fn table_rows(plans: &[Value]) -> Value {
     let cell = |v: &Value, key: &str| get(v, key).cloned().unwrap_or(Value::Null);
     let mut rows = Vec::new();
     for plan in plans {
         let name = cell(plan, "vendor_id");
+        let mut notes = Vec::new();
+        if let Some(Value::Array(stores)) = get(plan, "pending_stores") {
+            let stores: Vec<_> = stores.iter().filter_map(|s| text(Some(s))).collect();
+            notes.push(format!("pending: {}", stores.join(", ")));
+        }
+        if matches!(get(plan, "stale"), Some(Value::Bool(true))) {
+            notes.push("stale".to_owned());
+        }
+        let note = if notes.is_empty() {
+            Value::Null
+        } else {
+            Value::from(notes.join("; "))
+        };
         let line = |price: &Value, status: Option<Value>| {
             Value::Object(vec![
                 ("plan".into(), name.clone()),
@@ -133,6 +159,7 @@ pub fn table_rows(plans: &[Value]) -> Value {
                 ("intro_price".into(), cell(price, "intro_price")),
                 ("intro_period".into(), cell(price, "intro_period")),
                 ("promo_offer".into(), cell(price, "promo_offer_vendor_id")),
+                ("note".into(), note.clone()),
             ])
         };
         match get(plan, "prices") {
@@ -237,6 +264,7 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             table,
             out: p.opt("out").map(str::to_owned),
             name: "products-show".into(),
+            columns: table.then(|| TABLE_COLUMNS.map(String::from).to_vec()),
             width: rt.d.columns.unwrap_or(120) as usize,
             ..EmitOptions::default()
         },
@@ -432,6 +460,37 @@ mod tests {
         assert!(pricing[0].contains("product_id=prod_1"), "{urls:?}");
         let out = out.borrow().concat();
         assert!(out.contains("\"price\": 9.99"), "{out}");
+    }
+
+    #[test]
+    fn show_table_keeps_the_offer_and_the_stale_note() {
+        let (mut rt, _, _, out) = runtime_with(
+            &[("PWD", "/nonexistent-purchasely-dir")],
+            Some(r#"{"default_app":{"prod":"app_1"}}"#),
+            vec![
+                (
+                    "plan_pricings",
+                    200,
+                    r#"{"status":"ready","stale":true,"pricings":[{"plan_vendor_id":"web","platform":"STRIPE","country":"US","currency":"USD","price":9.99,"promo_offer_vendor_id":"welcome"}]}"#,
+                ),
+                (
+                    "/plans?",
+                    200,
+                    r#"{"plans":[{"vendor_id":"web","stores":{"app_store":null,"play_store":null,"stripe":[{"stripe_price_id":"price_1"}]}}]}"#,
+                ),
+                (
+                    "/products/",
+                    200,
+                    r#"{"product":{"id":"prod_1","name":"Pro"}}"#,
+                ),
+            ],
+        );
+        let mut p = Parsed::default();
+        p.arguments.push("prod_1".into());
+        p.options.insert("output".into(), vec!["table".into()]);
+        show(&p, &mut rt).unwrap();
+        let out = out.borrow().concat();
+        assert!(out.contains("welcome") && out.contains("stale"), "{out}");
     }
 
     #[test]

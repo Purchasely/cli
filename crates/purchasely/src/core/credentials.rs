@@ -188,7 +188,7 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
         return Ok("keychain");
     }
     with_file_lock(d, || {
-        let path = credentials_path(&d.config_dir);
+        let path = credentials_file(d);
         let mut c = read_creds(path.clone());
         c.entry(env.into())
             .or_default()
@@ -199,8 +199,30 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
 }
 /// Every writer of the credentials file (both envs, the key and the browser login) reads, changes and
 /// writes it under one lock next to the file: two writers never lose each other's entry.
+/// The credentials file that writes change: the target of a symlinked `credentials.json`.
+fn credentials_file(d: &Deps) -> std::path::PathBuf {
+    let path = credentials_path(&d.config_dir);
+    super::config::resolve_target(&path).unwrap_or(path)
+}
+/// The lock that `with_file_lock` takes, next to that target: two config dirs that link to one file share it.
+#[cfg(test)]
+fn credentials_lock(d: &Deps) -> std::path::PathBuf {
+    let file = credentials_file(d);
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    file.with_file_name(format!("{name}.lock"))
+}
 fn with_file_lock(d: &Deps, f: impl FnMut() -> Result<(), String>) -> Result<(), String> {
-    super::state::StateStore::in_dir(d, d.config_dir.clone(), "credentials")
+    let file = credentials_file(d);
+    let dir = file
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    let name = file
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    super::state::StateStore::in_dir(d, dir, name)
         .with_lock(f)
         .map_err(|m| format!("credentials file: {m}"))?
 }
@@ -216,7 +238,7 @@ pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), Strin
         }
     }
     let file = with_file_lock(d, || {
-        let path = credentials_path(&d.config_dir);
+        let path = credentials_file(d);
         let mut c = read_creds(path.clone());
         if let Some(x) = c.get_mut(env) {
             x.remove(surface);
@@ -224,14 +246,8 @@ pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), Strin
                 c.remove(env);
             }
         }
-        if c.is_empty() {
-            match std::fs::remove_file(path) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-                _ => Ok(()),
-            }
-        } else {
-            write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
-        }
+        // Never unlink: a symlinked file would lose its link and keep its target. An empty map stays.
+        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
     });
     if let Err(e) = file {
         failures.push(format!("the credentials file kept {account}: {e}"));
@@ -536,10 +552,58 @@ mod tests {
         )
         .unwrap_err();
         assert!(e.contains("keychain"), "{e}");
+        let left = std::fs::read_to_string(credentials_path(&dir)).unwrap();
         assert!(
-            !credentials_path(&dir).exists(),
-            "the file entry is removed anyway"
+            !left.contains("file-secret"),
+            "the file entry is removed anyway: {left}"
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn two_links_to_one_credentials_file_share_one_lock() {
+        let root = std::env::temp_dir().join(format!("credential-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (a, b, shared) = (root.join("a"), root.join("b"), root.join("dotfiles"));
+        for dir in [&a, &b, &shared] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let target = shared.join("purchasely-credentials.json");
+        std::fs::write(&target, "{}").unwrap();
+        for dir in [&a, &b] {
+            std::os::unix::fs::symlink(&target, credentials_path(dir)).unwrap();
+        }
+        let lock = |dir: &PathBuf| credentials_lock(&d(dir.clone(), None));
+        assert_eq!(lock(&a), lock(&b));
+        assert!(lock(&a).starts_with(std::fs::canonicalize(&shared).unwrap()));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn removing_the_last_credential_keeps_a_symlinked_file_and_empties_its_target() {
+        let root =
+            std::env::temp_dir().join(format!("credential-unlink-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (config, shared) = (root.join("config"), root.join("dotfiles"));
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        let target = shared.join("credentials.json");
+        std::fs::write(
+            &target,
+            r#"{"prod":{"oauth":"{\"access_token\":\"at_secret\"}"}}"#,
+        )
+        .unwrap();
+        let link = credentials_path(&config);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        remove_credential(&d(config.clone(), None), "prod", "oauth").unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        let left = std::fs::read_to_string(&target).unwrap();
+        assert!(!left.contains("at_secret"), "{left}");
+        let _ = std::fs::remove_dir_all(root);
     }
 }

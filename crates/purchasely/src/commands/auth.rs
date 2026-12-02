@@ -407,9 +407,10 @@ mod tests {
             "{all}"
         );
         let file = crate::core::config::credentials_path(&rt.d.config_dir);
+        let left = std::fs::read_to_string(file).unwrap();
         assert!(
-            !file.exists(),
-            "the file entries of both surfaces are removed"
+            !left.contains("pk_kept") && !left.contains("at_secret"),
+            "the file entries of both surfaces are removed: {left}"
         );
         assert!(out.borrow().is_empty(), "no removed:true");
     }

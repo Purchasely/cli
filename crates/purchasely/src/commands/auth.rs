@@ -26,6 +26,11 @@ fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 "--browser takes no --api-key and no --email: the browser login is a separate login.",
             ));
         }
+        if p.flag("dry-run") {
+            return Err(usage(
+                "--browser takes no --dry-run: the login has no request to show before the browser opens.",
+            ));
+        }
         let (tokens, source) = oauth::login(rt, &env)?;
         json_output(
             rt,
@@ -310,5 +315,16 @@ mod tests {
         browser_login(&rt);
         logout(&Parsed::default(), &mut rt).unwrap();
         assert!(load(&rt.d, "prod").is_none());
+    }
+
+    #[test]
+    fn browser_login_refuses_dry_run() {
+        let (mut rt, urls, _) = runtime(&[], None);
+        let mut p = Parsed::default();
+        p.options.insert("browser".into(), vec!["true".into()]);
+        p.options.insert("dry-run".into(), vec!["true".into()]);
+        let e = login(&p, &mut rt).unwrap_err();
+        assert_eq!(e.exit, EXIT::USAGE, "{e:?}");
+        assert!(urls.borrow().is_empty());
     }
 }

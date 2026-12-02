@@ -396,7 +396,7 @@ pub fn run_update(
             &rt.d,
             &value,
             &super::output::EmitOptions {
-                table: g.output.as_deref() == Some("table"),
+                table: super::output::wants_table(&rt.d, g.output.as_deref(), g.out.as_deref()),
                 out: g.out.clone(),
                 env: rt.env(g.env.as_deref())?,
                 name: "update".into(),

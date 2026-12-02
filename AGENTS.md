@@ -22,14 +22,17 @@ Rules for an AI coding agent that uses or changes the Purchasely CLI (`purchasel
 16. To change data for a person, prefer a plan: add `--plan plan.json` to each write, show the plan, and let the person run `purchasely apply plan.json`.
 17. The user has no key yet: use demo mode (`PURCHASELY_DEMO=1`, see `purchasely demo`). Tell the user that the data is sample data of a fictional app, not their account.
 
+18. The output is a table only for a person at a terminal. Then stdout and stdin are terminals, with no agent marker, no CI and no `--out`. Under an agent, a pipe or CI it is JSON. Pass `--output json` to be sure.
+19. The app of a command comes from `--app`, `PURCHASELY_APP`, `.purchasely.json` (`{"app": "app_xxx"}`) or `purchasely apps use <app_id>`. A read with none of them uses the first app of the key. Stderr says `app=<id> source=<source>`. A write never uses the first app: pass `--app`. A `--dry-run` never looks up the first app.
+
 Examples: `purchasely screens list --app app_xxx`, `purchasely placements get --app app_xxx --id <placement>`, `purchasely dashboard summary --app app_xxx` (key metrics; add `--output table` for charts when a person reads it).
 
 ## Which command for which question
 
 | Question | Command |
 |---|---|
-| The key metrics of one app | `purchasely dashboard summary --app <app_id>` |
-| The list of the dashboards | `purchasely dashboard --output json` (`command`, `description`, `required_flags`). Do not open the menu: it needs a terminal |
+| The key metrics of one app | `purchasely dashboard summary --app <app_id>` (or without `--app`: see rule 19) |
+| The list of the dashboards | `purchasely dashboard --output json` (`command`, `description`, `required_flags`). Bare `dashboard` prints this list when it is not a person at a terminal. `dashboard pick` opens a menu and needs a terminal |
 | A Management endpoint with no generated command | `purchasely api <METHOD> <path>` (same rules: `--dry-run`, `--env` on a write, the confirmation) |
 | Every command, for an agent | `purchasely reference --format json` |
 | Any other task | `purchasely search "<task>"` |

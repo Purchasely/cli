@@ -30,9 +30,9 @@ Commands:
                                  --output table
   demo [options]                 Try the CLI with no key: sample data of a fictional app, for a
                                  first test
+  applications|apps              Management API: applications
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
-  applications|apps              Management API: applications
   audiences                      Management API: audiences
   campaigns                      Management API: campaigns
   category-tags                  Management API: category-tags
@@ -117,7 +117,9 @@ Usage: purchasely ab-tests ab-test-variants-detailed-stats [options]
 Get detailed stats for an AB test variant
 
 Options:
-  --output <format>             json (default) or table
+  --output <format>             json or table. Default: table in a terminal, json when piped, with
+                                --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                                CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                   prod or staging. Mandatory for writes
   --dry-run                     print the request without sending it
   --yes                         accept the confirmation prompt of a risky change
@@ -159,7 +161,9 @@ Usage: purchasely ab-tests create [options]
 Create an AB test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -205,7 +209,9 @@ Usage: purchasely ab-tests delete [options]
 Delete a draft AB test
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -247,7 +253,9 @@ Usage: purchasely ab-tests get [options]
 Get an AB test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -280,7 +288,9 @@ Usage: purchasely ab-tests list [options]
 List AB tests
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -316,7 +326,9 @@ Usage: purchasely ab-tests start [options]
 Start an AB test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -353,7 +365,9 @@ Usage: purchasely ab-tests terminate [options]
 Terminate an AB test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -390,7 +404,9 @@ Usage: purchasely ab-tests update [options]
 Update an AB test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -464,7 +480,9 @@ Usage: purchasely ai install [options]
 Install the plugin in every coding agent found on this machine
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -486,7 +504,9 @@ Usage: purchasely ai status [options]
 Show the agents, the plugin version and how each one follows releases
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -508,7 +528,9 @@ Usage: purchasely ai uninstall [options]
 Remove the plugin from the agents that ai install registered
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -530,7 +552,9 @@ Usage: purchasely ai update [options]
 Update the plugin in the agents that ai install registered
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -572,7 +596,9 @@ Usage: purchasely answers create [options]
 Add an answer to a survey
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -613,7 +639,9 @@ Usage: purchasely answers list [options]
 List survey answers
 
 Options:
-  --output <format>    json (default) or table
+  --output <format>    json or table. Default: table in a terminal, json when piped, with --out, or
+                       under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                       Use --output json to force json
   --env <env>          prod or staging. Mandatory for writes
   --dry-run            print the request without sending it
   --yes                accept the confirmation prompt of a risky change
@@ -696,6 +724,7 @@ Options:
   -h, --help                       display help for command
 
 Commands:
+  use [options] [app_id]           Save the default app of an env, used by every read without --app
   list [options]                   List applications
   get [options]                    Get an application
   update [options]                 Update an application
@@ -712,7 +741,9 @@ Usage: purchasely applications colors-palette [options]
 Get an application's colors palette
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -744,7 +775,9 @@ Usage: purchasely applications get [options]
 Get an application
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -776,7 +809,9 @@ Usage: purchasely applications list [options]
 List applications
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -810,7 +845,9 @@ Usage: purchasely applications update [options]
 Update an application
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -855,7 +892,9 @@ Usage: purchasely applications update-colors-palette [options]
 Replace an application's colors palette
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -885,6 +924,38 @@ Body (required): --data '<json>' or --data @file.json or --data -
 
 Example:
   purchasely applications update-colors-palette --app app_xxx --data @body.json --env prod
+```
+
+### `purchasely applications use`
+
+```text
+Usage: purchasely applications use [options] [app_id]
+
+Save the default app of an env, used by every read without --app
+
+Arguments:
+  app_id             application public id
+
+Options:
+  --clear            remove the saved default app of this env
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  -h, --help         display help for command
+
+Order of the app of a command: --app, PURCHASELY_APP, .purchasely.json ({"app": "app_xxx"}, in the current
+or a parent folder), this saved default, then, for a read only, the first app of the key.
+A write never uses the first app.
+
+Example:
+  purchasely apps use app_xxx --env prod
 ```
 
 ## apply
@@ -955,7 +1026,9 @@ Usage: purchasely audiences create [options]
 Create an audience
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -998,7 +1071,9 @@ Usage: purchasely audiences discard [options]
 Discard an audience
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -1045,7 +1120,9 @@ Usage: purchasely audiences list [options]
 List audiences
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -1080,7 +1157,9 @@ Usage: purchasely audiences update [options]
 Update an audience
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1145,7 +1224,9 @@ Usage: purchasely auth login [options]
 Store the Management API key
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1167,7 +1248,9 @@ Usage: purchasely auth logout [options]
 Delete the stored credential
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1188,7 +1271,9 @@ Usage: purchasely auth status [options]
 Show where the credential comes from
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1234,7 +1319,9 @@ Usage: purchasely campaigns create [options]
 Create a campaign
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1281,7 +1368,9 @@ Usage: purchasely campaigns delete [options]
 Discard a campaign
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -1323,7 +1412,9 @@ Usage: purchasely campaigns get [options]
 Get a campaign
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1356,7 +1447,9 @@ Usage: purchasely campaigns index-stats [options]
 Get campaign conversion stats
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -1394,7 +1487,9 @@ Usage: purchasely campaigns list [options]
 List campaigns
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -1435,7 +1530,9 @@ Usage: purchasely campaigns positions [options]
 Reorder running campaigns
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1475,7 +1572,9 @@ Usage: purchasely campaigns update [options]
 Update a campaign
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1551,7 +1650,9 @@ Usage: purchasely category-tags create [options]
 Create a category tag
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1592,7 +1693,9 @@ Usage: purchasely category-tags delete [options]
 Delete a category tag
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -1634,7 +1737,9 @@ Usage: purchasely category-tags get [options]
 Get a category tag
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1667,7 +1772,9 @@ Usage: purchasely category-tags list [options]
 List category tags
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -1723,7 +1830,9 @@ Usage: purchasely client-errors list [options]
 List client errors
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -1758,7 +1867,9 @@ Usage: purchasely client-errors update-collection [options]
 Update client errors in bulk
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1845,7 +1956,9 @@ Usage: purchasely custom-event-properties create [options]
 Create a custom event property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1887,7 +2000,9 @@ Usage: purchasely custom-event-properties delete [options]
 Delete a custom event property
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -1929,7 +2044,9 @@ Usage: purchasely custom-event-properties get [options]
 Get a custom event property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -1962,7 +2079,9 @@ Usage: purchasely custom-event-properties list [options]
 List custom event properties
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -1998,7 +2117,9 @@ Usage: purchasely custom-event-properties update [options]
 Update a custom event property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2063,7 +2184,9 @@ Usage: purchasely custom-events create [options]
 Create a custom event
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2109,7 +2232,9 @@ Usage: purchasely custom-events get [options]
 Get a custom event
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2142,7 +2267,9 @@ Usage: purchasely custom-events list [options]
 List custom events
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -2178,7 +2305,9 @@ Usage: purchasely custom-events update [options]
 Update a custom event
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2247,7 +2376,9 @@ Usage: purchasely custom-properties create [options]
 Create a custom property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2290,7 +2421,9 @@ Usage: purchasely custom-properties get [options]
 Get a custom property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2323,7 +2456,9 @@ Usage: purchasely custom-properties list [options]
 List custom properties
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -2358,7 +2493,9 @@ Usage: purchasely custom-properties update [options]
 Update a custom property
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2405,7 +2542,10 @@ Usage: purchasely dashboard [options] [command]
 Analytics dashboards. Start with: dashboard summary --app <app_id> --output table
 
 Options:
-  --output <format>                      json (default) or table
+  --output <format>                      json or table. Default: table in a terminal, json when
+                                         piped, with --out, or under an agent (CLAUDECODE,
+                                         CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI. Use
+                                         --output json to force json
   --env <env>                            prod or staging. Mandatory for writes
   --dry-run                              print the request without sending it
   --yes                                  accept the confirmation prompt of a risky change
@@ -2413,11 +2553,13 @@ Options:
   --rate <n>                             requests per second, lower than the default
   --i-asked-backend                      allow a rate above the hard cap
   --out <file>                           write the JSON output to a file, or - for stdout
-  --app <app_id>                         application public id. Without it, a menu shows the apps of
-                                         the key
+  --app <app_id>                         application public id. Without it: PURCHASELY_APP,
+                                         .purchasely.json, `apps use`, then the first app of the key
   -h, --help                             display help for command
 
 Commands:
+  pick [options]                         Interactive menu: choose an app, then a dashboard, and run
+                                         it for the last 30 days
   summary [options]                      Analytics dashboard of an app: MRR, subscriptions, viewers,
                                          conversions with trend charts
   composition-live [options]             Subscription composition
@@ -2445,9 +2587,9 @@ Commands:
   subscription-reactivations [options]   Subscription reactivations
   help [command]                         display help for command
 
-Without a subcommand, an interactive terminal shows a menu of the dashboards, then runs the chosen one for the last 30 days, as a table.
-The menu leaves out the dashboards that need another flag (funnel, flow-paths): run them by name.
-With --output json, or without a terminal, it prints the list of all the dashboards as JSON, with their required flags, and sends no request.
+Without a subcommand, a person at a terminal gets the summary of the app, as a table.
+With --output json, or when the output is piped or run by an agent or CI, it prints the list of all the dashboards as JSON, with their required flags, and sends no request.
+`dashboard pick` opens a menu of the apps and the dashboards. The menu leaves out the dashboards that need another flag (funnel, flow-paths): run them by name.
 
 Example:
   purchasely dashboard --output json | jq -r '.[].command'
@@ -2461,7 +2603,9 @@ Usage: purchasely dashboard composition-live [options]
 Subscription composition
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2524,7 +2668,10 @@ Usage: purchasely dashboard conversion [options]
 Paywall conversion
 
 Options:
-  --output <format>                    json (default) or table
+  --output <format>                    json or table. Default: table in a terminal, json when piped,
+                                       with --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID,
+                                       GEMINI_CLI, CURSOR_AGENT) or CI. Use --output json to force
+                                       json
   --env <env>                          prod or staging. Mandatory for writes
   --dry-run                            print the request without sending it
   --yes                                accept the confirmation prompt of a risky change
@@ -2623,7 +2770,9 @@ Usage: purchasely dashboard events [options]
 Event counts by period
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2688,7 +2837,9 @@ Usage: purchasely dashboard flow-paths [options]
 Flow paths funnel
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2751,7 +2902,9 @@ Usage: purchasely dashboard funnel [options]
 Conversion funnel
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2819,7 +2972,9 @@ Usage: purchasely dashboard header-live [options]
 Live subscription and user status
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2888,7 +3043,9 @@ Usage: purchasely dashboard header-today [options]
 Today's key figures
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -2951,7 +3108,9 @@ Usage: purchasely dashboard mau-reports [options]
 Monthly active users
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -2990,7 +3149,9 @@ Usage: purchasely dashboard mrr-evolution-live [options]
 MRR evolution
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3055,7 +3216,9 @@ Usage: purchasely dashboard one-time-purchases-revenues [options]
 One-time purchase revenue by period
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3120,7 +3283,9 @@ Usage: purchasely dashboard one-time-purchases-stats [options]
 One-time purchase sales and refunds
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3188,7 +3353,9 @@ Usage: purchasely dashboard paid-subscription-movements [options]
 Paid subscription movements
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3274,7 +3441,9 @@ Usage: purchasely dashboard paid-subscription-retention [options]
 Paid-subscription retention cohort matrix for a single application
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3338,7 +3507,9 @@ Usage: purchasely dashboard paywall-latency [options]
 Paywall latency
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -3366,6 +3537,28 @@ Example:
   purchasely dashboard paywall-latency --app app_xxx
 ```
 
+### `purchasely dashboard pick`
+
+```text
+Usage: purchasely dashboard pick [options]
+
+Interactive menu: choose an app, then a dashboard, and run it for the last 30 days
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (skips the app menu)
+  -h, --help         display help for command
+```
+
 ### `purchasely dashboard sdk-evolution`
 
 ```text
@@ -3374,7 +3567,9 @@ Usage: purchasely dashboard sdk-evolution [options]
 SDK version adoption over time
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3440,7 +3635,9 @@ Usage: purchasely dashboard sdk-versions [options]
 SDK versions in use
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3496,7 +3693,9 @@ Usage: purchasely dashboard subscription-activations [options]
 Subscription activations
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3582,7 +3781,9 @@ Usage: purchasely dashboard subscription-evolution [options]
 Active subscription base
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3668,7 +3869,9 @@ Usage: purchasely dashboard subscription-reactivations [options]
 Subscription reactivations
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -3755,7 +3958,9 @@ Usage: purchasely dashboard subscriptions-revenues [options]
 Subscription revenue by period
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3820,7 +4025,9 @@ Usage: purchasely dashboard subscriptions-stats [options]
 Subscription counts, churn and refunds
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3885,7 +4092,9 @@ Usage: purchasely dashboard summary [options]
 Analytics dashboard of an app: MRR, subscriptions, viewers, conversions with trend charts
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -3893,7 +4102,8 @@ Options:
   --rate <n>         requests per second, lower than the default
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
-  --app <app_id>     application public id (required)
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
   --days <n>         number of days up to today, from 2 to 730 (default: "30")
   -h, --help         display help for command
 
@@ -3916,7 +4126,9 @@ Usage: purchasely dashboard trials-live [options]
 Trials and intro offers
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -3985,7 +4197,9 @@ Usage: purchasely demo [options]
 Try the CLI with no key: sample data of a fictional app, for a first test
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4036,7 +4250,9 @@ Usage: purchasely distributions create [options]
 Create a store distribution
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4083,7 +4299,9 @@ Usage: purchasely distributions delete [options]
 Delete a store distribution
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4121,7 +4339,9 @@ Usage: purchasely distributions get [options]
 Get a store distribution
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4155,7 +4375,9 @@ Usage: purchasely distributions list [options]
 List store distributions
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4188,7 +4410,9 @@ Usage: purchasely distributions update [options]
 Update a store distribution
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4238,7 +4462,9 @@ Usage: purchasely doctor [options]
 Check the install, the key, the network and the version
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4287,7 +4513,9 @@ Usage: purchasely flows create [options]
 Create an in-app flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4333,7 +4561,9 @@ Usage: purchasely flows delete [options]
 Discard an in-app flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4370,7 +4600,9 @@ Usage: purchasely flows get [options]
 Get an in-app flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4403,7 +4635,9 @@ Usage: purchasely flows list [options]
 List in-app flows
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -4437,7 +4671,9 @@ Usage: purchasely flows update [options]
 Update an in-app flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4506,7 +4742,9 @@ Usage: purchasely fonts create [options]
 Create a custom font
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4549,7 +4787,9 @@ Usage: purchasely fonts get [options]
 Get a custom font
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4582,7 +4822,9 @@ Usage: purchasely fonts list [options]
 List custom fonts
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -4618,7 +4860,9 @@ Usage: purchasely fonts update [options]
 Update a custom font
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4706,7 +4950,9 @@ Usage: purchasely one-time-purchases get [options]
 Get a one-time purchase
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4739,7 +4985,9 @@ Usage: purchasely one-time-purchases list [options]
 List one-time purchases
 
 Options:
-  --output <format>         json (default) or table
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>               prod or staging. Mandatory for writes
   --dry-run                 print the request without sending it
   --yes                     accept the confirmation prompt of a risky change
@@ -4808,7 +5056,9 @@ Usage: purchasely placements audiences [options]
 Replace a placement's audiences
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4849,7 +5099,9 @@ Usage: purchasely placements create [options]
 Create a placement
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -4893,7 +5145,9 @@ Usage: purchasely placements delete [options]
 Discard a placement
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -4937,7 +5191,9 @@ Usage: purchasely placements delete-audience [options]
 Remove an audience from a placement
 
 Options:
-  --output <format>      json (default) or table
+  --output <format>      json or table. Default: table in a terminal, json when piped, with --out,
+                         or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                         or CI. Use --output json to force json
   --env <env>            prod or staging. Mandatory for writes
   --dry-run              print the request without sending it
   --yes                  accept the confirmation prompt of a risky change
@@ -4975,7 +5231,9 @@ Usage: purchasely placements duplicate [options]
 Duplicate a placement's targeting
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5018,7 +5276,9 @@ Usage: purchasely placements get [options]
 Get a placement
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5051,7 +5311,9 @@ Usage: purchasely placements list [options]
 List placements
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -5086,7 +5348,9 @@ Usage: purchasely placements make-default [options]
 Set the default placement
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5123,7 +5387,9 @@ Usage: purchasely placements update [options]
 Update a placement
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5191,7 +5457,9 @@ Usage: purchasely plans create [options]
 Create a plan
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -5246,7 +5514,9 @@ Usage: purchasely plans delete [options]
 Delete a plan
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -5288,7 +5558,9 @@ Usage: purchasely plans get [options]
 Get a plan
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5321,7 +5593,9 @@ Usage: purchasely plans list [options]
 List plans
 
 Options:
-  --output <format>     json (default) or table
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
   --env <env>           prod or staging. Mandatory for writes
   --dry-run             print the request without sending it
   --yes                 accept the confirmation prompt of a risky change
@@ -5354,7 +5628,9 @@ Usage: purchasely plans update [options]
 Update a plan
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5425,7 +5701,9 @@ Usage: purchasely platforms create [options]
 Add a store platform
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5476,7 +5754,9 @@ Usage: purchasely platforms get [options]
 Get a store platform
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5509,7 +5789,9 @@ Usage: purchasely platforms list [options]
 List store platforms
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -5543,7 +5825,9 @@ Usage: purchasely platforms update [options]
 Update a store platform
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5617,7 +5901,9 @@ Usage: purchasely products create [options]
 Create a product
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5661,7 +5947,9 @@ Usage: purchasely products delete [options]
 Delete a product
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -5703,7 +5991,9 @@ Usage: purchasely products get [options]
 Get a product
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5736,7 +6026,9 @@ Usage: purchasely products list [options]
 List products
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -5771,7 +6063,9 @@ Usage: purchasely products update [options]
 Update a product
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5819,7 +6113,9 @@ Usage: purchasely purge [options]
 Delete the cached client data
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -5879,7 +6175,9 @@ Usage: purchasely screen-versions get [options]
 Get a screen version
 
 Options:
-  --output <format>    json (default) or table
+  --output <format>    json or table. Default: table in a terminal, json when piped, with --out, or
+                       under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                       Use --output json to force json
   --env <env>          prod or staging. Mandatory for writes
   --dry-run            print the request without sending it
   --yes                accept the confirmation prompt of a risky change
@@ -5913,7 +6211,9 @@ Usage: purchasely screen-versions list [options]
 List screen versions
 
 Options:
-  --output <format>    json (default) or table
+  --output <format>    json or table. Default: table in a terminal, json when piped, with --out, or
+                       under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                       Use --output json to force json
   --env <env>          prod or staging. Mandatory for writes
   --dry-run            print the request without sending it
   --yes                accept the confirmation prompt of a risky change
@@ -5946,7 +6246,9 @@ Usage: purchasely screen-versions restore [options]
 Restore a screen version
 
 Options:
-  --output <format>    json (default) or table
+  --output <format>    json or table. Default: table in a terminal, json when piped, with --out, or
+                       under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                       Use --output json to force json
   --env <env>          prod or staging. Mandatory for writes
   --dry-run            print the request without sending it
   --yes                accept the confirmation prompt of a risky change
@@ -6011,7 +6313,9 @@ Usage: purchasely screens create [options]
 Create a screen
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6051,7 +6355,9 @@ Usage: purchasely screens delete [options]
 Discard a screen
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -6093,7 +6399,9 @@ Usage: purchasely screens duplicate [options]
 Duplicate a screen
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6130,7 +6438,9 @@ Usage: purchasely screens get [options]
 Get a screen
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6163,7 +6473,9 @@ Usage: purchasely screens list [options]
 List screens
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -6198,7 +6510,9 @@ Usage: purchasely screens make-default [options]
 Set the default screen
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6235,7 +6549,9 @@ Usage: purchasely screens publish [options]
 Publish a screen draft
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6272,7 +6588,9 @@ Usage: purchasely screens update-draft [options]
 Update a screen draft
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6313,7 +6631,9 @@ Usage: purchasely screens validate [options]
 Validate a screen draft
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6353,7 +6673,9 @@ Arguments:
   task               what you want to do
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6397,7 +6719,9 @@ Usage: purchasely subscriptions get [options]
 Get a subscription
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6430,7 +6754,9 @@ Usage: purchasely subscriptions list [options]
 List subscriptions
 
 Options:
-  --output <format>          json (default) or table
+  --output <format>          json or table. Default: table in a terminal, json when piped, with
+                             --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                             CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                prod or staging. Mandatory for writes
   --dry-run                  print the request without sending it
   --yes                      accept the confirmation prompt of a risky change
@@ -6499,7 +6825,9 @@ Usage: purchasely surveys get [options]
 Get a survey
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6532,7 +6860,9 @@ Usage: purchasely surveys list [options]
 List surveys
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -6568,7 +6898,9 @@ Usage: purchasely surveys results [options]
 Get survey results
 
 Options:
-  --output <format>           json (default) or table
+  --output <format>           json or table. Default: table in a terminal, json when piped, with
+                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                              CURSOR_AGENT) or CI. Use --output json to force json
   --env <env>                 prod or staging. Mandatory for writes
   --dry-run                   print the request without sending it
   --yes                       accept the confirmation prompt of a risky change
@@ -6653,7 +6985,9 @@ Usage: purchasely translations create [options]
 Replace all translations from a CSV file
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change
@@ -6699,7 +7033,9 @@ Usage: purchasely translations download [options]
 Download translations
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -6734,7 +7070,9 @@ Usage: purchasely translations list [options]
 Get translation status
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -6773,7 +7111,9 @@ Usage: purchasely update [options]
 Check for a new version and install it (managed install) or print the upgrade command
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6798,7 +7138,9 @@ Usage: purchasely usage [options]
 Requests of the last hour, rejections, limiter and breaker state
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6839,7 +7181,9 @@ Usage: purchasely users get [options]
 Get a user profile
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6872,7 +7216,9 @@ Usage: purchasely users list [options]
 Find a user by ID
 
 Options:
-  --output <format>     json (default) or table
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
   --env <env>           prod or staging. Mandatory for writes
   --dry-run             print the request without sending it
   --yes                 accept the confirmation prompt of a risky change
@@ -6927,7 +7273,9 @@ Usage: purchasely web-activations activate-web-flow [options]
 Activate a web flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6964,7 +7312,9 @@ Usage: purchasely web-activations flow [options]
 Get the web activation of a flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -6997,7 +7347,9 @@ Usage: purchasely web-activations screen [options]
 Get the web activation of a screen
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7053,7 +7405,9 @@ Usage: purchasely web-flows create [options]
 Create a web flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7099,7 +7453,9 @@ Usage: purchasely web-flows delete [options]
 Discard a web flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7136,7 +7492,9 @@ Usage: purchasely web-flows get [options]
 Get a web flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7169,7 +7527,9 @@ Usage: purchasely web-flows list [options]
 List web flows
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -7203,7 +7563,9 @@ Usage: purchasely web-flows update [options]
 Update a web flow
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7270,7 +7632,9 @@ Usage: purchasely webhook-deliveries get [options]
 Get webhook delivery details
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7303,7 +7667,9 @@ Usage: purchasely webhook-deliveries list [options]
 List webhook deliveries for a user
 
 Options:
-  --output <format>   json (default) or table
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
   --env <env>         prod or staging. Mandatory for writes
   --dry-run           print the request without sending it
   --yes               accept the confirmation prompt of a risky change
@@ -7358,7 +7724,9 @@ Usage: purchasely webhooks list [options]
 Get webhook event settings
 
 Options:
-  --output <format>  json (default) or table
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
   --env <env>        prod or staging. Mandatory for writes
   --dry-run          print the request without sending it
   --yes              accept the confirmation prompt of a risky change
@@ -7390,7 +7758,9 @@ Usage: purchasely webhooks update [options]
 Update webhook event settings
 
 Options:
-  --output <format>        json (default) or table
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
   --env <env>              prod or staging. Mandatory for writes
   --dry-run                print the request without sending it
   --yes                    accept the confirmation prompt of a risky change

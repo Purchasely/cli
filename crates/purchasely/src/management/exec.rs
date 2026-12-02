@@ -97,7 +97,7 @@ pub fn execute(
         &rt.d,
         &value,
         &EmitOptions {
-            table: g.output.as_deref() == Some("table"),
+            table: output::wants_table(&rt.d, g.output.as_deref(), g.out.as_deref()),
             out: g.out,
             env: ctx.env,
             key: ctx.key,
@@ -109,7 +109,7 @@ pub fn execute(
     Ok(())
 }
 
-fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliError> {
+pub(crate) fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliError> {
     let env = rt.env(g.env.as_deref())?;
     let rate = rt.rate("management", g.rate.as_deref(), g.allow_rate)?;
     let key = rt
@@ -268,7 +268,7 @@ pub(crate) fn perform(
     }
 }
 
-fn response_error(status: u16, headers: &[(String, String)], text: &str) -> CliError {
+pub(crate) fn response_error(status: u16, headers: &[(String, String)], text: &str) -> CliError {
     let body = json::parse(text).unwrap_or(Value::Null);
     let code = get(&body, "error")
         .and_then(|v| get(v, "code"))

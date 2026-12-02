@@ -48,7 +48,7 @@ fn rewrite(argv: Vec<String>) -> Vec<String> {
 
 /// The built-in modules, in the order of `MODULES` in `run.ts`. A hand-written command registers before the
 /// Management commands and takes a generated name.
-const MODULES: [Register; 14] = [
+const MODULES: [Register; 15] = [
     commands::auth::register,
     commands::usage::register,
     commands::search::register,
@@ -62,6 +62,7 @@ const MODULES: [Register; 14] = [
     commands::doctor::register,
     commands::dashboard::register,
     commands::demo::register,
+    commands::apps::register,
     crate::management::register::register,
 ];
 
@@ -315,7 +316,7 @@ fn default_deps(program: Program) -> Deps {
         self_exe: std::env::current_exe().unwrap_or_default(),
         platform,
         stdout_tty: io::stdout().is_terminal(),
-        stdin_tty: false,
+        stdin_tty: io::stdin().is_terminal(),
         columns,
     }
 }

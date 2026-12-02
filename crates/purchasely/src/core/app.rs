@@ -1,0 +1,323 @@
+//! The app of a command: flag, `PURCHASELY_APP`, `.purchasely.json`, the saved default, then the first app.
+use super::{
+    config::Config,
+    errors::CliError,
+    json::{self, Value},
+};
+use std::{collections::BTreeMap, path::Path};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resolved {
+    pub id: String,
+    /// `flag`, `env`, `file`, `config` or `first`.
+    pub source: &'static str,
+}
+
+/// How much of the order a command may use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// A read: all five levels.
+    Read,
+    /// A read with `--dry-run`: levels 1-4 only, because a dry run sends nothing.
+    DryRun,
+    /// A write: levels 1-4 only, so it never lands on an app that nobody named.
+    Write,
+}
+
+/// The string `key` of a JSON object.
+pub fn member(v: &Value, key: &str) -> Option<String> {
+    match v {
+        Value::Object(items) => items.iter().find(|(k, _)| k == key)?.1.as_str(),
+        _ => None,
+    }
+}
+
+/// Levels 1 to 4. No request.
+pub fn saved_app(
+    env: &BTreeMap<String, String>,
+    cfg: &Config,
+    flag: Option<&str>,
+    env_name: &str,
+) -> Option<Resolved> {
+    let found = |id: String, source| Some(Resolved { id, source });
+    if let Some(flag) = flag {
+        return found(flag.to_owned(), "flag");
+    }
+    if let Some(id) = env.get("PURCHASELY_APP").filter(|v| !v.is_empty()) {
+        return found(id.clone(), "env");
+    }
+    let mut dir = env.get("PWD").map(Path::new);
+    while let Some(d) = dir {
+        let file = std::fs::read_to_string(d.join(".purchasely.json")).ok();
+        if let Some(id) = file
+            .and_then(|t| json::parse(&t).ok())
+            .and_then(|v| member(&v, "app"))
+        {
+            return found(id, "file");
+        }
+        dir = d.parent();
+    }
+    cfg.default_app
+        .as_ref()
+        .and_then(|v| member(v, env_name))
+        .and_then(|id| found(id, "config"))
+}
+
+/// `first` runs only for a read with no app at levels 1-4.
+pub fn resolve_app(
+    env: &BTreeMap<String, String>,
+    cfg: &Config,
+    flag: Option<&str>,
+    env_name: &str,
+    mode: Mode,
+    first: impl FnOnce() -> Result<Option<String>, CliError>,
+) -> Result<Option<Resolved>, CliError> {
+    if let Some(saved) = saved_app(env, cfg, flag, env_name) {
+        return Ok(Some(saved));
+    }
+    if mode != Mode::Read {
+        return Ok(None);
+    }
+    Ok(first()?.map(|id| Resolved {
+        id,
+        source: "first",
+    }))
+}
+
+/// The URL of a dry run that has no app: the target stays `{application_id}`.
+pub fn unresolved_target(url: &str) -> String {
+    url.replace("%7Bapplication_id%7D", "{application_id}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(env: &str, id: &str) -> Config {
+        Config {
+            default_app: Some(Value::Object(vec![(
+                env.into(),
+                Value::from(id.to_owned()),
+            )])),
+            ..Config::default()
+        }
+    }
+    fn env(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("app-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn first_app() -> Result<Option<String>, CliError> {
+        Ok(Some("app_first".into()))
+    }
+    fn resolve(e: &BTreeMap<String, String>, c: &Config, flag: Option<&str>) -> Resolved {
+        resolve_app(e, c, flag, "prod", Mode::Read, first_app)
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn order_flag_env_file_config_first() {
+        let d = dir("order");
+        std::fs::write(d.join(".purchasely.json"), r#"{"app":"app_file"}"#).unwrap();
+        let pwd = d.to_string_lossy().into_owned();
+        let c = cfg("prod", "app_config");
+        let all = env(&[("PURCHASELY_APP", "app_env"), ("PWD", &pwd)]);
+        let got = |r: Resolved| (r.id, r.source);
+        assert_eq!(
+            got(resolve(&all, &c, Some("app_flag"))),
+            ("app_flag".into(), "flag")
+        );
+        assert_eq!(got(resolve(&all, &c, None)), ("app_env".into(), "env"));
+        let no_env = env(&[("PWD", &pwd)]);
+        assert_eq!(got(resolve(&no_env, &c, None)), ("app_file".into(), "file"));
+        let nowhere = env(&[("PWD", "/nonexistent-purchasely-dir")]);
+        assert_eq!(
+            got(resolve(&nowhere, &c, None)),
+            ("app_config".into(), "config")
+        );
+        assert_eq!(
+            got(resolve(&nowhere, &cfg("staging", "app_stg"), None)),
+            ("app_first".into(), "first")
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn file_found_in_parent_dir() {
+        let d = dir("parent");
+        std::fs::write(d.join(".purchasely.json"), r#"{"app":"app_up"}"#).unwrap();
+        let sub = d.join("a/b");
+        std::fs::create_dir_all(&sub).unwrap();
+        let e = env(&[("PWD", &sub.to_string_lossy())]);
+        let r = saved_app(&e, &Config::default(), None, "prod").unwrap();
+        assert_eq!((r.id.as_str(), r.source), ("app_up", "file"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn first_app_only_for_reads() {
+        let e = env(&[]);
+        let c = Config::default();
+        let read = resolve_app(&e, &c, None, "prod", Mode::Read, first_app).unwrap();
+        assert_eq!(read.map(|r| r.source), Some("first"));
+        for mode in [Mode::Write, Mode::DryRun] {
+            let got = resolve_app(&e, &c, None, "prod", mode, || {
+                panic!("level 5 must not run")
+            });
+            assert_eq!(got.unwrap(), None);
+        }
+    }
+
+    #[test]
+    fn write_without_saved_app_fails() {
+        // The resolver names no app for a write; `build_request` then refuses with "--app is required".
+        let got = resolve_app(
+            &env(&[]),
+            &Config::default(),
+            None,
+            "prod",
+            Mode::Write,
+            || panic!("level 5 must not run"),
+        );
+        assert_eq!(got.unwrap(), None);
+        let saved = resolve_app(
+            &env(&[]),
+            &cfg("prod", "app_c"),
+            None,
+            "prod",
+            Mode::Write,
+            || panic!("level 5 must not run"),
+        );
+        assert_eq!(saved.unwrap().map(|r| r.id), Some("app_c".into()));
+    }
+
+    #[test]
+    fn dry_run_sends_no_request_and_shows_unresolved_target() {
+        let got = resolve_app(
+            &env(&[]),
+            &Config::default(),
+            None,
+            "prod",
+            Mode::DryRun,
+            || panic!("a dry run must not look up the first app"),
+        );
+        assert_eq!(got.unwrap(), None);
+        assert_eq!(
+            unresolved_target(
+                "https://h/management/v1/applications/%7Bapplication_id%7D/placements"
+            ),
+            "https://h/management/v1/applications/{application_id}/placements"
+        );
+    }
+}
+
+/// A runtime on a host that records its requests and answers each applications list with one app.
+#[cfg(test)]
+pub(crate) mod testkit {
+    use crate::core::{deps::*, runtime::Runtime};
+    use std::{cell::RefCell, collections::BTreeMap, path::PathBuf, rc::Rc};
+
+    pub type Log = Rc<RefCell<Vec<String>>>;
+    struct Rec {
+        urls: Log,
+        out: Log,
+        now: std::cell::Cell<i64>,
+    }
+    impl Host for Rec {
+        fn fetch(&self, r: Request) -> Result<Response, NetError> {
+            self.urls.borrow_mut().push(r.url.clone());
+            let body = if r.url.contains("/applications?") || r.url.ends_with("/applications") {
+                r#"{"mobile_applications":[{"id":"app_first","name":"First"}]}"#
+            } else {
+                "{}"
+            };
+            Ok(Response {
+                status: 200,
+                headers: vec![],
+                body: body.as_bytes().to_vec(),
+            })
+        }
+        fn exec(&self, _: &str, _: &[String], _: ExecOpts) -> Result<ExecResult, ExecError> {
+            Ok(ExecResult::default())
+        }
+        fn prompt(&self, _: &str, _: bool) -> String {
+            String::new()
+        }
+        fn read_stdin(&self) -> String {
+            String::new()
+        }
+        // The limiter waits on this clock: a sleep must move it forward.
+        fn now(&self) -> i64 {
+            self.now.get()
+        }
+        fn wall_now(&self) -> i64 {
+            self.now.get()
+        }
+        fn pid_alive(&self, _: u32) -> bool {
+            false
+        }
+        fn sleep(&self, ms: i64) {
+            self.now.set(self.now.get() + ms);
+        }
+        fn stdout(&self, s: &str) {
+            self.out.borrow_mut().push(s.to_owned());
+        }
+        fn stderr(&self, _: &str) {}
+        fn keychain(&self) -> Option<&dyn Keychain> {
+            None
+        }
+        fn io(&self) -> Option<&dyn Io> {
+            None
+        }
+    }
+    /// The runtime, the URLs it fetched and what it printed. `config` is the text of `config.json`.
+    pub fn runtime(env: &[(&str, &str)], config: Option<&str>) -> (Runtime, Log, Log) {
+        let root = std::env::temp_dir().join(format!(
+            "testkit-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        if let Some(config) = config {
+            std::fs::write(root.join("config.json"), config).unwrap();
+        }
+        let (urls, out) = (Log::default(), Log::default());
+        let mut env: BTreeMap<String, String> = env
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        env.insert("PURCHASELY_API_KEY".into(), "key".into());
+        let d = Deps {
+            host: Box::new(Rec {
+                urls: urls.clone(),
+                out: out.clone(),
+                now: std::cell::Cell::new(1_000_000),
+            }),
+            env,
+            is_tty: false,
+            config_dir: root.clone(),
+            state_dir: root.join("state"),
+            cache_dir: root.join("cache"),
+            version: "1.0.0".into(),
+            pid: 1,
+            name: "purchasely".into(),
+            host_url: String::new(),
+            ext: None,
+            self_exe: PathBuf::new(),
+            platform: "linux",
+            stdout_tty: false,
+            stdin_tty: false,
+            columns: None,
+        };
+        (Runtime::new(d), urls, out)
+    }
+}

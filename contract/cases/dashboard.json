@@ -127,7 +127,7 @@
           "prompts": [],
           "code": 0,
           "out": "{\n  \"app\": \"app_1\",\n  \"from\": \"2023-10-16\",\n  \"to\": \"2023-11-14\",\n  \"periodicity\": \"DAY\",\n  \"panels\": [\n    {\n      \"name\": \"MRR\",\n      \"value\": 30,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 10\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 20\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 30\n        }\n      ]\n    },\n    {\n      \"name\": \"Active subscriptions\",\n      \"value\": 3,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    },\n    {\n      \"name\": \"Paywall unique viewers\",\n      \"value\": 42,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    },\n    {\n      \"name\": \"Conversions\",\n      \"value\": 6,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    }\n  ]\n}\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -257,8 +257,8 @@
           "execs": [],
           "prompts": [],
           "code": 0,
-          "out": "app_1  2023-10-16 to 2023-11-14  (DAY)\n\nMRR                     30  ▁▄▇\nActive subscriptions     3  ▁▄▇\nPaywall unique viewers  42  ▁▄▇\nConversions              6  ▁▄▇\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "out": "app_1  2023-10-16 to 2023-11-14  (DAY)\n\nMRR                     30  \u2581\u2584\u2587\nActive subscriptions     3  \u2581\u2584\u2587\nPaywall unique viewers  42  \u2581\u2584\u2587\nConversions              6  \u2581\u2584\u2587\n",
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -389,7 +389,7 @@
           "prompts": [],
           "code": 0,
           "out": "app_1  2023-10-16 to 2023-11-14  (DAY)\n\nMRR                     0  (no data)\nActive subscriptions    0  (no data)\nPaywall unique viewers  0  (no data)\nConversions             0  (no data)\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -540,7 +540,7 @@
           "prompts": [],
           "code": 0,
           "out": "{\n  \"app\": \"app_1\",\n  \"from\": \"2023-09-15\",\n  \"to\": \"2023-11-14\",\n  \"periodicity\": \"WEEK\",\n  \"panels\": [\n    {\n      \"name\": \"MRR\",\n      \"value\": 99,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 10\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 20\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 30\n        }\n      ]\n    },\n    {\n      \"name\": \"Active subscriptions\",\n      \"value\": 3,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    },\n    {\n      \"name\": \"Paywall unique viewers\",\n      \"value\": 42,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    },\n    {\n      \"name\": \"Conversions\",\n      \"value\": 6,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        },\n        {\n          \"period\": \"2026-10-02\",\n          \"value\": 2\n        },\n        {\n          \"period\": \"2026-10-03\",\n          \"value\": 3\n        }\n      ]\n    }\n  ]\n}\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         },
         {
           "argv": [
@@ -686,7 +686,7 @@
           "prompts": [],
           "code": 0,
           "out": "{\n  \"app\": \"app_1\",\n  \"from\": \"2023-05-15\",\n  \"to\": \"2023-11-14\",\n  \"periodicity\": \"MONTH\",\n  \"panels\": [\n    {\n      \"name\": \"MRR\",\n      \"value\": 99,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 10\n        }\n      ]\n    },\n    {\n      \"name\": \"Active subscriptions\",\n      \"value\": 1,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        }\n      ]\n    },\n    {\n      \"name\": \"Paywall unique viewers\",\n      \"value\": 42,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        }\n      ]\n    },\n    {\n      \"name\": \"Conversions\",\n      \"value\": 1,\n      \"series\": [\n        {\n          \"period\": \"2026-10-01\",\n          \"value\": 1\n        }\n      ]\n    }\n  ]\n}\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -775,7 +775,7 @@
           "prompts": [],
           "code": 6,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"NOT_FOUND\",\"messages\":[\"application \\\"app_9\\\" not found\",\"Not found\"],\"status\":404}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"NOT_FOUND\",\"messages\":[\"application \\\"app_9\\\" not found\",\"Not found\"],\"status\":404}}\n"
         }
       ]
     },
@@ -824,7 +824,7 @@
           "prompts": [],
           "code": 0,
           "out": "[\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/app_1/dashboard/mrr_evolution_live?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/9.9.9 (-; -; dashboard summary; script)\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/app_1/dashboard_v2/subscription_evolution?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/9.9.9 (-; -; dashboard summary; script)\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/app_1/dashboard_v2/conversion?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/9.9.9 (-; -; dashboard summary; script)\"\n    }\n  }\n]\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -913,7 +913,7 @@
           "prompts": [],
           "code": 4,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"FORBIDDEN\",\"messages\":[\"no scope\"],\"status\":403}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"FORBIDDEN\",\"messages\":[\"no scope\"],\"status\":403}}\n"
         },
         {
           "argv": [
@@ -1039,7 +1039,7 @@
           "prompts": [],
           "code": 0,
           "out": "app_1  2023-10-16 to 2023-11-14  (DAY)\n\nMRR                     0  (no data)\nActive subscriptions    0  (no data)\nPaywall unique viewers  0  (no data)\nConversions             0  (no data)\n",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         }
       ]
     },
@@ -1049,7 +1049,8 @@
         {
           "argv": [
             "dashboard",
-            "summary"
+            "summary",
+            "--dry-run"
           ],
           "env": {
             "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
@@ -1076,16 +1077,16 @@
             "<ROOT>": []
           },
           "keychain": {
-            "before": {},
             "after": {},
+            "before": {},
             "ops": []
           },
           "calls": [],
           "execs": [],
           "prompts": [],
-          "code": 2,
-          "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"dashboard summary needs --app <app_id>.\"]}}\n"
+          "code": 0,
+          "out": "[\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/{application_id}/dashboard/mrr_evolution_live?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/<VERSION> (-; -; dashboard summary; script)\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/{application_id}/dashboard_v2/subscription_evolution?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/<VERSION> (-; -; dashboard summary; script)\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://api.purchasely.io/management/v1/applications/{application_id}/dashboard_v2/conversion?date_range[]=2023-10-16&date_range[]=2023-11-14&periodicity=DAY\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <redacted>\",\n      \"Accept\": \"application/json\",\n      \"User-Agent\": \"purchasely-cli/<VERSION> (-; -; dashboard summary; script)\"\n    }\n  }\n]\n",
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n"
         },
         {
           "argv": [
@@ -1121,8 +1122,8 @@
             "<ROOT>": []
           },
           "keychain": {
-            "before": {},
             "after": {},
+            "before": {},
             "ops": []
           },
           "calls": [],
@@ -1130,7 +1131,7 @@
           "prompts": [],
           "code": 2,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
         },
         {
           "argv": [
@@ -1166,8 +1167,8 @@
             "<ROOT>": []
           },
           "keychain": {
-            "before": {},
             "after": {},
+            "before": {},
             "ops": []
           },
           "calls": [],
@@ -1175,7 +1176,7 @@
           "prompts": [],
           "code": 2,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
         },
         {
           "argv": [
@@ -1211,8 +1212,8 @@
             "<ROOT>": []
           },
           "keychain": {
-            "before": {},
             "after": {},
+            "before": {},
             "ops": []
           },
           "calls": [],
@@ -1220,7 +1221,7 @@
           "prompts": [],
           "code": 2,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
         },
         {
           "argv": [
@@ -1256,8 +1257,8 @@
             "<ROOT>": []
           },
           "keychain": {
-            "before": {},
             "after": {},
+            "before": {},
             "ops": []
           },
           "calls": [],
@@ -1265,10 +1266,15 @@
           "prompts": [],
           "code": 2,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=…T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"--days must be a whole number from 2 to 730.\"]}}\n"
         }
-      ]
+      ],
+      "source": "bless"
     },
-    {"test": "dashboard::dashboard summary > never draws a full block, so the rows of a table keep a gap", "steps": [], "unit": "purchasely::commands::dashboard::tests::sparkline_never_draws_a_full_block"}
+    {
+      "test": "dashboard::dashboard summary > never draws a full block, so the rows of a table keep a gap",
+      "steps": [],
+      "unit": "purchasely::commands::dashboard::tests::sparkline_never_draws_a_full_block"
+    }
   ]
 }

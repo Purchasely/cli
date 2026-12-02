@@ -272,7 +272,7 @@ fn doctor(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         &rt.d,
         &Value::Object(vec![("checks".into(), Value::Array(checks))]),
         &EmitOptions {
-            table: p.opt("output") == Some("table"),
+            table: crate::core::output::wants_table(&rt.d, p.opt("output"), p.opt("out")),
             env,
             key: cred.map(|c| c.key),
             name: "doctor".into(),

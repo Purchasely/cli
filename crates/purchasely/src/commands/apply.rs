@@ -334,7 +334,7 @@ fn emit(rt: &Runtime, g: &Globals, v: Value, name: &str) -> Result<(), CliError>
         &rt.d,
         &v,
         &EmitOptions {
-            table: g.output.as_deref() == Some("table"),
+            table: crate::core::output::wants_table(&rt.d, g.output.as_deref(), g.out.as_deref()),
             out: g.out.clone(),
             env: "-".into(),
             key: None,

@@ -596,11 +596,27 @@
               {
                 "args": [
                   "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "op": "get",
+                "result": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+              },
+              {
+                "args": [
+                  "purchasely-cli",
                   "prod:oauth",
                   "{\"access_token\":\"at_NEW\",\"refresh_token\":\"rt_NEW\",\"expires_at\":1768521600000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
                 ],
                 "op": "set",
                 "result": null
+              },
+              {
+                "op": "get",
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "result": "{\"access_token\":\"at_NEW\",\"refresh_token\":\"rt_NEW\",\"expires_at\":1768521600000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
               }
             ]
           },

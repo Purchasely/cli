@@ -104,11 +104,46 @@ impl Tokens {
 pub fn load(d: &Deps, env: &str) -> Option<Tokens> {
     stored_credential(d, env, SURFACE).and_then(|c| Tokens::from_json(&c.key))
 }
+/// Login save, logout and refresh share the lock of the env: none of them undoes another.
+fn locked<T>(d: &Deps, env: &str, f: impl FnMut() -> Result<T, CliError>) -> Result<T, CliError> {
+    StateStore::new(d, format!("oauth-{env}"))
+        .with_lock_timeout(LOCK_WAIT_MS, f)
+        .map_err(|m| {
+            CliError::new(
+                EXIT::GENERIC,
+                "OAUTH_REFRESH_BUSY",
+                vec![format!(
+                    "Another {} process uses the browser login ({m}). Try again in a moment.",
+                    d.name
+                )],
+            )
+        })?
+}
 pub fn save(d: &Deps, env: &str, tokens: &Tokens) -> Result<Source, CliError> {
-    store_credential(d, env, SURFACE, &tokens.to_json())
-        .map_err(|m| CliError::new(EXIT::GENERIC, "CREDENTIAL_STORE_FAILED", vec![m]))
+    locked(d, env, || store(d, env, tokens))
 }
 pub fn remove(d: &Deps, env: &str) -> Result<(), CliError> {
+    locked(d, env, || erase(d, env))
+}
+/// Stores the tokens, then reads them back. A keychain that refuses the write sends them to the file, but
+/// `load` reads the keychain first: its old entry is deleted, else the save fails. Otherwise the next
+/// refresh would spend the old refresh token, and the Backend would revoke the whole login.
+fn store(d: &Deps, env: &str, tokens: &Tokens) -> Result<Source, CliError> {
+    let failed = |m: String| CliError::new(EXIT::GENERIC, "CREDENTIAL_STORE_FAILED", vec![m]);
+    let source = store_credential(d, env, SURFACE, &tokens.to_json()).map_err(failed)?;
+    if load(d, env).as_ref() != Some(tokens) {
+        if let Some(kc) = d.host.keychain() {
+            let _ = kc.delete("purchasely-cli", &format!("{env}:{SURFACE}"));
+        }
+        if load(d, env).as_ref() != Some(tokens) {
+            return Err(failed(
+                "The keychain keeps an older browser login and refuses to change it.".into(),
+            ));
+        }
+    }
+    Ok(source)
+}
+fn erase(d: &Deps, env: &str) -> Result<(), CliError> {
     remove_credential(d, env, SURFACE)
         .map_err(|m| CliError::new(EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED", vec![m]))
 }
@@ -149,44 +184,54 @@ pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
     if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
         return Ok(tokens.access_token);
     }
-    let store = StateStore::new(d, format!("oauth-{env}"));
-    store
-        .with_lock_timeout(LOCK_WAIT_MS, || {
-            // Read again under the lock: another process may have refreshed while this one waited.
-            let tokens = load(d, env).ok_or_else(|| not_logged_in(&d.name))?;
-            if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
-                return Ok(tokens.access_token);
-            }
-            let fresh = token_request(
-                d,
-                &token_url(env),
-                &[
-                    ("grant_type", "refresh_token"),
-                    ("refresh_token", &tokens.refresh_token),
-                    ("client_id", &tokens.client_id),
-                ],
-                &tokens.client_id,
-                &tokens.redirect_uri,
-            )
-            .inspect_err(|e| {
-                // invalid_grant: the login is spent or revoked. Keeping it would only fail again.
-                if e.code == "UNAUTHORIZED" {
-                    let _ = remove(d, env);
-                }
-            })?;
-            save(d, env, &fresh)?;
+    locked(d, env, || {
+        // Read again under the lock: another process may have refreshed while this one waited.
+        let tokens = load(d, env).ok_or_else(|| not_logged_in(&d.name))?;
+        if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
+            return Ok(tokens.access_token);
+        }
+        let result = token_request(
+            d,
+            &token_url(env),
+            &[
+                ("grant_type", "refresh_token"),
+                ("refresh_token", &tokens.refresh_token),
+                ("client_id", &tokens.client_id),
+            ],
+            &tokens.client_id,
+            &tokens.redirect_uri,
+        );
+        settle(d, env, &tokens, result)
+    })
+}
+
+/// The end of a refresh, under the lock: its result applies only while the stored login is still the one
+/// that was refreshed (same refresh token). After a logout or a new login, the result is dropped.
+fn settle(
+    d: &Deps,
+    env: &str,
+    spent: &Tokens,
+    result: Result<Tokens, CliError>,
+) -> Result<String, CliError> {
+    let current = load(d, env);
+    if current.as_ref().map(|t| &t.refresh_token) != Some(&spent.refresh_token) {
+        return current
+            .map(|t| t.access_token)
+            .ok_or_else(|| not_logged_in(&d.name));
+    }
+    match result {
+        Ok(fresh) => {
+            store(d, env, &fresh)?;
             Ok(fresh.access_token)
-        })
-        .map_err(|m| {
-            CliError::new(
-                EXIT::GENERIC,
-                "OAUTH_REFRESH_BUSY",
-                vec![format!(
-                    "Another {} process refreshes the browser login ({m}). Try again in a moment.",
-                    d.name
-                )],
-            )
-        })?
+        }
+        Err(e) => {
+            // invalid_grant: the login is spent or revoked. Keeping it would only fail again.
+            if e.code == "UNAUTHORIZED" {
+                let _ = erase(d, env);
+            }
+            Err(e)
+        }
+    }
 }
 
 /// One form POST to the token endpoint, for a code or a refresh token.
@@ -263,6 +308,8 @@ fn token_request(
 
 /// How long the loopback waits for the browser.
 const LOGIN_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long one connection to the loopback may take to send its request.
+const CONNECTION_READ: Duration = Duration::from_secs(5);
 
 pub fn base64url(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -355,10 +402,15 @@ pub fn wait_callback(
         match listener.accept() {
             Ok((mut stream, _)) => {
                 let _ = stream.set_nonblocking(false);
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                // One connection reads for 5 s at most, and never past the deadline of the login.
+                let stop = (Instant::now() + CONNECTION_READ).min(deadline);
                 let mut buf = Vec::new();
                 let mut chunk = [0u8; 2048];
                 while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 16_384 {
+                    let left = stop.saturating_duration_since(Instant::now());
+                    if left.is_zero() || stream.set_read_timeout(Some(left)).is_err() {
+                        break;
+                    }
                     match stream.read(&mut chunk) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => buf.extend_from_slice(&chunk[..n]),
@@ -566,7 +618,13 @@ pub fn login_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::app::testkit::runtime_with;
+    use crate::core::{
+        app::testkit::runtime_with,
+        deps::{
+            ExecError, ExecOpts, ExecResult, Host, Io, Keychain, KeychainError, NetError, Response,
+        },
+    };
+    use std::{cell::RefCell, collections::BTreeMap, path::PathBuf};
 
     const NOW: i64 = 1_000_000;
     fn tokens(expires_at: i64) -> Tokens {
@@ -873,5 +931,185 @@ mod tests {
             )),
             "{register}"
         );
+    }
+
+    fn other_login() -> Tokens {
+        Tokens {
+            access_token: "at_other".into(),
+            refresh_token: "rt_other".into(),
+            ..tokens(NOW + 3_600_000)
+        }
+    }
+    fn fresh() -> Tokens {
+        Tokens {
+            access_token: "at_fresh".into(),
+            refresh_token: "rt_fresh".into(),
+            ..tokens(NOW + 43_200_000)
+        }
+    }
+
+    #[test]
+    fn a_refresh_that_ends_after_a_logout_stores_nothing() {
+        let (rt, _, _, _) = runtime_with(&[], None, vec![]);
+        let e = settle(&rt.d, "prod", &tokens(NOW), Ok(fresh())).unwrap_err();
+        assert_eq!(e.exit, EXIT::AUTH);
+        assert!(load(&rt.d, "prod").is_none());
+    }
+
+    #[test]
+    fn a_refresh_keeps_a_new_login_saved_meanwhile() {
+        let (rt, _, _, _) = runtime_with(&[], None, vec![]);
+        save(&rt.d, "prod", &other_login()).unwrap();
+        assert_eq!(
+            settle(&rt.d, "prod", &tokens(NOW), Ok(fresh())).unwrap(),
+            "at_other"
+        );
+        assert_eq!(load(&rt.d, "prod"), Some(other_login()));
+        let spent = auth_error("invalid_grant".into());
+        assert_eq!(
+            settle(&rt.d, "prod", &tokens(NOW), Err(spent)).unwrap(),
+            "at_other"
+        );
+        assert_eq!(
+            load(&rt.d, "prod"),
+            Some(other_login()),
+            "invalid_grant of the old login keeps the new one"
+        );
+    }
+
+    #[test]
+    fn logout_waits_for_a_refresh_in_flight() {
+        let (rt, _, _, _) = runtime_with(&[], None, vec![]);
+        save(&rt.d, "prod", &tokens(NOW)).unwrap();
+        std::fs::create_dir_all(&rt.d.state_dir).unwrap();
+        std::fs::write(rt.d.state_dir.join("oauth-prod.lock"), "").unwrap();
+        let e = remove(&rt.d, "prod").unwrap_err();
+        assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
+        assert!(load(&rt.d, "prod").is_some());
+    }
+
+    /// A keychain that holds an old login and refuses `set`; `delete` works or not.
+    struct Kc {
+        map: RefCell<BTreeMap<String, String>>,
+        delete_fails: bool,
+    }
+    impl Keychain for Kc {
+        fn get(&self, _: &str, a: &str) -> Result<Option<String>, KeychainError> {
+            Ok(self.map.borrow().get(a).cloned())
+        }
+        fn set(&self, _: &str, _: &str, _: &str) -> Result<(), KeychainError> {
+            Err(KeychainError("locked".into()))
+        }
+        fn delete(&self, _: &str, a: &str) -> Result<(), KeychainError> {
+            if self.delete_fails {
+                return Err(KeychainError("locked".into()));
+            }
+            self.map.borrow_mut().remove(a);
+            Ok(())
+        }
+    }
+    struct KcHost(Kc);
+    impl Host for KcHost {
+        fn fetch(&self, _: Request) -> Result<Response, NetError> {
+            Err(NetError::default())
+        }
+        fn exec(&self, _: &str, _: &[String], _: ExecOpts) -> Result<ExecResult, ExecError> {
+            Err(ExecError::NotFound)
+        }
+        fn prompt(&self, _: &str, _: bool) -> String {
+            String::new()
+        }
+        fn read_stdin(&self) -> String {
+            String::new()
+        }
+        fn now(&self) -> i64 {
+            NOW
+        }
+        fn wall_now(&self) -> i64 {
+            NOW
+        }
+        fn pid_alive(&self, _: u32) -> bool {
+            false
+        }
+        fn sleep(&self, _: i64) {}
+        fn stdout(&self, _: &str) {}
+        fn stderr(&self, _: &str) {}
+        fn keychain(&self) -> Option<&dyn Keychain> {
+            Some(&self.0)
+        }
+        fn io(&self) -> Option<&dyn Io> {
+            None
+        }
+    }
+    fn keychain_deps(tag: &str, delete_fails: bool) -> Deps {
+        let dir = std::env::temp_dir().join(format!("oauth-kc-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let old = tokens(NOW).to_json();
+        Deps {
+            host: Box::new(KcHost(Kc {
+                map: RefCell::new(BTreeMap::from([("prod:oauth".to_owned(), old)])),
+                delete_fails,
+            })),
+            env: BTreeMap::new(),
+            is_tty: false,
+            config_dir: dir.clone(),
+            state_dir: dir.join("state"),
+            cache_dir: dir,
+            version: "1.0.0".into(),
+            pid: 1,
+            name: "purchasely".into(),
+            host_url: String::new(),
+            ext: None,
+            self_exe: PathBuf::new(),
+            platform: "darwin",
+            stdout_tty: false,
+            stdin_tty: false,
+            columns: None,
+        }
+    }
+
+    #[test]
+    fn a_save_that_falls_back_to_the_file_is_read_back() {
+        let d = keychain_deps("fallback", false);
+        save(&d, "prod", &fresh()).unwrap();
+        assert_eq!(
+            load(&d, "prod"),
+            Some(fresh()),
+            "the next refresh must not spend the old refresh token"
+        );
+    }
+
+    #[test]
+    fn a_save_that_cannot_be_read_back_fails() {
+        let d = keychain_deps("stuck", true);
+        let e = save(&d, "prod", &fresh()).unwrap_err();
+        assert_eq!(e.code, "CREDENTIAL_STORE_FAILED");
+    }
+
+    #[test]
+    fn a_slow_peer_does_not_hold_the_login() {
+        let listener = bind_loopback().unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // One byte a second keeps a read with a 5 s timeout busy for as long as the peer wants.
+        std::thread::spawn(move || {
+            let mut s = std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            for _ in 0..12 {
+                if s.write_all(b"G").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        let real = browser(port, "/callback?code=c1&state=s1");
+        let start = Instant::now();
+        let query = wait_callback(&listener, Duration::from_secs(30), "s1").unwrap();
+        assert_eq!(query, "code=c1&state=s1");
+        assert!(
+            start.elapsed() < Duration::from_secs(9),
+            "{:?}",
+            start.elapsed()
+        );
+        real.join().unwrap();
     }
 }

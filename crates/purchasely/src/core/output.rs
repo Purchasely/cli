@@ -50,8 +50,18 @@ fn grid(rows: &[Vec<String>], width: usize) -> String {
         .collect();
     while widths.iter().sum::<usize>() + 2 * n.saturating_sub(1) > width {
         // `widths.indexOf(Math.max(...widths))`: the first widest column.
-        let max = widths.iter().copied().max().unwrap_or(0);
-        let Some(i) = widths.iter().position(|w| *w == max) else {
+        // The id column stays whole: show and reply need the full id.
+        let cuttable = |i: &usize| {
+            rows[0]
+                .get(*i)
+                .is_none_or(|h| h != &"id".encode_utf16().collect::<Vec<u16>>())
+        };
+        let max = (0..n)
+            .filter(cuttable)
+            .map(|i| widths[i])
+            .max()
+            .unwrap_or(0);
+        let Some(i) = (0..n).filter(cuttable).find(|i| widths[*i] == max) else {
             break;
         };
         if widths[i] <= 3 {
@@ -474,5 +484,20 @@ mod tests {
             to_table(&[("id", "1"), ("name", "Ada")], 80),
             "key   value\nid    1\nname  Ada"
         )
+    }
+
+    #[test]
+    fn the_id_column_is_never_cut() {
+        let id = "3f1c2a9e-0000-4000-8000-000000000000";
+        let rows = vec![
+            vec!["id".to_owned(), "title".to_owned()],
+            vec![
+                id.to_owned(),
+                "a very long title that must give way to the id column".to_owned(),
+            ],
+        ];
+        let table = grid(&rows, 50);
+        assert!(table.lines().nth(1).unwrap().starts_with(id), "{table}");
+        assert!(table.contains("..."), "{table}");
     }
 }

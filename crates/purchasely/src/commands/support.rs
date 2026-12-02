@@ -216,6 +216,9 @@ fn show_call(id: &str, after: Option<&str>) -> Call {
     }
 }
 
+/// What a wait ends with: the new messages, why it stopped, and the conversation of the last read.
+type Waited = (Vec<Value>, &'static str, Option<Value>);
+
 /// Reads the conversation after `after` and follows `has_more` to the end. A page whose anchor does not
 /// move stops the loop: the server must never keep the CLI there.
 fn thread(api: &Api, id: &str, after: Option<&str>) -> Result<Value, CliError> {
@@ -311,19 +314,38 @@ fn present(
     env: &str,
     id: &str,
     mut answer: Value,
-    waited: Option<(Vec<Value>, &str)>,
+    waited: Option<Waited>,
 ) -> Result<(), CliError> {
-    let new = waited.as_ref().map(|(m, _)| m.clone()).unwrap_or_default();
-    if let (Some((new_messages, stopped)), Value::Object(fields)) = (waited, &mut answer) {
+    let new = waited.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+    let errored = waited.as_ref().is_some_and(|w| w.1 == "status_error");
+    if let (Some((new_messages, stopped, latest)), Value::Object(fields)) = (waited, &mut answer) {
+        // The conversation of the read that stopped the wait, not of the first read.
+        if let Some(latest) = latest {
+            fields.retain(|(k, _)| k != "conversation");
+            fields.push(("conversation".into(), latest));
+        }
         fields.push(("new_messages".into(), Value::Array(new_messages)));
         fields.push(("stopped_by".into(), string(stopped)));
     }
     let human = output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none();
     if human && matches!(rt.command.as_deref(), Some("support show")) {
         rt.d.host.stdout(&render(id, &answer, &new));
-        return Ok(());
+    } else {
+        emit(p, rt, env, &answer, None)?;
     }
-    emit(p, rt, env, &answer, None)
+    if errored {
+        let mut e = CliError::new(
+            EXIT::GENERIC,
+            "CONVERSATION_ERROR",
+            vec![format!(
+                "The conversation status is error and no answer came. Read it again with `{} support show {id} --env {env}`.",
+                rt.d.name
+            )],
+        );
+        e.extra.insert("conversation_id".into(), string(id));
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn wait_minutes(p: &Parsed) -> Result<i64, CliError> {
@@ -353,7 +375,7 @@ fn wait(
     mut anchor: Option<String>,
     mut seen: HashSet<String>,
     minutes: i64,
-) -> Result<(Vec<Value>, &'static str), CliError> {
+) -> Result<Waited, CliError> {
     let deadline = rt.d.host.now() + minutes * 60_000;
     api.set_deadline(deadline);
     let timeout = || {
@@ -401,13 +423,16 @@ fn wait(
             .any(|m| text(m, "role").is_some_and(|r| r != "you"));
         new.extend(fresh);
         let status = conversation_status(&answer);
-        rt.d.host
-            .stderr(&format!("conversation={id} status={status}\n"));
+        rt.d.host.stderr(&format!(
+            "conversation={id} status={}\n",
+            safe(&status, false)
+        ));
+        let latest = get(&answer, "conversation").cloned();
         if answered {
-            return Ok((new, "message"));
+            return Ok((new, "message", latest));
         }
         if status == "error" {
-            return Ok((new, "status_error"));
+            return Ok((new, "status_error", latest));
         }
     }
 }
@@ -614,7 +639,7 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     })
 }
 
-const AFTER_LOGIN: &str = "\nNeeds the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.\n";
+const AFTER_LOGIN: &str = "\nNeeds the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.\n";
 const AFTER_WAIT: &str = "--wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.\n";
 
 fn leaf(name: &str, description: &str, write: bool, waits: bool) -> Command {
@@ -725,7 +750,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
 mod tests {
     use super::*;
     use crate::core::{
-        app::testkit::{Answer, Requests, runtime_seq},
+        app::testkit::{Answer, Requests, runtime_seq, runtime_seq_retry_after},
         oauth::{Tokens, save},
     };
 
@@ -1122,13 +1147,22 @@ mod tests {
     }
 
     #[test]
-    fn wait_stops_on_the_status_error_and_says_nothing_more() {
+    fn wait_stops_on_the_status_error_with_its_status_and_a_non_zero_exit() {
+        // The first read says escalated; the read that stops the wait says error.
         let failed = leak(conv("error", "", "m1"));
         let (mut rt, _, out) = waiting(vec![(SHOW, 200, failed)]);
-        new(&parsed(&[], &wait_opts()), &mut rt).unwrap();
-        let v = json::parse(&out.borrow().concat()).unwrap();
-        assert_eq!(text(&v, "stopped_by").as_deref(), Some("status_error"));
+        let e = new(&parsed(&[], &wait_opts()), &mut rt).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::GENERIC, "CONVERSATION_ERROR")
+        );
         let printed = out.borrow().concat();
+        let v = json::parse(&printed).unwrap();
+        assert_eq!(text(&v, "stopped_by").as_deref(), Some("status_error"));
+        assert_eq!(
+            text(get(&v, "conversation").unwrap(), "status").as_deref(),
+            Some("error")
+        );
         assert!(
             !printed.contains("team") && !printed.contains("email"),
             "{printed}"
@@ -1434,6 +1468,90 @@ mod tests {
         assert_eq!(
             text(get(&body, "context").unwrap(), "audience_id").as_deref(),
             Some("aud_1")
+        );
+    }
+
+    const MINT_URL: &str = "api.purchasely.io/support/portal_token";
+
+    #[test]
+    fn a_429_fails_at_once_without_a_pause_and_blocks_no_later_command() {
+        let (rt, _, reqs, out) = runtime_seq_retry_after(
+            &[],
+            vec![MINT, (SHOW, 429, r#"{"error":"rate_limited"}"#), MINT, LIST],
+            "3600",
+        );
+        login(&rt);
+        let mut rt = rt;
+        let start = rt.d.host.now();
+        let e = show(&parsed(&["c1"], &[]), &mut rt).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::RATE_LIMITED, "RATE_LIMITED")
+        );
+        assert!(e.message().contains("3600"), "{e:?}");
+        assert_eq!(e.extra.get("retry_after"), Some(&Value::Number(3600.0)));
+        assert_eq!(reqs.borrow().len(), 2, "no retry");
+        // A later command of the same login is not paused by the 429.
+        list(&parsed(&[], &[]), &mut rt).unwrap();
+        assert!(
+            rt.d.host.now() - start < 60_000,
+            "{}",
+            rt.d.host.now() - start
+        );
+        assert!(out.borrow().concat().contains("conversations"));
+        let _ = MINT_URL;
+    }
+
+    #[test]
+    fn support_calls_keep_their_own_limiter_state_apart_from_management() {
+        let (mut rt, _, _) = session(vec![MINT, LIST]);
+        list(&parsed(&[], &[]), &mut rt).unwrap();
+        let names: Vec<String> = std::fs::read_dir(&rt.d.state_dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            names.iter().any(|n| n.starts_with("prod-support-")),
+            "{names:?}"
+        );
+        assert!(
+            !names.iter().any(|n| n.starts_with("prod-management-")),
+            "{names:?}"
+        );
+    }
+
+    #[test]
+    fn an_unreachable_backend_is_a_network_problem_not_a_login_problem() {
+        let (mut rt, _, _) = session(vec![("api.purchasely.io/support/portal_token", 0, "")]);
+        let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "NETWORK_ERROR");
+        assert!(e.message().contains("network problem"), "{e:?}");
+        assert!(!e.message().contains("auth login"), "{e:?}");
+    }
+
+    #[test]
+    fn an_unknown_administrator_is_not_a_reason_to_mint_again() {
+        let (mut rt, reqs, _) = session(vec![
+            MINT,
+            (SHOW, 401, r#"{"error":"administrator_unknown"}"#),
+        ]);
+        let e = show(&parsed(&["c1"], &[]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "ADMINISTRATOR_UNKNOWN");
+        assert!(
+            e.message().contains("not yet known to Purchasely support"),
+            "{e:?}"
+        );
+        assert_eq!(reqs.borrow().len(), 2);
+    }
+
+    #[test]
+    fn the_support_hint_names_the_support_flag() {
+        let (mut rt, _, _) = session(vec![(MINT_URL, 403, r#"{"error":"insufficient_scope"}"#)]);
+        let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+        assert!(
+            e.message().contains("auth login --browser --support"),
+            "{e:?}"
         );
     }
 }

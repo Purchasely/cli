@@ -68,7 +68,7 @@ impl<'a> Api<'a> {
             ctx: RefCell::new(Ctx {
                 d: &rt.d,
                 env: env.into(),
-                surface: "management".into(),
+                surface: "support".into(),
                 key: Some(login.access_token),
                 identity: rt.cfg.identity_email.clone(),
                 reason,
@@ -78,6 +78,7 @@ impl<'a> Api<'a> {
                 read_only: rt.read_only(),
                 timeout_ms: Some(60_000),
                 deadline: None,
+                fail_on_429: true,
             }),
             env: env.into(),
             client_id: login.client_id,
@@ -88,6 +89,17 @@ impl<'a> Api<'a> {
     /// No wait, retry or request goes past `at` (`host.now`): they fail with TIMEOUT.
     pub fn set_deadline(&self, at: i64) {
         self.ctx.borrow_mut().deadline = Some(at);
+    }
+
+    /// A request that got no answer says so: it is not a login problem.
+    fn network(mut e: CliError) -> CliError {
+        if e.code == "NETWORK_ERROR" {
+            e.messages = vec![format!(
+                "A network problem: {} This is not a login problem. Check the connection, then try again.",
+                e.message()
+            )];
+        }
+        e
     }
 
     fn fail(status: u16, exit: i32, code: &str, message: String) -> CliError {
@@ -108,7 +120,7 @@ impl<'a> Api<'a> {
             rate_limited: None,
         };
         self.ctx.borrow_mut().headers = vec![];
-        let mut response = http::send(&self.ctx.borrow(), &request)?;
+        let mut response = http::send(&self.ctx.borrow(), &request).map_err(Self::network)?;
         if response.status == 401 {
             // A refresh in another process revokes this token: retry once with the token it stored.
             let refreshed = {
@@ -120,7 +132,7 @@ impl<'a> Api<'a> {
             };
             if let Some(token) = refreshed {
                 self.ctx.borrow_mut().key = Some(token);
-                response = http::send(&self.ctx.borrow(), &request)?;
+                response = http::send(&self.ctx.borrow(), &request).map_err(Self::network)?;
             }
         }
         let body = json::parse(&response.text).unwrap_or(Value::Null);
@@ -159,7 +171,10 @@ impl<'a> Api<'a> {
                 .join("; "),
             _ => name.clone(),
         };
-        let login = oauth::login_hint(&self.ctx.borrow().d.name);
+        let login = format!(
+            "Run `{} auth login --browser --support`.",
+            self.ctx.borrow().d.name
+        );
         let (exit, code, message) = match (status, name.as_str()) {
             (403, "insufficient_scope") => (
                 EXIT::FORBIDDEN,
@@ -265,7 +280,18 @@ impl<'a> Api<'a> {
                 ("Accept".into(), "application/json".into()),
                 ("Authorization".into(), format!("Bearer {token}")),
             ];
-            let got = http::send(&self.ctx.borrow(), &request)?;
+            let got = http::send(&self.ctx.borrow(), &request).map_err(Self::network)?;
+            let unknown = got.status == 401
+                && text(&json::parse(&got.text).unwrap_or(Value::Null), "error").as_deref()
+                    == Some("administrator_unknown");
+            if unknown {
+                return Err(Self::fail(
+                    401,
+                    EXIT::AUTH,
+                    "ADMINISTRATOR_UNKNOWN",
+                    "Your account is not yet known to Purchasely support; try again later.".into(),
+                ));
+            }
             if got.status == 401 && attempt == 0 {
                 *self.portal.borrow_mut() = None;
                 continue;

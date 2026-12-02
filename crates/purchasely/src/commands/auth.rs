@@ -31,7 +31,7 @@ fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 "--browser takes no --dry-run: the login has no request to show before the browser opens.",
             ));
         }
-        let (tokens, source) = oauth::login(rt, &env)?;
+        let (tokens, source) = oauth::login(rt, &env, p.flag("support"))?;
         json_output(
             rt,
             Value::Object(vec![
@@ -250,6 +250,10 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     login_command.options.push(OptionDef::boolean(
         "--browser",
         "log in with the browser instead of a key (for screens generate, ai-edit, copy, and support)",
+    ));
+    login_command.options.push(OptionDef::boolean(
+        "--support",
+        "with --browser: also ask for the Support conversations consent (needed by the support commands)",
     ));
     login_command = login_command.after_help("\nThe key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.\n\n--browser opens the login page of Purchasely in the browser (the address is also printed on stderr) and waits\n5 minutes for the answer on 127.0.0.1. You choose the apps and the permissions there. The tokens go to the\nkeychain, or to the credentials file without a keychain. The key login stays for the other commands.\n");
     login_command = login_command.action(login);

@@ -179,6 +179,7 @@ fn doctor(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             read_only: rt.read_only(),
             timeout_ms: None,
             deadline: None,
+            fail_on_429: false,
         };
         let base = if env == "staging" {
             "https://api-staging.purchasely.io"

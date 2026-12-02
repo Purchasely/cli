@@ -74,6 +74,7 @@ impl<'a> Client<'a> {
                 read_only: rt.read_only(),
                 timeout_ms: Some(60_000),
                 deadline: None,
+                fail_on_429: false,
             }),
             url: url(env),
             client_id,

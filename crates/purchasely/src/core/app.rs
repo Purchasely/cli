@@ -261,6 +261,8 @@ pub(crate) mod testkit {
         answers: Vec<Answer>,
         /// Each answer that matches is used once, in order; the last one repeats (`runtime_seq`).
         sequence: Option<RefCell<Vec<bool>>>,
+        /// The `Retry-After` of every 429 answer.
+        retry_after: Option<&'static str>,
         now: std::cell::Cell<i64>,
         keychain: Option<Box<dyn Keychain>>,
     }
@@ -295,9 +297,21 @@ pub(crate) mod testkit {
                 ),
                 None => (200, "{}"),
             };
+            // Status 0 is a network failure: nothing answered.
+            if status == 0 {
+                return Err(NetError {
+                    message: "connection refused".into(),
+                    timed_out: false,
+                    code: Some("ECONNREFUSED".into()),
+                });
+            }
+            let headers = match (status, self.retry_after) {
+                (429, Some(v)) => vec![("Retry-After".to_owned(), v.to_owned())],
+                _ => vec![],
+            };
             Ok(Response {
                 status,
-                headers: vec![],
+                headers,
                 body: body.as_bytes().to_vec(),
             })
         }
@@ -344,7 +358,7 @@ pub(crate) mod testkit {
         env: &[(&str, &str)],
         keychain: Box<dyn Keychain>,
     ) -> (Runtime, Log, Log) {
-        let (rt, urls, _, out) = build(env, None, vec![], Some(keychain), false);
+        let (rt, urls, _, out) = build(env, None, vec![], Some(keychain), false, None);
         (rt, urls, out)
     }
     pub fn runtime_with(
@@ -352,14 +366,22 @@ pub(crate) mod testkit {
         config: Option<&str>,
         answers: Vec<Answer>,
     ) -> (Runtime, Log, Requests, Log) {
-        build(env, config, answers, None, false)
+        build(env, config, answers, None, false, None)
     }
     /// `runtime_with` where the answers that match one request are used in order, the last one repeating.
     pub fn runtime_seq(
         env: &[(&str, &str)],
         answers: Vec<Answer>,
     ) -> (Runtime, Log, Requests, Log) {
-        build(env, None, answers, None, true)
+        build(env, None, answers, None, true, None)
+    }
+    /// `runtime_seq` where every 429 answer carries this `Retry-After`.
+    pub fn runtime_seq_retry_after(
+        env: &[(&str, &str)],
+        answers: Vec<Answer>,
+        retry_after: &'static str,
+    ) -> (Runtime, Log, Requests, Log) {
+        build(env, None, answers, None, true, Some(retry_after))
     }
     fn build(
         env: &[(&str, &str)],
@@ -367,6 +389,7 @@ pub(crate) mod testkit {
         answers: Vec<Answer>,
         keychain: Option<Box<dyn Keychain>>,
         sequence: bool,
+        retry_after: Option<&'static str>,
     ) -> (Runtime, Log, Requests, Log) {
         let root = std::env::temp_dir().join(format!(
             "testkit-{}-{:?}",
@@ -389,6 +412,7 @@ pub(crate) mod testkit {
                 urls: urls.clone(),
                 reqs: reqs.clone(),
                 out: out.clone(),
+                retry_after,
                 sequence: sequence.then(|| RefCell::new(vec![false; answers.len()])),
                 answers,
                 now: std::cell::Cell::new(1_000_000),

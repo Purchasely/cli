@@ -46,6 +46,20 @@ fn registry() -> &'static RwLock<HashMap<String, SurfaceDef>> {
                 display: None,
             },
         );
+        // The mint and Support_App: their 429 and their pace never touch the Management state.
+        m.insert(
+            "support".into(),
+            SurfaceDef {
+                env_var: "",
+                what: "browser login",
+                hint: |name| format!("Run `{name} auth login --browser --support`."),
+                rate: Rate {
+                    default: 0.5,
+                    cap: 1.0,
+                },
+                display: None,
+            },
+        );
         RwLock::new(m)
     })
 }

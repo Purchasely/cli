@@ -529,6 +529,22 @@ fn fetch_json(
 }
 
 /// `auth login --browser`: discovery, registration of the loopback redirect, PKCE, then the code exchange.
+/// The login page address. The scope asks for the consent of the support commands.
+fn authorize_url(
+    authorize: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    state: &str,
+    verifier: &str,
+) -> String {
+    format!(
+        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256&scope=support%3Aconversations",
+        encode_component(client_id),
+        encode_component(redirect_uri),
+        challenge(verifier)
+    )
+}
+
 pub fn login(rt: &Runtime, env: &str) -> Result<(Tokens, Source), CliError> {
     login_with(rt, env, bind_loopback()?, LOGIN_WAIT)
 }
@@ -611,12 +627,7 @@ pub fn login_with(
         .ok_or_else(|| login_error(format!("The client registration failed (HTTP {status}).")))?;
     let state = random_token()?;
     let verifier = random_token()?;
-    let url = format!(
-        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256",
-        encode_component(&client_id),
-        encode_component(&redirect_uri),
-        challenge(&verifier)
-    );
+    let url = authorize_url(&authorize, &client_id, &redirect_uri, &state, &verifier);
     d.host.stderr(&format!(
         "Open this address in a browser to log in (the CLI waits 5 minutes):\n{url}\n"
     ));
@@ -770,6 +781,24 @@ mod tests {
         let e = access_token(&rt, "prod").unwrap_err();
         assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
         assert!(urls.borrow().is_empty(), "{:?}", urls.borrow());
+    }
+
+    #[test]
+    fn the_login_page_asks_for_the_support_scope() {
+        let url = authorize_url(
+            "https://api.purchasely.io/oauth/client/authorize",
+            "cid",
+            "http://127.0.0.1:1/callback",
+            "st",
+            "v",
+        );
+        assert!(
+            url.starts_with(
+                "https://api.purchasely.io/oauth/client/authorize?response_type=code&client_id=cid&"
+            ),
+            "{url}"
+        );
+        assert!(url.contains("&scope=support%3Aconversations"), "{url}");
     }
 
     #[test]

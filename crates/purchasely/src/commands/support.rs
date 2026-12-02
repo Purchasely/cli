@@ -54,6 +54,27 @@ fn token(value: &str, what: &str) -> Result<(), CliError> {
     }
 }
 
+/// One shell word: plain when it is made of safe characters, else in single quotes.
+fn sh(arg: &str) -> String {
+    let plain = !arg.is_empty()
+        && arg
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.:/=@%+-".contains(&b));
+    if plain {
+        arg.to_owned()
+    } else {
+        format!("'{}'", arg.replace('\'', "'\\''"))
+    }
+}
+
+/// An id that the server sent: only the alphabet of an id we accept may reach a command or a cursor.
+fn valid_id(id: &str) -> bool {
+    token(id, "id").is_ok()
+}
+fn msg_id(m: &Value) -> Option<String> {
+    text(m, "id").filter(|i| valid_id(i))
+}
+
 /// Runs a command and prints the status line once: `login=browser` after the login was read, else
 /// `login=unread` (a dry run, a refusal, a usage error).
 fn run(
@@ -214,7 +235,9 @@ fn conversation_status(answer: &Value) -> String {
 }
 /// The cursor of an answer: its `anchor`, at the top or in the conversation.
 fn anchor_of(answer: &Value) -> Option<String> {
-    text(answer, "anchor").or_else(|| get(answer, "conversation").and_then(|c| text(c, "anchor")))
+    text(answer, "anchor")
+        .or_else(|| get(answer, "conversation").and_then(|c| text(c, "anchor")))
+        .filter(|a| valid_id(a))
 }
 
 fn show_call(id: &str, after: Option<&str>) -> Call {
@@ -228,7 +251,7 @@ fn show_call(id: &str, after: Option<&str>) -> Call {
 }
 
 /// What a wait ends with: the new messages, why it stopped, and the conversation of the last read.
-type Waited = (Vec<Value>, &'static str, Option<Value>);
+type Waited = (Vec<Value>, &'static str, Option<Value>, Option<String>);
 
 /// Reads the conversation after `after` and follows `has_more` to the end. A page whose anchor does not
 /// move stops the loop: the server must never keep the CLI there.
@@ -270,9 +293,78 @@ fn operation_id(p: &Parsed) -> Result<String, CliError> {
     }
 }
 
+/// The command that resumes a write with its operation id, every word quoted for a shell.
+fn resume_command(rt: &Runtime, resume: &str, env: &str, op: &str) -> String {
+    let words: Vec<String> = resume.split(' ').map(sh).collect();
+    format!(
+        "{} {} --env {} --operation-id {}",
+        sh(&rt.d.name),
+        words.join(" "),
+        sh(env),
+        sh(op)
+    )
+}
+
+/// An error that follows a POST that left: unless the server refused it cleanly, the write may exist, so the
+/// error keeps its code, and names the command that resumes with the same operation id.
+fn after_post(
+    rt: &Runtime,
+    mut e: CliError,
+    env: &str,
+    op: &str,
+    resume: &str,
+    saved: bool,
+) -> CliError {
+    const CLEAN: [&str; 11] = [
+        "VALIDATION_FAILED",
+        "OPERATION_CONFLICT",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "INSUFFICIENT_SCOPE",
+        "SUPPORT_DISABLED",
+        "FORBIDDEN_CLIENT",
+        "NOT_FOUND",
+        "RATE_LIMITED",
+        "ADMINISTRATOR_UNKNOWN",
+        "REFUSED",
+    ];
+    let dispatch = e.code == "DISPATCH_FAILED";
+    if !(saved || dispatch || !CLEAN.contains(&e.code.as_str())) {
+        return e;
+    }
+    let known = if saved || dispatch {
+        "Support saved the request."
+    } else {
+        "Support may or may not have saved the request."
+    };
+    let mut messages = if dispatch { vec![] } else { e.messages.clone() };
+    messages.push(format!(
+        "{known} Run `{}` again with the same message and options to finish it.",
+        resume_command(rt, resume, env, op)
+    ));
+    e.messages = messages;
+    e.extra.insert("operation_id".into(), string(op));
+    e
+}
+
 /// Sends a write. Support saved it but could not start Percy (503 dispatch_failed): the same request again
-/// finishes the dispatch. When the outcome is known to be saved, or cannot be known (no answer, a 5xx), the
-/// error keeps its code and names the command that resumes with the same operation id.
+/// finishes the dispatch.
+fn send_with(
+    rt: &Runtime,
+    env: &str,
+    op: &str,
+    resume: &str,
+    mut send: impl FnMut() -> Result<Value, CliError>,
+) -> Result<Value, CliError> {
+    let mut committed = false;
+    let mut result = send();
+    if matches!(&result, Err(e) if e.code == "DISPATCH_FAILED") {
+        committed = true;
+        result = send();
+    }
+    result.map_err(|e| after_post(rt, e, env, op, resume, committed))
+}
+
 fn send_write(
     rt: &Runtime,
     api: &Api,
@@ -281,44 +373,26 @@ fn send_write(
     op: &str,
     resume: &str,
 ) -> Result<Value, CliError> {
-    let mut committed = false;
-    let mut result = api.send(call);
-    if matches!(&result, Err(e) if e.code == "DISPATCH_FAILED") {
-        committed = true;
-        result = api.send(call);
-    }
-    result.map_err(|mut e| {
-        let dispatch = e.code == "DISPATCH_FAILED";
-        let ambiguous = matches!(
-            e.code.as_str(),
-            "NETWORK_ERROR" | "UNAVAILABLE" | "TIMEOUT" | "BAD_RESPONSE"
-        );
-        if committed || dispatch || ambiguous {
-            let known = if committed || dispatch {
-                "Support saved the request."
-            } else {
-                "Support may or may not have saved the request."
-            };
-            let mut messages = if dispatch { vec![] } else { e.messages.clone() };
-            messages.push(format!(
-                "{known} Run `{} {resume} --env {env} --operation-id {op}` again with the same message and options to finish it.",
-                rt.d.name
-            ));
-            e.messages = messages;
-            e.extra.insert("operation_id".into(), string(op));
-        }
-        e
-    })
+    send_with(rt, env, op, resume, || api.send(call))
 }
 
 /// The request went through: a failure of the follow-up keeps its code and names the conversation and a
-/// read-only command to continue with.
+/// read-only command to continue with, from the last anchor when the wait knew one.
 fn recover(rt: &Runtime, mut e: CliError, env: &str, id: &str) -> CliError {
     if !e.extra.contains_key("conversation_id") {
         e.extra.insert("conversation_id".into(), string(id));
+        let after = e
+            .extra
+            .get("anchor")
+            .and_then(Value::as_str)
+            .filter(|a| valid_id(a))
+            .map(|a| format!(" --after {}", sh(&a)))
+            .unwrap_or_default();
         e.messages.push(format!(
-            "The request was sent. Read the conversation with `{} support show {id} --wait --env {env}`.",
-            rt.d.name
+            "The request was sent. Read the conversation with `{} support show {} --wait{after} --env {}`.",
+            sh(&rt.d.name),
+            sh(id),
+            sh(env)
         ));
     }
     e
@@ -360,11 +434,18 @@ fn present(
     let new = waited.as_ref().map(|w| w.0.clone()).unwrap_or_default();
     let new_waited = waited.is_some();
     let errored = waited.as_ref().is_some_and(|w| w.1 == "status_error");
-    if let (Some((new_messages, stopped, latest)), Value::Object(fields)) = (waited, &mut answer) {
+    if let (Some((new_messages, stopped, latest, last)), Value::Object(fields)) =
+        (waited, &mut answer)
+    {
         // The conversation of the read that stopped the wait, not of the first read.
         if let Some(latest) = latest {
             fields.retain(|(k, _)| k != "conversation");
             fields.push(("conversation".into(), latest));
+        }
+        // The root anchor is the last message that the command consumed, whenever the answer came.
+        if let Some(last) = last {
+            fields.retain(|(k, _)| k != "anchor");
+            fields.push(("anchor".into(), string(&last)));
         }
         fields.push(("new_messages".into(), Value::Array(new_messages)));
         fields.push(("stopped_by".into(), string(stopped)));
@@ -380,8 +461,10 @@ fn present(
             EXIT::GENERIC,
             "CONVERSATION_ERROR",
             vec![format!(
-                "The conversation status is error and no answer came. Read it again with `{} support show {id} --env {env}`.",
-                rt.d.name
+                "The conversation status is error and no answer came. Read it again with `{} support show {} --env {}`.",
+                sh(&rt.d.name),
+                sh(id),
+                sh(env)
             )],
         );
         e.extra.insert("conversation_id".into(), string(id));
@@ -410,7 +493,7 @@ fn wait_minutes(p: &Parsed) -> Result<i64, CliError> {
 fn inspect(answer: &Value, seen: &mut HashSet<String>) -> (Vec<Value>, bool, String) {
     let mut fresh = vec![];
     for m in messages(answer) {
-        if let Some(mid) = text(&m, "id")
+        if let Some(mid) = msg_id(&m)
             && seen.insert(mid)
         {
             fresh.push(m);
@@ -440,14 +523,16 @@ fn wait(
     let timeout = |anchor: &Option<String>| {
         let after = anchor
             .as_ref()
-            .map(|a| format!(" --after {a}"))
+            .map(|a| format!(" --after {}", sh(a)))
             .unwrap_or_default();
         let mut e = CliError::new(
             EXIT::GENERIC,
             "TIMEOUT",
             vec![format!(
-                "No answer after {minutes} minutes. Resume with `{} support show {id} --wait{after} --env {env}`.",
-                rt.d.name
+                "No answer after {minutes} minutes. Resume with `{} support show {} --wait{after} --env {}`.",
+                sh(&rt.d.name),
+                sh(id),
+                sh(env)
             )],
         );
         e.extra.insert("conversation_id".into(), string(id));
@@ -469,12 +554,17 @@ fn wait(
         let answer = match thread(api, id, anchor.as_deref()) {
             Ok(answer) => answer,
             Err(e) if e.code == "TIMEOUT" => return Err(timeout(&anchor)),
-            Err(e) => return Err(e),
+            // The last anchor goes with the error: the recovery command reads from it.
+            Err(mut e) => {
+                if let Some(a) = &anchor {
+                    e.extra.insert("anchor".into(), string(a));
+                }
+                return Err(e);
+            }
         };
         let (fresh, answered, status) = inspect(&answer, &mut seen);
         // The cursor only moves forward: the server's anchor, else the last message that came.
-        if let Some(next) = anchor_of(&answer).or_else(|| fresh.last().and_then(|m| text(m, "id")))
-        {
+        if let Some(next) = anchor_of(&answer).or_else(|| fresh.last().and_then(msg_id)) {
             anchor = Some(next);
         }
         new.extend(fresh);
@@ -484,10 +574,10 @@ fn wait(
         ));
         let latest = get(&answer, "conversation").cloned();
         if answered {
-            return Ok((new, "message", latest));
+            return Ok((new, "message", latest, anchor));
         }
         if status == "error" {
-            return Ok((new, "status_error", latest));
+            return Ok((new, "status_error", latest, anchor));
         }
     }
 }
@@ -552,7 +642,7 @@ fn list(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none();
         if human && let Some(cursor) = get(&answer, "next_cursor").and_then(Value::as_str) {
             let quoted = safe(&cursor, false).replace('\'', "'\\''");
-            let mut line = format!("{} support list --env {env}", rt.d.name);
+            let mut line = format!("{} support list --env {}", sh(&rt.d.name), sh(env));
             for flag in ["status", "limit"] {
                 if let Some(v) = p.opt(flag) {
                     line.push_str(&format!(
@@ -602,13 +692,14 @@ fn after_write(
     }
     if conversation_status(&answer) == "error" {
         let latest = get(&answer, "conversation").cloned();
+        let last = anchor_of(&answer);
         return present(
             p,
             rt,
             env,
             id,
             answer,
-            Some((vec![], "status_error", latest)),
+            Some((vec![], "status_error", latest, last)),
         );
     }
     let mut seen = HashSet::new();
@@ -670,10 +761,20 @@ fn new(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             .unwrap_or_default();
         // The id comes from the server and goes in a path and on stderr: the same alphabet as an id we take.
         if token(&id, "id").is_err() {
-            return Err(CliError::new(
-                EXIT::GENERIC,
-                "BAD_RESPONSE",
-                vec!["Support answered with a conversation id that the CLI does not accept. The ticket may exist: run `support` to find it.".into()],
+            return Err(after_post(
+                rt,
+                CliError::new(
+                    EXIT::GENERIC,
+                    "BAD_RESPONSE",
+                    vec![
+                        "Support answered with a conversation id that the CLI does not accept."
+                            .into(),
+                    ],
+                ),
+                env,
+                &op,
+                "support new",
+                true,
             ));
         }
         after_write(p, rt, api, env, &id, answer, minutes)
@@ -727,10 +828,24 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         }
         // A conversation that already ended, or an answer that came since `--after`, stops the wait at once.
         let mut seen = HashSet::new();
-        let (_, answered, status) = inspect(&answer, &mut seen.clone());
+        let (fresh, answered, status) = inspect(&answer, &mut seen.clone());
         let latest = get(&answer, "conversation").cloned();
+        let last = anchor_of(&answer).or_else(|| fresh.last().and_then(msg_id));
         if after.is_some() && answered {
-            return present(p, rt, env, &id, answer, Some((vec![], "message", latest)));
+            // Same shape as an answer found while polling: the messages are new, not part of the snapshot.
+            let mut answer = answer;
+            if let Value::Object(fields) = &mut answer {
+                fields.retain(|(k, _)| k != "messages");
+                fields.push(("messages".into(), Value::Array(vec![])));
+            }
+            return present(
+                p,
+                rt,
+                env,
+                &id,
+                answer,
+                Some((fresh, "message", latest, last)),
+            );
         }
         if status == "error" {
             return present(
@@ -739,12 +854,12 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 env,
                 &id,
                 answer,
-                Some((vec![], "status_error", latest)),
+                Some((vec![], "status_error", latest, last)),
             );
         }
         seen.extend(messages(&answer).iter().filter_map(|m| text(m, "id")));
         let anchor = anchor_of(&answer)
-            .or_else(|| messages(&answer).last().and_then(|m| text(m, "id")))
+            .or_else(|| messages(&answer).last().and_then(msg_id))
             .or_else(|| after.map(str::to_owned));
         let waited = wait(rt, api, env, &id, anchor, seen, minutes)?;
         present(p, rt, env, &id, answer, Some(waited))
@@ -1729,6 +1844,8 @@ mod tests {
         ]);
         let e = new(&parsed(&[], &wait_opts()), &mut rt).unwrap_err();
         assert_eq!(e.code, "BAD_RESPONSE");
+        assert!(e.extra.contains_key("operation_id"), "{e:?}");
+        assert!(e.message().contains("--operation-id"), "{e:?}");
         assert!(
             !e.to_json().contains('\u{1b}') && !e.message().contains('\u{1b}'),
             "{e:?}"
@@ -1793,9 +1910,10 @@ mod tests {
             assert_eq!(e.extra.get("conversation_id"), Some(&string("c1")));
             assert!(
                 e.message()
-                    .contains("purchasely support show c1 --wait --env prod"),
+                    .contains("purchasely support show c1 --wait --after m1 --env prod"),
                 "{e:?}"
             );
+            assert_eq!(e.extra.get("anchor"), Some(&string("m1")));
         }
     }
 
@@ -1822,6 +1940,33 @@ mod tests {
         assert!(rt.d.host.now() - start < 5_000, "no sleep");
         let v = json::parse(&out.borrow().concat()).unwrap();
         assert_eq!(text(&v, "stopped_by").as_deref(), Some("message"));
+        shape_is(&v);
+    }
+
+    /// An answer in `new_messages` and the last consumed id as the root anchor, whenever the answer came.
+    fn shape_is(v: &Value) {
+        let Some(Value::Array(new)) = get(v, "new_messages") else {
+            panic!("{v:?}")
+        };
+        assert_eq!(new.len(), 1, "{v:?}");
+        assert_eq!(text(&new[0], "id").as_deref(), Some("m6"));
+        assert_eq!(text(v, "anchor").as_deref(), Some("m6"), "{v:?}");
+        let Some(Value::Array(rest)) = get(v, "messages") else {
+            panic!("{v:?}")
+        };
+        assert!(
+            rest.iter().all(|m| text(m, "id").as_deref() != Some("m6")),
+            "{v:?}"
+        );
+    }
+
+    #[test]
+    fn an_answer_found_while_polling_has_the_same_shape() {
+        let first = page(&msg("m5", "you", "q"), "m5", false);
+        let later = page(&msg("m6", "percy", "Here"), "m6", false);
+        let (mut rt, _, out) = session(vec![MINT, (SHOW, 200, first), (SHOW, 200, later)]);
+        show(&parsed(&["c1"], &[("wait", "true")]), &mut rt).unwrap();
+        shape_is(&json::parse(&out.borrow().concat()).unwrap());
     }
 
     #[test]
@@ -1914,5 +2059,45 @@ mod tests {
             Some("cur1")
         );
         assert!(!out.borrow().concat().contains("Next page"));
+    }
+
+    #[test]
+    fn a_recovery_command_never_carries_a_server_value_raw() {
+        assert_eq!(sh("m1"), "m1");
+        assert_eq!(sh("a b;rm"), "'a b;rm'");
+        assert_eq!(sh("it's"), "'it'\\''s'");
+        assert_eq!(sh(""), "''");
+        // A malformed anchor is not used: the timeout names no --after, and never the raw text.
+        let bad = leak(conv(
+            "waiting_for_client",
+            &msg("m1", "you", "q"),
+            "a b;rm -rf x",
+        ));
+        let (mut rt, _, _) = session(vec![MINT, (SHOW, 200, bad)]);
+        let e = show(
+            &parsed(&["c1"], &[("wait", "true"), ("timeout", "1")]),
+            &mut rt,
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "TIMEOUT");
+        assert!(
+            !e.message().contains("rm -rf") && !e.message().contains("a b;"),
+            "{e:?}"
+        );
+    }
+
+    #[test]
+    fn a_failure_after_the_post_keeps_the_operation_id_whatever_its_code() {
+        let (rt, _, _, _) = runtime_seq(&[], vec![]);
+        let op = "3f1c2a9e-0000-4000-8000-000000000000";
+        let internal = CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec!["state".into()]);
+        let mut calls = vec![Err(internal)].into_iter();
+        let e = send_with(&rt, "prod", op, "support new", || calls.next().unwrap()).unwrap_err();
+        assert_eq!(e.code, "INTERNAL_ERROR");
+        assert!(
+            e.message().contains(&format!("--operation-id {op}")),
+            "{e:?}"
+        );
+        assert_eq!(e.extra.get("operation_id"), Some(&string(op)));
     }
 }

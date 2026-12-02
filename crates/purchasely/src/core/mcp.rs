@@ -73,6 +73,7 @@ impl<'a> Client<'a> {
                 headers: vec![],
                 read_only: rt.read_only(),
                 timeout_ms: Some(60_000),
+                deadline: None,
             }),
             url: url(env),
             client_id,
@@ -93,9 +94,9 @@ impl<'a> Client<'a> {
         Ok(client)
     }
 
-    /// The HTTP deadline of the next calls, in ms (at most the 60 s of `connect`).
-    pub fn set_timeout(&self, ms: u64) {
-        self.ctx.borrow_mut().timeout_ms = Some(ms.min(60_000));
+    /// No wait, retry or request of the next calls goes past `at` (`host.now`): they fail with TIMEOUT.
+    pub fn set_deadline(&self, at: i64) {
+        self.ctx.borrow_mut().deadline = Some(at);
     }
 
     fn rpc(&self, method: &str, params: Value, write: bool) -> Result<Value, CliError> {

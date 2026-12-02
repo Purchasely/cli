@@ -77,7 +77,10 @@ fn value(next: i64, write: i64, s: &[Slot]) -> Value {
 pub struct Limiter<'a> {
     d: &'a Deps,
     store: &'a StateStore<'a>,
+    deadline: Option<i64>,
 }
+/// The error of a wait that would pass the deadline of `until`.
+pub const DEADLINE: &str = "limiter wait past the deadline";
 pub struct Permit<'a> {
     pub at: i64,
     store: &'a StateStore<'a>,
@@ -101,12 +104,25 @@ impl Permit<'_> {
 }
 impl<'a> Limiter<'a> {
     pub fn new(d: &'a Deps, store: &'a StateStore<'a>) -> Self {
-        Self { d, store }
+        Self {
+            d,
+            store,
+            deadline: None,
+        }
     }
-    fn wait(&self, until: i64) {
+    /// No wait of this limiter goes past `deadline` (`host.now`): it fails with `DEADLINE` instead.
+    pub fn until(mut self, deadline: Option<i64>) -> Self {
+        self.deadline = deadline;
+        self
+    }
+    fn wait(&self, until: i64) -> Result<(), String> {
+        if self.deadline.is_some_and(|at| until > at) {
+            return Err(DEADLINE.into());
+        }
         while self.d.host.now() < until {
             self.d.host.sleep(until - self.d.host.now())
         }
+        Ok(())
     }
     pub fn acquire(&self, rate: f64, write: bool) -> Result<Permit<'a>, String> {
         if write {
@@ -122,7 +138,7 @@ impl<'a> Limiter<'a> {
                     .map_err(|e| e.to_string())?;
                 Ok::<_, String>(n)
             })??;
-            self.wait(at)
+            self.wait(at)?
         }
         let id = format!("{}-{}", self.d.pid, IDS.fetch_add(1, Ordering::Relaxed));
         loop {
@@ -159,7 +175,7 @@ impl<'a> Limiter<'a> {
             if got {
                 break;
             }
-            self.d.host.sleep(25)
+            self.wait(self.d.host.now() + 25)?
         }
         let at = self.store.with_lock(|| {
             let v = self.store.read("limiter", fresh());
@@ -177,12 +193,17 @@ impl<'a> Limiter<'a> {
                 .map_err(|e| e.to_string())?;
             Ok::<_, String>(n)
         })??;
-        self.wait(at);
-        Ok(Permit {
+        let permit = Permit {
             at,
             store: self.store,
             id,
-        })
+        };
+        // A wait past the deadline gives the slot back before it fails.
+        if let Err(e) = self.wait(at) {
+            let _ = permit.release();
+            return Err(e);
+        }
+        Ok(permit)
     }
 }
 #[cfg(test)]

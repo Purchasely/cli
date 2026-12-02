@@ -4,7 +4,7 @@ use super::{
     credentials::{Surface, hint, key_hash, what},
     deps::{Deps, Request, Response},
     errors::{CliError, EXIT},
-    limiter::Limiter,
+    limiter::{DEADLINE, Limiter},
     state::StateStore,
     usage::{self, UsageLine},
 };
@@ -24,6 +24,17 @@ pub struct Ctx<'a> {
     pub read_only: bool,
     /// A shorter deadline for each request of this context; `None` is `REQUEST_TIMEOUT_MS`.
     pub timeout_ms: Option<u64>,
+    /// A time (`host.now`) that no wait, retry or request of this context may pass.
+    pub deadline: Option<i64>,
+}
+
+/// A wait that would pass the deadline of the context: the CLI stops instead of sleeping.
+pub fn deadline_error() -> CliError {
+    CliError::new(
+        EXIT::GENERIC,
+        "TIMEOUT",
+        vec!["The next wait would go past the deadline of the command, so the CLI stopped.".into()],
+    )
 }
 #[derive(Clone, Debug)]
 pub struct HttpRequest {
@@ -161,16 +172,20 @@ pub fn send(ctx: &Ctx<'_>, req: &HttpRequest) -> Result<HttpResponse, CliError> 
     let hash = key_hash(key);
     let state_key = format!("{}-{}-{hash}", ctx.env, ctx.surface);
     let store = StateStore::new(ctx.d, &state_key);
-    let limiter = Limiter::new(ctx.d, &store);
+    let limiter = Limiter::new(ctx.d, &store).until(ctx.deadline);
     let breaker = Breaker::new(ctx.d, &store);
     if write && ctx.read_only {
         return Err(read_only_error(ctx.d));
     }
     for attempt in 0..2 {
-        let factor = breaker.gate()?;
-        let permit = limiter
-            .acquire(ctx.rate * factor, write)
-            .map_err(state_error)?;
+        let factor = breaker.gate_until(ctx.deadline)?;
+        let permit = limiter.acquire(ctx.rate * factor, write).map_err(|m| {
+            if m == DEADLINE {
+                deadline_error()
+            } else {
+                state_error(m)
+            }
+        })?;
         let id = uuid();
         let mut headers = Vec::new();
         if !ctx
@@ -197,7 +212,19 @@ pub fn send(ctx: &Ctx<'_>, req: &HttpRequest) -> Result<HttpResponse, CliError> 
             url: req.url.clone(),
             headers,
             body: req.body.as_ref().map(|s| s.as_bytes().to_vec()),
-            timeout_ms: ctx.timeout_ms.unwrap_or(REQUEST_TIMEOUT_MS),
+            timeout_ms: match ctx.deadline {
+                Some(at) => {
+                    let left = at - ctx.d.host.now();
+                    if left <= 0 {
+                        let _ = permit.release();
+                        return Err(deadline_error());
+                    }
+                    ctx.timeout_ms
+                        .unwrap_or(REQUEST_TIMEOUT_MS)
+                        .min(left as u64)
+                }
+                None => ctx.timeout_ms.unwrap_or(REQUEST_TIMEOUT_MS),
+            },
             refuse_redirect: req.refuse_redirect,
         });
         // TS releases in `finally`: a failed release replaces the fetch result or its error.
@@ -397,6 +424,7 @@ mod tests {
                 headers: vec![],
                 read_only: false,
                 timeout_ms: None,
+                deadline: None,
             },
             h,
         )

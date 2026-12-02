@@ -94,6 +94,10 @@ impl<'a> Breaker<'a> {
         )
     }
     pub fn gate(&self) -> Result<f64, CliError> {
+        self.gate_until(None)
+    }
+    /// `gate` that never sleeps past `deadline` (`host.now`): a longer pause fails at once.
+    pub fn gate_until(&self, deadline: Option<i64>) -> Result<f64, CliError> {
         loop {
             let v = self.state();
             let r = rejs(&v);
@@ -103,6 +107,9 @@ impl<'a> Breaker<'a> {
             let wait = num(&v, "paused_until") - self.d.host.now();
             if wait <= 0 {
                 return Ok(factor(&v));
+            }
+            if deadline.is_some_and(|at| self.d.host.now() + wait > at) {
+                return Err(super::http::deadline_error());
             }
             self.d.host.sleep(wait)
         }

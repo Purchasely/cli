@@ -194,6 +194,8 @@ fn wait(
     mut answer: Value,
 ) -> Result<Value, CliError> {
     let deadline = rt.d.host.now() + WAIT_MS;
+    // Every read of the wait, with its limiter waits and its 429 and 401 retries, ends by the deadline.
+    client.set_deadline(deadline);
     loop {
         let run = get(&answer, "screen_generation")
             .cloned()
@@ -250,7 +252,6 @@ fn wait(
         if left <= 0 {
             return Err(timeout());
         }
-        client.set_timeout(left as u64);
         answer = client
             .call(
                 "screens_generation_status",
@@ -758,6 +759,26 @@ mod tests {
         assert!(
             json.contains(r#""preview_qr": "QR_TOP\nQR_BOTTOM""#),
             "{json}"
+        );
+    }
+
+    #[test]
+    fn a_rate_limit_pause_never_goes_past_the_deadline() {
+        // 10 s are left when the read answers 429; the pause of a 429 is 60 s (no Retry-After: the fallback).
+        let limited: Answer = ("screens_generation_status", 429, "{}");
+        let (mut rt, _, _, _) = runtime_with(&[], None, vec![INIT, started_with(590), limited]);
+        login(&rt);
+        let start = rt.d.host.now();
+        let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
+        assert!(
+            rt.d.host.now() - start <= WAIT_MS + 5_000,
+            "slept past the deadline"
+        );
+        assert_eq!(e.code, "TIMEOUT", "{e:?}");
+        assert!(
+            e.message()
+                .contains("screens generation-status run_1 --app app_1 --env prod"),
+            "{e:?}"
         );
     }
 

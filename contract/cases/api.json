@@ -1384,7 +1384,7 @@
           "prompts": [],
           "code": 2,
           "out": "",
-          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The path must be under /management/v1, such as /applications/app_xxx/placements, with no query, \\\"..\\\", or encoded \\\"/\\\". Got \\\"/applications/a\u007fb\\\".\"]}}\n"
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The path must be under /management/v1, such as /applications/app_xxx/placements, with no query, \\\"..\\\", or encoded \\\"/\\\". Got \\\"/applications/a\\u007fb\\\".\"]}}\n"
         },
         {
           "argv": [
@@ -1516,7 +1516,8 @@
           "out": "",
           "err": "purchasely env=prod surface=management identity=- key=\u2026T123\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"A GET takes no body. Do not pass --data.\"]}}\n"
         }
-      ]
+      ],
+      "source": "bless"
     },
     {
       "test": "api::api > refuses a redirect",

@@ -7285,22 +7285,23 @@ Usage: purchasely support show [options] <id>
 Read a support conversation
 
 Arguments:
-  id                   conversation id
+  id                    conversation id
 
 Options:
-  --output <format>    json or table. Default: table in a terminal, json when piped, with --out, or
-                       under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
-                       Use --output json to force json
-  --env <env>          prod or staging. Mandatory for writes
-  --dry-run            print the request without sending it
-  --yes                accept the confirmation prompt of a risky change
-  --reason <text>      why you run this command (sent in the User-Agent)
-  --rate <n>           requests per second, lower than the default
-  --i-asked-backend    allow a rate above the hard cap
-  --out <file>         write the JSON output to a file, or - for stdout
-  --wait               wait for the answer of Percy or of the team
-  --timeout <minutes>  how long --wait waits (default 10, at most 30)
-  -h, --help           display help for command
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
+  --env <env>           prod or staging. Mandatory for writes
+  --dry-run             print the request without sending it
+  --yes                 accept the confirmation prompt of a risky change
+  --reason <text>       why you run this command (sent in the User-Agent)
+  --rate <n>            requests per second, lower than the default
+  --i-asked-backend     allow a rate above the hard cap
+  --out <file>          write the JSON output to a file, or - for stdout
+  --wait                wait for the answer of Percy or of the team
+  --timeout <minutes>   how long --wait waits (default 10, at most 30)
+  --after <message_id>  only the messages after this one (a timeout names the id to resume with)
+  -h, --help            display help for command
 
 Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 

@@ -110,14 +110,6 @@
             },
             "ops": [
               {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
-              },
-              {
                 "args": [
                   "purchasely-cli",
                   "prod:oauth"
@@ -231,14 +223,6 @@
             },
             "ops": [
               {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
-              },
-              {
                 "args": [
                   "purchasely-cli",
                   "prod:oauth"
@@ -298,7 +282,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -312,16 +296,7 @@
           "keychain": {
             "after": {},
             "before": {},
-            "ops": [
-              {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": null
-              }
-            ]
+            "ops": []
           },
           "name": "purchasely",
           "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_copy\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"screenshots\": [\n          \"https://x.test/top.png\",\n          \"https://x.test/bottom.png\"\n        ],\n        \"mode\": \"adapted\"\n      }\n    }\n  }\n}\n",
@@ -356,7 +331,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -370,16 +345,7 @@
           "keychain": {
             "after": {},
             "before": {},
-            "ops": [
-              {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": null
-              }
-            ]
+            "ops": []
           },
           "name": "purchasely",
           "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_edit\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"pres_1\",\n        \"instruction\": \"Make the button green\"\n      }\n    }\n  }\n}\n",
@@ -410,7 +376,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -424,16 +390,7 @@
           "keychain": {
             "after": {},
             "before": {},
-            "ops": [
-              {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": null
-              }
-            ]
+            "ops": []
           },
           "name": "purchasely",
           "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_generation_status\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"run_1\"\n      }\n    }\n  }\n}\n",
@@ -569,14 +526,6 @@
               "purchasely-cli/prod:oauth": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
             },
             "ops": [
-              {
-                "op": "get",
-                "args": [
-                  "purchasely-cli",
-                  "prod:oauth"
-                ],
-                "result": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
-              },
               {
                 "args": [
                   "purchasely-cli",

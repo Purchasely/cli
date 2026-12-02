@@ -58,8 +58,30 @@ fn optional(args: &mut Vec<(String, Value)>, p: &Parsed, flag: &str, key: &str) 
     }
 }
 
+/// Runs the call and prints the status line once: `login=browser` (or `-`) after the command read its
+/// login, `login=unread` when it ends before that (a dry run, a refusal, a usage error).
 fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
+    let printed = std::cell::Cell::new(false);
+    let result = run_call(p, rt, call, &printed);
+    if !printed.get()
+        && let Ok(env) = rt.env(p.opt("env"))
+    {
+        crate::run::status_line(rt, &env, "oauth", "login=unread");
+    }
+    result
+}
+
+fn run_call(
+    p: &Parsed,
+    rt: &mut Runtime,
+    call: Call,
+    printed: &std::cell::Cell<bool>,
+) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
+    let banner = |rt: &Runtime, login: &str| {
+        crate::run::status_line(rt, &env, "oauth", &format!("login={login}"));
+        printed.set(true);
+    };
     if call.write && p.opt("env").is_none() {
         return Err(CliError::new(
             EXIT::REFUSED,
@@ -97,6 +119,7 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
     arguments.extend(call.args);
     let arguments = Value::Object(arguments);
     if p.flag("dry-run") {
+        banner(rt, "unread");
         let request = Value::Object(vec![
             ("method".into(), string("POST")),
             ("url".into(), Value::from(mcp::url(&env))),
@@ -136,7 +159,23 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
     if call.write && rt.read_only() {
         return Err(read_only_error(&rt.d));
     }
-    let login = oauth::access_token(rt, &env)?;
+    let login = match oauth::access_token(rt, &env) {
+        Ok(login) => {
+            banner(rt, "browser");
+            login
+        }
+        Err(e) => {
+            banner(
+                rt,
+                if e.code == "UNAUTHORIZED" {
+                    "-"
+                } else {
+                    "unreadable"
+                },
+            );
+            return Err(e);
+        }
+    };
     let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
     let client = mcp::Client::connect(
         rt,

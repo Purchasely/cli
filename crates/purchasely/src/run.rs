@@ -273,38 +273,34 @@ fn dispatch(
             .iter()
             .position(|c| c.name == top)
             .is_some_and(|i| i >= builtin);
-        let identity = match &rt.d.ext {
-            Some(ext) if ext.identity => rt.cfg.identity_email.as_deref().unwrap_or("-"),
-            _ => "-",
-        };
-        let demo = if rt.d.env.get("PURCHASELY_DEMO").is_some_and(|v| v == "1") {
-            " demo=on (sample data, not real)"
-        } else {
-            ""
-        };
-        // A browser-login command shows that login (no token, no hash), not the key it does not use.
-        let (surface, credential) = if rt.oauth_commands.contains(&path) {
-            // Demo mode reads no credential, as for a key.
-            let login = if demo.is_empty() && crate::core::oauth::load(&rt.d, &env).is_some() {
-                "browser"
-            } else {
-                "-"
-            };
-            ("oauth".to_owned(), format!("login={login}"))
-        } else {
+        // A browser-login command prints this line itself, once it has read its login (no probe here).
+        if !rt.oauth_commands.contains(&path) {
             let surface = rt.surface(top, from_ext);
             let credential = rt
                 .credential(&env, &surface)
                 .map_err(|m| CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec![m]))?;
             let key = credential_display(&surface, credential.as_ref().map(|c| c.key.as_str()));
-            (surface, format!("key={key}"))
-        };
-        rt.d.host.stderr(&format!(
-            "{} env={env} surface={surface} identity={identity} {credential}{demo}\n",
-            rt.d.name
-        ));
+            status_line(rt, &env, &surface, &format!("key={key}"));
+        }
     }
     (action.0)(parsed, rt)
+}
+
+/// The stderr status line of a command: env, surface, identity, then its credential (`key=…` or `login=…`).
+pub(crate) fn status_line(rt: &Runtime, env: &str, surface: &str, credential: &str) {
+    let identity = match &rt.d.ext {
+        Some(ext) if ext.identity => rt.cfg.identity_email.as_deref().unwrap_or("-"),
+        _ => "-",
+    };
+    let demo = if rt.d.env.get("PURCHASELY_DEMO").is_some_and(|v| v == "1") {
+        " demo=on (sample data, not real)"
+    } else {
+        ""
+    };
+    rt.d.host.stderr(&format!(
+        "{} env={env} surface={surface} identity={identity} {credential}{demo}\n",
+        rt.d.name
+    ));
 }
 
 fn default_deps(program: Program) -> Deps {

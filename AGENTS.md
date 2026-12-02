@@ -34,6 +34,7 @@ Examples: `purchasely screens list --app app_xxx`, `purchasely placements get --
 | The key metrics of one app | `purchasely dashboard summary --app <app_id>` (or without `--app`: see rule 19) |
 | The list of the dashboards | `purchasely dashboard --output json` (`command`, `description`, `required_flags`). Bare `dashboard` prints this list when it is not a person at a terminal. `dashboard pick` opens a menu and needs a terminal |
 | A Management endpoint with no generated command | `purchasely api <METHOD> <path>` (same rules: `--dry-run`, `--env` on a write, the confirmation) |
+| Create, edit or copy a screen with AI | `purchasely screens generate`, `screens ai-edit`, `screens copy` (`--help` of each). They need `purchasely auth login --browser`: the person logs in, not the agent. Run `--dry-run` first. The screen is a draft: do not publish it without the user |
 | Every command, for an agent | `purchasely reference --format json` |
 | Any other task | `purchasely search "<task>"` |
 

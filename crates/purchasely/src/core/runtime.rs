@@ -36,6 +36,8 @@ pub struct Runtime {
     pub command_tree: Option<Command>,
     pub extension_top: BTreeSet<String>,
     pub command: Option<String>,
+    /// Commands that use the browser login, not a key: their status line shows that login.
+    pub oauth_commands: BTreeSet<String>,
     /// One resolution per `env:surface` and run (TS `Runtime.creds`), errors included.
     creds: RefCell<BTreeMap<String, Result<Option<Credential>, String>>>,
 }
@@ -90,6 +92,7 @@ impl Runtime {
             command_tree: None,
             extension_top: BTreeSet::new(),
             command: None,
+            oauth_commands: BTreeSet::new(),
             creds: RefCell::default(),
         }
     }

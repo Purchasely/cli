@@ -128,6 +128,7 @@ pub(crate) fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliEr
         headers: vec![],
         read_only: rt.read_only(),
         timeout_ms: None,
+        deadline: None,
     })
 }
 

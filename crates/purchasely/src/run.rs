@@ -48,7 +48,7 @@ fn rewrite(argv: Vec<String>) -> Vec<String> {
 
 /// The built-in modules, in the order of `MODULES` in `run.ts`. A hand-written command registers before the
 /// Management commands and takes a generated name.
-const MODULES: [Register; 18] = [
+const MODULES: [Register; 19] = [
     commands::auth::register,
     commands::usage::register,
     commands::search::register,
@@ -62,6 +62,7 @@ const MODULES: [Register; 18] = [
     commands::doctor::register,
     commands::dashboard::register,
     commands::demo::register,
+    commands::screens_ai::register,
     crate::management::register::register,
     commands::apps::register,
     commands::products::register,
@@ -272,26 +273,34 @@ fn dispatch(
             .iter()
             .position(|c| c.name == top)
             .is_some_and(|i| i >= builtin);
-        let surface = rt.surface(top, from_ext);
-        let credential = rt
-            .credential(&env, &surface)
-            .map_err(|m| CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec![m]))?;
-        let identity = match &rt.d.ext {
-            Some(ext) if ext.identity => rt.cfg.identity_email.as_deref().unwrap_or("-"),
-            _ => "-",
-        };
-        let demo = if rt.d.env.get("PURCHASELY_DEMO").is_some_and(|v| v == "1") {
-            " demo=on (sample data, not real)"
-        } else {
-            ""
-        };
-        rt.d.host.stderr(&format!(
-            "{} env={env} surface={surface} identity={identity} key={}{demo}\n",
-            rt.d.name,
-            credential_display(&surface, credential.as_ref().map(|c| c.key.as_str()))
-        ));
+        // A browser-login command prints this line itself, once it has read its login (no probe here).
+        if !rt.oauth_commands.contains(&path) {
+            let surface = rt.surface(top, from_ext);
+            let credential = rt
+                .credential(&env, &surface)
+                .map_err(|m| CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec![m]))?;
+            let key = credential_display(&surface, credential.as_ref().map(|c| c.key.as_str()));
+            status_line(rt, &env, &surface, &format!("key={key}"));
+        }
     }
     (action.0)(parsed, rt)
+}
+
+/// The stderr status line of a command: env, surface, identity, then its credential (`key=…` or `login=…`).
+pub(crate) fn status_line(rt: &Runtime, env: &str, surface: &str, credential: &str) {
+    let identity = match &rt.d.ext {
+        Some(ext) if ext.identity => rt.cfg.identity_email.as_deref().unwrap_or("-"),
+        _ => "-",
+    };
+    let demo = if rt.d.env.get("PURCHASELY_DEMO").is_some_and(|v| v == "1") {
+        " demo=on (sample data, not real)"
+    } else {
+        ""
+    };
+    rt.d.host.stderr(&format!(
+        "{} env={env} surface={surface} identity={identity} {credential}{demo}\n",
+        rt.d.name
+    ));
 }
 
 fn default_deps(program: Program) -> Deps {
@@ -643,5 +652,17 @@ mod tests {
             result.stderr,
             "{\"error\":{\"code\":\"INTERNAL_ERROR\",\"messages\":[\"controlled panic\"]}}\n"
         );
+    }
+
+    /// The project rule: a hand-written command registers before the Management (spec) commands.
+    #[test]
+    fn the_ai_screen_commands_register_before_the_management_commands() {
+        let at = |module: Register| {
+            MODULES
+                .iter()
+                .position(|r| std::ptr::fn_addr_eq(*r, module))
+                .unwrap()
+        };
+        assert!(at(commands::screens_ai::register) < at(crate::management::register::register));
     }
 }

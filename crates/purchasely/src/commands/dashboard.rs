@@ -122,6 +122,7 @@ fn context<'a>(rt: &'a Runtime, p: &Parsed) -> Result<Ctx<'a>, CliError> {
         headers: Vec::new(),
         read_only: rt.read_only(),
         timeout_ms: None,
+        deadline: None,
     })
 }
 

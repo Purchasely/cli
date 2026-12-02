@@ -102,7 +102,9 @@ pub struct Credential {
 }
 type Creds = HashMap<String, HashMap<String, String>>;
 fn read_creds(path: std::path::PathBuf) -> Creds {
-    let v = read_json(path, Value::Object(vec![]));
+    creds_from(read_json(path, Value::Object(vec![])))
+}
+fn creds_from(v: Value) -> Creds {
     let mut out = Creds::new();
     if let Value::Object(envs) = v {
         for (e, v) in envs {
@@ -116,6 +118,26 @@ fn read_creds(path: std::path::PathBuf) -> Creds {
         }
     }
     out
+}
+/// `read_creds` for a mutation: the open refuses a link (O_NOFOLLOW), so a link put there after the check
+/// fails the mutation instead of being read through. A missing file is an empty map.
+fn read_creds_nofollow(path: &std::path::Path) -> Result<Creds, String> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let mut text = String::new();
+    match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+    {
+        Ok(mut f) => f
+            .read_to_string(&mut text)
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Creds::new()),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    Ok(creds_from(
+        super::json::parse(&text).unwrap_or(Value::Object(vec![])),
+    ))
 }
 fn creds_value(c: &Creds) -> Value {
     Value::Object(
@@ -145,28 +167,37 @@ pub fn resolve_credential(
             key: k.clone(),
         }));
     }
-    let account = format!("{env}:{surface}");
-    let from_keychain = if let Some(kc) = d.host.keychain() {
-        kc.get("purchasely-cli", &account)
-    } else {
-        Ok(None)
-    };
-    if let Ok(Some(k)) = from_keychain
-        && !k.is_empty()
-    {
-        return Ok(Some(Credential {
-            source: "keychain",
-            key: k,
-        }));
+    Ok(stored_credential(d, env, surface))
+}
+/// The stored credential of a surface: the keychain, then the file. No environment variable.
+pub fn stored_credential(d: &Deps, env: &str, surface: &str) -> Option<Credential> {
+    read_stored(d, env, surface).unwrap_or_else(|_| file_credential(d, env, surface))
+}
+/// `stored_credential` that reports a keychain read error instead of reading the file: a keychain that does
+/// not answer is not "no credential".
+pub fn read_stored(d: &Deps, env: &str, surface: &str) -> Result<Option<Credential>, String> {
+    if let Some(kc) = d.host.keychain() {
+        match kc.get("purchasely-cli", &format!("{env}:{surface}")) {
+            Err(e) => return Err(e.0),
+            Ok(Some(k)) if !k.is_empty() => {
+                return Ok(Some(Credential {
+                    source: "keychain",
+                    key: k,
+                }));
+            }
+            Ok(_) => {}
+        }
     }
+    Ok(file_credential(d, env, surface))
+}
+fn file_credential(d: &Deps, env: &str, surface: &str) -> Option<Credential> {
     let file = read_creds(credentials_path(&d.config_dir));
-    Ok(file
-        .get(env)
+    file.get(env)
         .and_then(|x| x.get(surface))
         .map(|k| Credential {
             source: "file",
             key: k.clone(),
-        }))
+        })
 }
 pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result<Source, String> {
     let account = format!("{env}:{surface}");
@@ -178,33 +209,70 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
     if stored.is_ok() {
         return Ok("keychain");
     }
-    let path = credentials_path(&d.config_dir);
-    let mut c = read_creds(path.clone());
-    c.entry(env.into())
-        .or_default()
-        .insert(surface.into(), key.into());
-    write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())?;
+    with_file_lock(d, || {
+        let path = credentials_path(&d.config_dir);
+        refuse_link(&path)?;
+        let mut c = read_creds_nofollow(&path)?;
+        c.entry(env.into())
+            .or_default()
+            .insert(surface.into(), key.into());
+        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
+    })?;
     Ok("file")
+}
+/// Secrets never go through a link: a symlinked credentials file is refused for every write and removal.
+/// The fallback file can take a write: it is not a symlink. A refresh checks it before it spends a token.
+pub fn check_file_writable(d: &Deps) -> Result<(), String> {
+    refuse_link(&credentials_path(&d.config_dir))
+}
+fn refuse_link(path: &std::path::Path) -> Result<(), String> {
+    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!(
+            "{} is a symbolic link; the CLI does not write credentials through a link. Replace it with a regular file or use the keychain.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+/// Every writer of the credentials file (both envs, the key and the browser login) reads, changes and
+/// writes it under one lock next to the file in the config dir: two writers never lose each other's entry.
+fn with_file_lock(d: &Deps, f: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    super::state::StateStore::in_dir(d, d.config_dir.clone(), "credentials")
+        .with_lock(f)
+        .map_err(|m| format!("credentials file: {m}"))?
 }
 pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), String> {
     let account = format!("{env}:{surface}");
+    // Both stores are tried; each failure is reported. A missing item is removed already.
+    let mut failures = Vec::new();
     if let Some(kc) = d.host.keychain() {
-        let _ = kc.delete("purchasely-cli", &account);
-    }
-    let path = credentials_path(&d.config_dir);
-    let mut c = read_creds(path.clone());
-    if let Some(x) = c.get_mut(env) {
-        x.remove(surface);
-        if x.is_empty() {
-            c.remove(env);
+        match kc.delete("purchasely-cli", &account) {
+            Ok(()) => {}
+            Err(e) if e.0 == NOT_FOUND => {}
+            Err(e) => failures.push(format!("the keychain kept {account}: {}", e.0)),
         }
     }
-    if c.is_empty() {
-        let _ = std::fs::remove_file(path);
-    } else {
-        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())?
+    let file = with_file_lock(d, || {
+        let path = credentials_path(&d.config_dir);
+        refuse_link(&path)?;
+        let mut c = read_creds_nofollow(&path)?;
+        if let Some(x) = c.get_mut(env) {
+            x.remove(surface);
+            if x.is_empty() {
+                c.remove(env);
+            }
+        }
+        // Never unlink: a symlinked file would lose its link and keep its target. An empty map stays.
+        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
+    });
+    if let Err(e) = file {
+        failures.push(format!("the credentials file kept {account}: {e}"));
     }
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
 }
 /// The macOS keychain through `/usr/bin/security` (D3). `program` is `security`; tests give a fake.
 pub struct SecurityKeychain {
@@ -228,15 +296,25 @@ impl SecurityKeychain {
             .wait_with_output()
             .map_err(|e| KeychainError(e.to_string()))?;
         if !o.status.success() {
-            return Err(KeychainError("security command failed".into()));
+            return Err(KeychainError(match o.status.code() {
+                Some(ITEM_NOT_FOUND) => NOT_FOUND.into(),
+                _ => "security command failed".into(),
+            }));
         }
         Ok(String::from_utf8_lossy(&o.stdout).trim().into())
     }
 }
+/// The exit code of `security` for errSecItemNotFound.
+const ITEM_NOT_FOUND: i32 = 44;
+pub const NOT_FOUND: &str = "keychain item not found";
 impl Keychain for SecurityKeychain {
     fn get(&self, s: &str, a: &str) -> Result<Option<String>, KeychainError> {
-        let o = self.call(&["find-generic-password", "-s", s, "-a", a, "-w"], None)?;
-        Ok((!o.is_empty()).then_some(o))
+        // A missing item is no item; a real read error stays an error for read_stored.
+        match self.call(&["find-generic-password", "-s", s, "-a", a, "-w"], None) {
+            Ok(o) => Ok((!o.is_empty()).then_some(o)),
+            Err(e) if e.0 == NOT_FOUND => Ok(None),
+            Err(e) => Err(e),
+        }
     }
     fn set(&self, s: &str, a: &str, k: &str) -> Result<(), KeychainError> {
         let hex = k
@@ -263,6 +341,23 @@ pub fn default_keychain(platform: &str) -> Option<SecurityKeychain> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// `security` exits 44 (errSecItemNotFound) for a missing item: that is no item, not a read error.
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_keychain_item_is_none_and_other_failures_stay_errors() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("kc-exit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, code: i32| {
+            let path = dir.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            SecurityKeychain { program: path }
+        };
+        assert!(matches!(script("missing", 44).get("s", "a"), Ok(None)));
+        assert!(script("broken", 1).get("s", "a").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
     use crate::core::deps::*;
     use std::{collections::BTreeMap, path::PathBuf};
     struct H {
@@ -287,8 +382,9 @@ mod tests {
         fn wall_now(&self) -> i64 {
             0
         }
+        // A lock of another thread of this test is a live lock.
         fn pid_alive(&self, _: u32) -> bool {
-            false
+            true
         }
         fn sleep(&self, _: i64) {}
         fn stdout(&self, _: &str) {}
@@ -367,6 +463,177 @@ mod tests {
             .unwrap();
         assert_eq!(got.source, "file");
         assert_eq!(got.key, "file-secret");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    struct MissingKeychain;
+    impl Keychain for MissingKeychain {
+        fn get(&self, _: &str, _: &str) -> Result<Option<String>, KeychainError> {
+            Ok(None)
+        }
+        fn set(&self, _: &str, _: &str, _: &str) -> Result<(), KeychainError> {
+            Ok(())
+        }
+        fn delete(&self, _: &str, _: &str) -> Result<(), KeychainError> {
+            Err(KeychainError(NOT_FOUND.into()))
+        }
+    }
+    #[test]
+    fn remove_reports_a_keychain_that_refuses_the_delete() {
+        let dir = std::env::temp_dir().join(format!("credential-remove-{}", std::process::id()));
+        let broken = d(dir.clone(), Some(Box::new(BrokenKeychain)));
+        let e = remove_credential(&broken, "prod", "management").unwrap_err();
+        assert!(e.contains("unavailable"), "{e}");
+        let missing = d(dir.clone(), Some(Box::new(MissingKeychain)));
+        assert_eq!(remove_credential(&missing, "prod", "oauth"), Ok(()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Two processes (here threads with their own deps) write the file for two envs at once.
+    #[test]
+    fn concurrent_file_writes_keep_every_entry_and_never_show_a_partial_file() {
+        let dir = std::env::temp_dir().join(format!("credential-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = credentials_path(&dir);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reader = {
+            let (file, stop) = (file.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut partial = 0;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    if let Ok(text) = std::fs::read_to_string(&file)
+                        && crate::core::json::parse(&text).is_err()
+                    {
+                        partial += 1;
+                    }
+                }
+                partial
+            })
+        };
+        let writers: Vec<_> = [(1u32, "prod"), (2, "staging")]
+            .into_iter()
+            .map(|(pid, env)| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    let mut deps = d(dir, None);
+                    deps.pid = pid;
+                    for i in 0..60 {
+                        store_credential(&deps, env, &format!("s{i}"), "k").unwrap();
+                    }
+                })
+            })
+            .collect();
+        writers.into_iter().for_each(|w| w.join().unwrap());
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(reader.join().unwrap(), 0, "a reader saw a partial file");
+        let creds = read_creds(file);
+        for env in ["prod", "staging"] {
+            assert_eq!(
+                creds.get(env).map(|s| s.len()),
+                Some(60),
+                "{env}: lost writes"
+            );
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn remove_reports_a_fallback_file_that_cannot_be_unlinked() {
+        let dir = std::env::temp_dir().join(format!("credential-unlink-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A directory where the file should be: unlink fails with an error other than NotFound.
+        std::fs::create_dir_all(credentials_path(&dir)).unwrap();
+        let e = remove_credential(&d(dir.clone(), None), "prod", "management").unwrap_err();
+        assert!(e.contains("credentials file"), "{e}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn remove_cleans_the_file_even_when_the_keychain_refuses() {
+        let dir = std::env::temp_dir().join(format!("credential-both-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let creds = Value::Object(vec![(
+            "prod".into(),
+            Value::Object(vec![(
+                "management".into(),
+                Value::from("file-secret".into()),
+            )]),
+        )]);
+        write_secret_json(credentials_path(&dir), &creds).unwrap();
+        let e = remove_credential(
+            &d(dir.clone(), Some(Box::new(BrokenKeychain))),
+            "prod",
+            "management",
+        )
+        .unwrap_err();
+        assert!(e.contains("keychain"), "{e}");
+        let left = std::fs::read_to_string(credentials_path(&dir)).unwrap();
+        assert!(
+            !left.contains("file-secret"),
+            "the file entry is removed anyway: {left}"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_symlinked_credentials_file_is_never_written_or_removed() {
+        let root = std::env::temp_dir().join(format!("credential-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (config, shared) = (root.join("config"), root.join("dotfiles"));
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::create_dir_all(&shared).unwrap();
+        let target = shared.join("credentials.json");
+        let before = r#"{"prod":{"management":"pk_linked"}}"#;
+        std::fs::write(&target, before).unwrap();
+        let link = credentials_path(&config);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let deps = d(config.clone(), None);
+        let e = store_credential(&deps, "prod", "oauth", "secret").unwrap_err();
+        assert!(e.contains("is a symbolic link"), "{e}");
+        let e = remove_credential(&deps, "prod", "management").unwrap_err();
+        assert!(e.contains("is a symbolic link"), "{e}");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            before,
+            "the target is unchanged"
+        );
+        // Reads still follow the link.
+        assert_eq!(
+            stored_credential(&deps, "prod", "management").map(|c| c.key),
+            Some("pk_linked".into())
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_mutation_read_does_not_follow_a_link() {
+        let dir = std::env::temp_dir().join(format!("credential-nofollow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let regular = dir.join("regular.json");
+        std::fs::write(&regular, r#"{"prod":{"management":"k"}}"#).unwrap();
+        assert_eq!(
+            read_creds_nofollow(&regular).unwrap()["prod"]["management"],
+            "k"
+        );
+        assert!(
+            read_creds_nofollow(&dir.join("missing.json"))
+                .unwrap()
+                .is_empty()
+        );
+        let link = dir.join("link.json");
+        std::os::unix::fs::symlink(&regular, &link).unwrap();
+        assert!(
+            read_creds_nofollow(&link).is_err(),
+            "a link must fail the read"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

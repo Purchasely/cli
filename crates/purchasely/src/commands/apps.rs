@@ -195,4 +195,58 @@ mod tests {
         );
         assert!(out.borrow().iter().all(|s| !s.contains("default_app")));
     }
+
+    #[test]
+    fn apps_use_keeps_a_symlinked_config() {
+        let (mut rt, _, _) = crate::core::app::testkit::runtime(&[], Some("{}"));
+        let target = rt.d.config_dir.join("dotfiles-config.json");
+        let link = crate::core::config::config_path(&rt.d.config_dir);
+        std::fs::rename(&link, &target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mut p = crate::cli::Parsed::default();
+        p.arguments.push("app_linked".into());
+        p.options.insert("env".into(), vec!["prod".into()]);
+        super::use_app(&p, &mut rt).unwrap();
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(
+            std::fs::read_to_string(&target)
+                .unwrap()
+                .contains("app_linked")
+        );
+    }
+
+    #[test]
+    fn apps_use_leaves_the_mode_of_the_target_dir() {
+        use std::os::unix::fs::PermissionsExt;
+        let (mut rt, _, _) = crate::core::app::testkit::runtime(&[], Some("{}"));
+        let shared = rt.d.config_dir.join("shared");
+        std::fs::create_dir_all(&shared).unwrap();
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let target = shared.join("config.json");
+        let link = crate::core::config::config_path(&rt.d.config_dir);
+        std::fs::rename(&link, &target).unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let mut p = crate::cli::Parsed::default();
+        p.arguments.push("app_shared".into());
+        p.options.insert("env".into(), vec!["prod".into()]);
+        super::use_app(&p, &mut rt).unwrap();
+        let mode = std::fs::metadata(&shared).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert!(
+            std::fs::read_to_string(&target)
+                .unwrap()
+                .contains("app_shared")
+        );
+    }
 }

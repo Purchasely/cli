@@ -4,6 +4,20 @@ use super::{
 };
 pub const MAX_STDOUT_BYTES: usize = 200 * 1024;
 const CACHE_TTL_MS: i64 = 24 * 3_600_000;
+/// Terminal-safe text for a human output boundary: C0 controls (`\n` and `\t` too, unless `layout`), DEL, C1
+/// controls and bidi controls become U+FFFD, one for one, so a column keeps its width. JSON never goes through it.
+pub fn safe(s: &str, layout: bool) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\n' | '\t' if layout => c,
+            '\u{0}'..='\u{1f}'
+            | '\u{7f}'..='\u{9f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}' => '\u{fffd}',
+            _ => c,
+        })
+        .collect()
+}
 fn cell(v: &Value) -> String {
     match v {
         Value::Null => String::new(),
@@ -19,7 +33,11 @@ fn grid(rows: &[Vec<String>], width: usize) -> String {
     }
     let rows: Vec<Vec<Vec<u16>>> = rows
         .iter()
-        .map(|r| r.iter().map(|c| c.encode_utf16().collect()).collect())
+        .map(|r| {
+            r.iter()
+                .map(|c| safe(c, false).encode_utf16().collect())
+                .collect()
+        })
         .collect();
     let n = rows[0].len();
     let mut widths: Vec<usize> = (0..n)
@@ -410,6 +428,45 @@ mod tests {
     #[test]
     fn stdout_limit_is_200_kib() {
         assert_eq!(MAX_STDOUT_BYTES, 200 * 1024)
+    }
+    fn hostile() -> Value {
+        json::parse(
+            r#"{"items":[{"id":"1","ti\u001b]0;k\u0007tle":"a\u001b]0;pwned\u0007b\u202ec\u0085d\u007fe\nf"}]}"#,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn a_table_prints_no_control_in_a_cell_or_a_key() {
+        let table = to_table_value(&hostile(), None, 120).unwrap();
+        assert!(
+            !table
+                .chars()
+                .any(|c| c != '\n' && safe(&c.to_string(), false) != c.to_string()),
+            "{table:?}"
+        );
+        assert!(
+            table.contains("a\u{fffd}]0;pwned\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}e\u{fffd}f"),
+            "{table:?}"
+        );
+        assert!(table.contains("ti\u{fffd}]0;k\u{fffd}tle"), "{table:?}");
+    }
+    #[test]
+    fn json_keeps_the_raw_value() {
+        let text = json::stringify_pretty(&hostile()).unwrap();
+        // JSON escapes C0 itself and keeps the rest raw: the CLI changes neither.
+        assert!(
+            text.contains("\\u001b") && text.contains('\u{202e}') && !text.contains('\u{fffd}'),
+            "{text}"
+        );
+    }
+    #[test]
+    fn a_body_keeps_its_layout_only() {
+        assert_eq!(safe("a\nb\tc\x1bd", true), "a\nb\tc\u{fffd}d");
+        assert_eq!(safe("a\nb\tc", false), "a\u{fffd}b\u{fffd}c");
+        assert_eq!(
+            safe("\u{9f}\u{2066}\u{2069}ok \u{e9}\u{1f600}", true),
+            "\u{fffd}\u{fffd}\u{fffd}ok \u{e9}\u{1f600}"
+        );
     }
     #[test]
     fn table_formats_rows() {

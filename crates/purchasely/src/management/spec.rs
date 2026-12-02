@@ -111,7 +111,8 @@ pub fn parse_spec_doc(source: &str) -> Result<(String, Vec<Op>), String> {
                         .iter()
                         .any(|v| path.ends_with(&format!("/dashboard_v2/{v}")));
                 params.push(Param {
-                    name: name.to_owned(),
+                    // The Backend spec names an array `fields[]`; the request adds the brackets itself.
+                    name: name.strip_suffix("[]").unwrap_or(&name).to_owned(),
                     location,
                     required: truthy(field(p, "required")) || required_gap,
                     description: field(p, "description").and_then(text),
@@ -367,8 +368,8 @@ mod tests {
     #[test]
     fn reads_spec_counts() {
         let (paths, ops) = parse_spec(SPEC);
-        assert_eq!(paths, 128);
-        assert_eq!(ops.len(), 172);
+        assert_eq!(paths, 129);
+        assert_eq!(ops.len(), 173);
     }
 
     /// dashboard-one.test.ts "plain help > names no internal system in any summary or description".
@@ -382,6 +383,25 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(named.is_empty(), "{named:?}");
     }
+    #[test]
+    fn every_array_query_parameter_drops_the_brackets_of_the_backend_spec() {
+        let (_, ops) = embedded_spec();
+        let op = ops
+            .iter()
+            .find(|o| o.path.ends_with("/plan_pricings"))
+            .unwrap();
+        assert!(
+            op.params.iter().any(|p| p.name == "fields"),
+            "{:?}",
+            op.params.iter().map(|p| &p.name).collect::<Vec<_>>()
+        );
+        assert!(
+            ops.iter()
+                .flat_map(|o| &o.params)
+                .all(|p| !p.name.ends_with("[]"))
+        );
+    }
+
     #[test]
     fn keeps_prod_base_url() {
         let (base, _) = parse_spec_doc(SPEC).unwrap();
@@ -397,15 +417,15 @@ mod tests {
             .map(|c| format!("{} {}", c.resource, c.action))
             .collect::<BTreeSet<_>>();
         assert_eq!(names.len(), commands.len());
-        assert_eq!(commands.len(), 140);
-        // Every operation is reached once: the distinct operations of the commands are the 172 of the spec.
+        assert_eq!(commands.len(), 141);
+        // Every operation is reached once: the distinct operations of the commands are the 173 of the spec.
         let reached = commands
             .iter()
             .flat_map(|c| [&c.app_op, &c.global_op])
             .flatten()
             .map(|op| (op.method.as_str(), op.path.as_str()))
             .collect::<BTreeSet<_>>();
-        assert_eq!(reached.len(), 172);
+        assert_eq!(reached.len(), 173);
         // commands.test.ts "prints a table of resource action to METHOD path": one row per command.
         let table = commands
             .iter()
@@ -419,7 +439,7 @@ mod tests {
                 format!("{} {} -> {}", c.resource, c.action, ops.join(" | "))
             })
             .collect::<Vec<_>>();
-        assert_eq!(table.len(), 140);
+        assert_eq!(table.len(), 141);
     }
 
     #[test]

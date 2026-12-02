@@ -1,0 +1,204 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "open",
+            "products",
+            "prod_1",
+            "--print"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "https://console.purchasely.io/app_1/products-plans/prod_1\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "open::open > --print gives the page of a product"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "open",
+            "placements",
+            "--print",
+            "--env",
+            "staging"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=staging surface=management identity=- key=\u2026T123\napp=app_1 source=env\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "https://console-staging.purchasely.io/app_1/placements\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "open::open > --print on staging uses the staging host"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "open",
+            "chat",
+            "x",
+            "--print"
+          ],
+          "calls": [],
+          "code": 2,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The section chat has no page for one id.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "open::open > an id on a section without a detail page is refused"
+    },
+    {
+      "test": "open::open > an unknown section lists the sections",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "open",
+            "nope",
+            "--print"
+          ],
+          "calls": [],
+          "code": 2,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=\u2026T123\napp=app_1 source=env\n{\"error\":{\"code\":\"USAGE\",\"messages\":[\"Unknown section \\\"nope\\\". Sections: ab-tests, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, events, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "source": "bless"
+    }
+  ]
+}

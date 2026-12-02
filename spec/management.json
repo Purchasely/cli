@@ -14090,6 +14090,119 @@
         "x-required-scope": "targeting.placements:edit"
       }
     },
+    "/management/v1/applications/{application_id}/plan_pricings": {
+      "get": {
+        "description": "The prices of the app's plans per country and platform: price, intro price and period, the plan and offer ids, and the Google base-plan id. Filter by country and platform, or by currency. The answer is `pending` with no row while the prices are being built (try again in a minute), `ready` otherwise, `stale: true` when they are over an hour old.\n\n**Required scope:** `setup.plans:view`",
+        "operationId": "get_management_v1_applications_application_id_plan_pricings",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 3166 country code, with platform.",
+            "in": "query",
+            "name": "country",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Store, for example APPLE_APP_STORE or GOOGLE_PLAY_STORE, with country.",
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO 4217 currency code, instead of country and platform.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of a product: only the prices of its plans.",
+            "in": "query",
+            "name": "product_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "explode": true,
+            "in": "query",
+            "name": "fields[]",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "style": "form"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "pricings": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "country": {},
+                        "currency": {},
+                        "google_base_plan_id": {},
+                        "intro_period": {},
+                        "intro_price": {},
+                        "plan_vendor_id": {},
+                        "platform": {},
+                        "price": {},
+                        "promo_offer_vendor_id": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "pricings"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "List plan prices",
+        "tags": [
+          "Plans"
+        ],
+        "x-required-scope": "setup.plans:view"
+      }
+    },
     "/management/v1/applications/{application_id}/plans": {
       "get": {
         "description": "List every plan configured for a product.\n\n**Required scope:** `setup.plans:view`",

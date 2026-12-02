@@ -185,7 +185,7 @@ impl FakeHost {
     pub fn deps(&self, _argv: Vec<String>) -> Deps {
         let step = &self.inner.step;
         let roots = crate::replay::execution_roots(step, &self.inner.root).unwrap_or_default();
-        let env = step["env"]
+        let mut env: std::collections::BTreeMap<String, String> = step["env"]
             .as_object()
             .into_iter()
             .flatten()
@@ -194,6 +194,9 @@ impl FakeHost {
                     .map(|v| (k.clone(), crate::replay::expand_tokens(v, &roots)))
             })
             .collect();
+        // A recorded run has no working directory: never let a stray `.purchasely.json` above the test leak in.
+        env.entry("PWD".into())
+            .or_insert_with(|| "/nonexistent-purchasely-dir".into());
         Deps {
             host: Box::new(self.clone()),
             env,

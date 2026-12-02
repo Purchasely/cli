@@ -90,7 +90,7 @@ pub fn add_operation_options(leaf: &mut Command, generated: &Generated) {
     let suffix = if has_app && !has_global {
         " (required)"
     } else if has_app {
-        " (optional: omit for all apps)"
+        " (optional: omit for the saved or first app)"
     } else {
         ""
     };

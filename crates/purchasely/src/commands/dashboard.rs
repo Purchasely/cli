@@ -489,7 +489,7 @@ fn bare_target(rt: &Runtime, p: &Parsed) -> Result<Bare, CliError> {
 }
 
 /// The app of a dashboard command: `--app`, then the saved levels, then (not for a dry run) the first app.
-fn resolve(rt: &Runtime, p: &Parsed) -> Result<Option<String>, CliError> {
+pub(super) fn resolve(rt: &Runtime, p: &Parsed) -> Result<Option<String>, CliError> {
     let env = rt.env(p.opt("env"))?;
     let mode = if p.flag("dry-run") {
         app::Mode::DryRun

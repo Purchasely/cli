@@ -30,9 +30,9 @@ Commands:
                                  --output table
   demo [options]                 Try the CLI with no key: sample data of a fictional app, for a
                                  first test
-  applications|apps              Management API: applications
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
+  applications|apps              Management API: applications
   audiences                      Management API: audiences
   campaigns                      Management API: campaigns
   category-tags                  Management API: category-tags
@@ -58,6 +58,7 @@ Commands:
   web-flows                      Management API: web-flows
   webhook-deliveries             Management API: webhook-deliveries
   webhooks                       Management API: webhooks
+  open [options] <section> [id]  Open a Console page of an app in the browser
   help [command]                 display help for command
 
 Conventions:
@@ -298,7 +299,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --status <value>    Filter by status: DRAFT, RUNNING, COMPLETED, or CANCELLED. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -649,7 +650,7 @@ Options:
   --rate <n>           requests per second, lower than the default
   --i-asked-backend    allow a rate above the hard cap
   --out <file>         write the JSON output to a file, or - for stdout
-  --app <app_id>       application public id (optional: omit for all apps)
+  --app <app_id>       application public id (optional: omit for the saved or first app)
   --survey-id <value>  Survey public_id (survey_...) to list answers for. [string, required]
   --fields <a,b>       Field selection for token economy: an explicit list of field names to include
                        in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -724,12 +725,12 @@ Options:
   -h, --help                       display help for command
 
 Commands:
-  use [options] [app_id]           Save the default app of an env, used by every read without --app
   list [options]                   List applications
   get [options]                    Get an application
   update [options]                 Update an application
   colors-palette [options]         Get an application's colors palette
   update-colors-palette [options]  Replace an application's colors palette
+  use [options] [app_id]           Save the default app of an env, used by every read without --app
   help [command]                   display help for command
 ```
 
@@ -1130,7 +1131,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -1497,7 +1498,7 @@ Options:
   --rate <n>                requests per second, lower than the default
   --i-asked-backend         allow a rate above the hard cap
   --out <file>              write the JSON output to a file, or - for stdout
-  --app <app_id>            application public id (optional: omit for all apps)
+  --app <app_id>            application public id (optional: omit for the saved or first app)
   --status <value>          Filter by status: draft, running, or deactivated. [string]
   --search <value>          Filter by campaign name or vendor_id (case-insensitive substring match).
                             [string]
@@ -1782,7 +1783,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --search <value>    Case-insensitive search on the category tag's name. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -1840,7 +1841,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -2089,7 +2090,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --search <value>    Case-insensitive search on the property's name. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -2277,7 +2278,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --search <value>    Case-insensitive search on the custom event's name. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -2466,7 +2467,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -2613,7 +2614,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -2780,7 +2781,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -2912,7 +2913,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -2982,7 +2983,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -3053,7 +3054,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -3118,7 +3119,7 @@ Options:
   --rate <n>         requests per second, lower than the default
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
-  --app <app_id>     application public id (optional: omit for all apps)
+  --app <app_id>     application public id (optional: omit for the saved or first app)
   --fields <a,b>     Field selection for token economy: an explicit list of field names to include
                      in the response, or ["*"] for every field. Omit for this endpoint's own default
                      field set. [array of string] comma separated or repeated
@@ -3159,7 +3160,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -3226,7 +3227,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -3293,7 +3294,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -3517,7 +3518,7 @@ Options:
   --rate <n>         requests per second, lower than the default
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
-  --app <app_id>     application public id (optional: omit for all apps)
+  --app <app_id>     application public id (optional: omit for the saved or first app)
   --period <value>   Lookback window in days, clamped to [7, 90] (default 30). [string]
   --countries <a,b>  Filter by store country ISO codes. [array of string] comma separated or
                      repeated
@@ -3968,7 +3969,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -4035,7 +4036,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK or MONTH (default MONTH). YEAR is not
@@ -4136,7 +4137,7 @@ Options:
   --rate <n>                  requests per second, lower than the default
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for all apps)
+  --app <app_id>              application public id (optional: omit for the saved or first app)
   --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
                               required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
@@ -4832,7 +4833,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --search <value>    Case-insensitive search on the font's name. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -4995,7 +4996,7 @@ Options:
   --rate <n>                requests per second, lower than the default
   --i-asked-backend         allow a rate above the hard cap
   --out <file>              write the JSON output to a file, or - for stdout
-  --app <app_id>            application public id (optional: omit for all apps)
+  --app <app_id>            application public id (optional: omit for the saved or first app)
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --otp-plans <a,b>         Filter by (one-time-purchase) plan public_id. [array of string] comma
@@ -5021,6 +5022,45 @@ Example:
   purchasely one-time-purchases list --app app_xxx
 ```
 
+## open
+
+Open a Console page of an app in the browser
+
+### `purchasely open`
+
+```text
+Usage: purchasely open [options] <section> [id]
+
+Open a Console page of an app in the browser
+
+Arguments:
+  section            products, placements, dashboard, pulse, ...
+  id                 the id of one item, for a section with a detail page
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
+  --print            print the address, open nothing
+  -h, --help         display help for command
+
+Sections: ab-tests, ai-library, audiences, audit-trails, campaigns, chat, custom-events, dashboards, events, experiments, external-integrations, flows, issues, one-time-purchases, placements, products-plans, quizzes, retention-messages, screens, segments, settings, subscriptions, user-attributes, users, webhooks.
+Aliases: products (products-plans), dashboard (dashboards/overview), pulse (chat).
+`open products prod_xxx` opens the page of one product.
+
+Example:
+  purchasely open placements --print
+```
+
 ## placements
 
 Management API: placements
@@ -5033,19 +5073,21 @@ Usage: purchasely placements [options] [command]
 Management API: placements
 
 Options:
-  -h, --help                 display help for command
+  -h, --help                     display help for command
 
 Commands:
-  list [options]             List placements
-  create [options]           Create a placement
-  get [options]              Get a placement
-  update [options]           Update a placement
-  delete [options]           Discard a placement
-  audiences [options]        Replace a placement's audiences
-  delete-audience [options]  Remove an audience from a placement
-  duplicate [options]        Duplicate a placement's targeting
-  make-default [options]     Set the default placement
-  help [command]             display help for command
+  list [options]                 List placements
+  create [options]               Create a placement
+  get [options]                  Get a placement
+  update [options]               Update a placement
+  delete [options]               Discard a placement
+  audiences [options]            Replace a placement's audiences
+  delete-audience [options]      Remove an audience from a placement
+  duplicate [options]            Duplicate a placement's targeting
+  make-default [options]         Set the default placement
+  preview [options] <placement>  What the SDK gets for a placement: served, fallback or none, with
+                                 the A/B test and campaign
+  help [command]                 display help for command
 ```
 
 ### `purchasely placements audiences`
@@ -5321,7 +5363,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -5377,6 +5419,42 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Example:
   purchasely placements make-default --app app_xxx --id <id> --env prod
+```
+
+### `purchasely placements preview`
+
+```text
+Usage: purchasely placements preview [options] <placement>
+
+What the SDK gets for a placement: served, fallback or none, with the A/B test and campaign
+
+Arguments:
+  placement                 placement vendor id
+
+Options:
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>               prod or staging. Mandatory for writes
+  --dry-run                 print the request without sending it
+  --yes                     accept the confirmation prompt of a risky change
+  --reason <text>           why you run this command (sent in the User-Agent)
+  --rate <n>                requests per second, lower than the default
+  --i-asked-backend         allow a rate above the hard cap
+  --out <file>              write the JSON output to a file, or - for stdout
+  --app <app_id>            application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                            `apps use`, then the first app of the key
+  --platform <platform>     android or ios (default: "android")
+  --user-anonymous-id <id>  the anonymous user of the call. Default: one fixed id derived from the
+                            app id
+  -h, --help                display help for command
+
+Sends the call that the SDK sends, with the SDK key and the package id of the app, and a fixed test identity.
+The screen JSON is never printed. result is served, fallback, client (the app draws its own paywall) or none. A/B tests bucket by identity: the
+default identity gives the same variant on each run, which may differ from a real user.
+
+Example:
+  purchasely placements preview onboarding --platform ios
 ```
 
 ### `purchasely placements update`
@@ -5438,15 +5516,16 @@ Usage: purchasely plans [options] [command]
 Management API: plans
 
 Options:
-  -h, --help        display help for command
+  -h, --help               display help for command
 
 Commands:
-  list [options]    List plans
-  create [options]  Create a plan
-  get [options]     Get a plan
-  update [options]  Update a plan
-  delete [options]  Delete a plan
-  help [command]    display help for command
+  plan-pricings [options]  List plan prices
+  list [options]           List plans
+  create [options]         Create a plan
+  get [options]            Get a plan
+  update [options]         Update a plan
+  delete [options]         Delete a plan
+  help [command]           display help for command
 ```
 
 ### `purchasely plans create`
@@ -5618,6 +5697,45 @@ Request:
 
 Example:
   purchasely plans list --app app_xxx --product-id <product-id>
+```
+
+### `purchasely plans plan-pricings`
+
+```text
+Usage: purchasely plans plan-pricings [options]
+
+List plan prices
+
+Options:
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
+  --env <env>           prod or staging. Mandatory for writes
+  --dry-run             print the request without sending it
+  --yes                 accept the confirmation prompt of a risky change
+  --reason <text>       why you run this command (sent in the User-Agent)
+  --rate <n>            requests per second, lower than the default
+  --i-asked-backend     allow a rate above the hard cap
+  --out <file>          write the JSON output to a file, or - for stdout
+  --app <app_id>        application public id (required)
+  --country <value>     ISO 3166 country code, with platform. [string]
+  --platform <value>    Store, for example APPLE_APP_STORE or GOOGLE_PLAY_STORE, with country.
+                        [string]
+  --currency <value>    ISO 4217 currency code, instead of country and platform. [string]
+  --product-id <value>  Public ID of a product: only the prices of its plans. [string]
+  --fields <a,b>        Field selection for token economy: an explicit list of field names to
+                        include in the response, or ["*"] for every field. Omit for this endpoint's
+                        own default field set. [array of string] comma separated or repeated
+  -h, --help            display help for command
+
+The prices of the app's plans per country and platform: price, intro price and period, the plan and offer ids, and the Google base-plan id. Filter by country and platform, or by currency. The answer is `pending` with no row while the prices are being built (try again in a minute), `ready` otherwise, `stale: true` when they are over an hour old.
+
+Required scope: setup.plans:view
+Request:
+  GET /management/v1/applications/{application_id}/plan_pricings
+
+Example:
+  purchasely plans plan-pricings --app app_xxx
 ```
 
 ### `purchasely plans update`
@@ -5882,15 +6000,16 @@ Usage: purchasely products [options] [command]
 Management API: products
 
 Options:
-  -h, --help        display help for command
+  -h, --help           display help for command
 
 Commands:
-  list [options]    List products
-  create [options]  Create a product
-  get [options]     Get a product
-  update [options]  Update a product
-  delete [options]  Delete a product
-  help [command]    display help for command
+  list [options]       List products
+  create [options]     Create a product
+  get [options]        Get a product
+  update [options]     Update a product
+  delete [options]     Delete a product
+  show [options] <id>  A product with its plans and their prices in one country
+  help [command]       display help for command
 ```
 
 ### `purchasely products create`
@@ -6036,7 +6155,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -6053,6 +6172,40 @@ Request:
 
 Example:
   purchasely products list --app app_xxx
+```
+
+### `purchasely products show`
+
+```text
+Usage: purchasely products show [options] <id>
+
+A product with its plans and their prices in one country
+
+Arguments:
+  id                 product public id
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
+  --country <code>   ISO 3166 country code of the prices (default: "US")
+  -h, --help         display help for command
+
+Sends products get, plans list, then one plan_pricings read per store of the plans.
+Each plan has prices: a list of rows, "unavailable" (the store has no price in this country), or
+"pending" (the Backend builds the prices: retry in a few minutes). stores is the raw value of plans list.
+
+Example:
+  purchasely products show prod_xxx --country FR
 ```
 
 ### `purchasely products update`
@@ -6483,7 +6636,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -6764,7 +6917,7 @@ Options:
   --rate <n>                 requests per second, lower than the default
   --i-asked-backend          allow a rate above the hard cap
   --out <file>               write the JSON output to a file, or - for stdout
-  --app <app_id>             application public id (optional: omit for all apps)
+  --app <app_id>             application public id (optional: omit for the saved or first app)
   --countries <a,b>          Filter by store country ISO codes. [array of string] comma separated or
                              repeated
   --period-types <a,b>       Filter by plan period type (e.g. WEEK, MONTH, YEAR). [array of string]
@@ -6870,7 +7023,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --search <value>    Case-insensitive search on the survey's name. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
@@ -7043,7 +7196,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -7080,7 +7233,7 @@ Options:
   --rate <n>          requests per second, lower than the default
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
-  --app <app_id>      application public id (optional: omit for all apps)
+  --app <app_id>      application public id (optional: omit for the saved or first app)
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -7226,7 +7379,7 @@ Options:
   --rate <n>            requests per second, lower than the default
   --i-asked-backend     allow a rate above the hard cap
   --out <file>          write the JSON output to a file, or - for stdout
-  --app <app_id>        application public id (optional: omit for all apps)
+  --app <app_id>        application public id (optional: omit for the saved or first app)
   --identifier <value>  The user's anonymous_id or vendor_id to search for. [string, required]
   --fields <a,b>        Field selection for token economy: an explicit list of field names to
                         include in the response, or ["*"] for every field. Omit for this endpoint's

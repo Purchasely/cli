@@ -359,7 +359,7 @@ fn value_text(v: &Value) -> String {
         _ => json::stringify(v, None).unwrap_or_default(),
     }
 }
-fn encode_component(s: &str) -> String {
+pub(crate) fn encode_component(s: &str) -> String {
     let mut o = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {

@@ -26,13 +26,34 @@ const REFRESH_MARGIN_MS: i64 = 60 * 60 * 1000;
 const LOCK_WAIT_MS: i64 = 30_000;
 
 /// The one secret of the browser login. `expires_at` is the end of the access token, in ms.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Tokens {
     pub access_token: String,
     pub refresh_token: String,
     pub expires_at: i64,
     pub client_id: String,
     pub redirect_uri: String,
+}
+
+/// The tokens never reach a log or a panic message.
+impl std::fmt::Debug for Tokens {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Tokens")
+            .field("access_token", &"<hidden>")
+            .field("refresh_token", &"<hidden>")
+            .field("expires_at", &self.expires_at)
+            .field("client_id", &self.client_id)
+            .field("redirect_uri", &self.redirect_uri)
+            .finish()
+    }
+}
+
+/// The issuer of the client MCP on the API host of the env, and its token endpoint (login and refresh).
+fn issuer_url(env: &str) -> String {
+    format!("{}/oauth/client", base_url(env))
+}
+fn token_url(env: &str) -> String {
+    format!("{}/token", issuer_url(env))
 }
 
 fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -138,7 +159,7 @@ pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
             }
             let fresh = token_request(
                 d,
-                &format!("{}/oauth/client/token", base_url(env)),
+                &token_url(env),
                 &[
                     ("grant_type", "refresh_token"),
                     ("refresh_token", &tokens.refresh_token),
@@ -146,7 +167,13 @@ pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
                 ],
                 &tokens.client_id,
                 &tokens.redirect_uri,
-            )?;
+            )
+            .inspect_err(|e| {
+                // invalid_grant: the login is spent or revoked. Keeping it would only fail again.
+                if e.code == "UNAUTHORIZED" {
+                    let _ = remove(d, env);
+                }
+            })?;
             save(d, env, &fresh)?;
             Ok(fresh.access_token)
         })
@@ -249,10 +276,13 @@ pub fn base64url(bytes: &[u8]) -> String {
     out
 }
 /// 32 random bytes in base64url: a `state` or a PKCE verifier (43 characters).
-pub fn random_token() -> String {
+pub fn random_token() -> Result<String, CliError> {
+    random_with(getrandom::fill)
+}
+fn random_with<E>(fill: impl FnOnce(&mut [u8]) -> Result<(), E>) -> Result<String, CliError> {
     let mut b = [0u8; 32];
-    let _ = getrandom::fill(&mut b);
-    base64url(&b)
+    fill(&mut b).map_err(|_| login_error("The system gave no random bytes for the login."))?;
+    Ok(base64url(&b))
 }
 /// The S256 PKCE challenge of a verifier.
 pub fn challenge(verifier: &str) -> String {
@@ -269,26 +299,35 @@ pub fn bind_loopback() -> Result<TcpListener, CliError> {
         .map_err(|e| login_error(format!("Cannot listen on 127.0.0.1: {e}.")))
 }
 
-/// The code of the redirect query, after the checks of `state`, `iss` (when the server sends it) and `error`.
+/// The code of the redirect query, after the checks of `state`, `iss` and `error`.
+fn query_param(query: &str, name: &str) -> Option<String> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(k, _)| *k == name)
+        .and_then(|(_, v)| decode_component(&v.replace('+', " ")))
+}
+
 pub fn parse_callback(query: &str, state: &str, issuer: &str) -> Result<String, CliError> {
-    let param = |name: &str| {
-        query
-            .split('&')
-            .filter_map(|pair| pair.split_once('='))
-            .find(|(k, _)| *k == name)
-            .and_then(|(_, v)| decode_component(&v.replace('+', " ")))
-    };
+    let param = |name: &str| query_param(query, name);
     if param("state").as_deref() != Some(state) {
         return Err(login_error(
             "The redirect does not carry the state of this login. Nothing was stored.",
         ));
     }
-    if let Some(iss) = param("iss")
-        && iss != issuer
-    {
-        return Err(login_error(format!(
-            "The redirect comes from the issuer {iss}, not {issuer}. Nothing was stored."
-        )));
+    // The server says it sends iss (RFC 9207): a redirect without it is not from this login.
+    match param("iss") {
+        Some(iss) if iss == issuer => {}
+        Some(iss) => {
+            return Err(login_error(format!(
+                "The redirect comes from the issuer {iss}, not {issuer}. Nothing was stored."
+            )));
+        }
+        None => {
+            return Err(login_error(
+                "The redirect carries no iss. Nothing was stored.",
+            ));
+        }
     }
     if let Some(error) = param("error") {
         let description = param("error_description").unwrap_or_default();
@@ -300,9 +339,14 @@ pub fn parse_callback(query: &str, state: &str, issuer: &str) -> Result<String, 
 
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Purchasely CLI</title><p>The Purchasely CLI received the answer of the login. You can close this tab and go back to the terminal.</p>";
 
-/// Answers each request of the browser and returns the query of the first `GET /callback`. Other requests
-/// (a favicon, a preconnect) get a 404.
-pub fn wait_callback(listener: &TcpListener, timeout: Duration) -> Result<String, CliError> {
+/// Answers each request of the browser and returns the query of the first `GET /callback` with the `state`
+/// of this login. A callback with another state (a page or a local process) gets a 400 and the wait goes on;
+/// other requests (a favicon, a preconnect) get a 404.
+pub fn wait_callback(
+    listener: &TcpListener,
+    timeout: Duration,
+    state: &str,
+) -> Result<String, CliError> {
     let deadline = Instant::now() + timeout;
     listener
         .set_nonblocking(true)
@@ -330,9 +374,11 @@ pub fn wait_callback(listener: &TcpListener, timeout: Duration) -> Result<String
                 let query = target
                     .strip_prefix("/callback?")
                     .or((target == "/callback").then_some(""));
-                let (status, body) = match query {
-                    Some(_) => ("200 OK", PAGE),
-                    None => ("404 Not Found", "Not found"),
+                let ours = query.filter(|q| query_param(q, "state").as_deref() == Some(state));
+                let (status, body) = match (query, ours) {
+                    (_, Some(_)) => ("200 OK", PAGE),
+                    (Some(_), None) => ("400 Bad Request", "Not the state of this login"),
+                    (None, _) => ("404 Not Found", "Not found"),
                 };
                 let _ = stream.write_all(
                     format!(
@@ -341,7 +387,7 @@ pub fn wait_callback(listener: &TcpListener, timeout: Duration) -> Result<String
                     )
                     .as_bytes(),
                 );
-                if let Some(query) = query {
+                if let Some(query) = ours {
                     return Ok(query.to_owned());
                 }
             }
@@ -393,7 +439,7 @@ fn fetch_json(
 
 /// `auth login --browser`: discovery, registration of the loopback redirect, PKCE, then the code exchange.
 pub fn login(rt: &Runtime, env: &str) -> Result<(Tokens, Source), CliError> {
-    login_with(rt, env, bind_loopback()?)
+    login_with(rt, env, bind_loopback()?, LOGIN_WAIT)
 }
 
 /// `login` with a listener already bound: the redirect URI must name its port before the registration.
@@ -401,6 +447,7 @@ pub fn login_with(
     rt: &Runtime,
     env: &str,
     listener: TcpListener,
+    wait: Duration,
 ) -> Result<(Tokens, Source), CliError> {
     let d = &rt.d;
     let base = base_url(env);
@@ -423,6 +470,26 @@ pub fn login_with(
         endpoint("token_endpoint")?,
         endpoint("registration_endpoint")?,
     );
+    // Pinned to the API host of the env: the metadata cannot send the code or the user elsewhere.
+    let token_endpoint = token_url(env);
+    if issuer != issuer_url(env) {
+        return Err(login_error(format!(
+            "The authorization server names the issuer {issuer}, not {}.",
+            issuer_url(env)
+        )));
+    }
+    if token != token_endpoint {
+        return Err(login_error(format!(
+            "The authorization server names the token endpoint {token}, not {token_endpoint}."
+        )));
+    }
+    for url in [&authorize, &register] {
+        if !url.starts_with(&format!("{base}/")) {
+            return Err(login_error(format!(
+                "The authorization server names {url}, outside {base}."
+            )));
+        }
+    }
     let port = listener
         .local_addr()
         .map_err(|e| login_error(e.to_string()))?
@@ -451,8 +518,8 @@ pub fn login_with(
     let client_id = text(&client, "client_id")
         .filter(|_| (200..300).contains(&status))
         .ok_or_else(|| login_error(format!("The client registration failed (HTTP {status}).")))?;
-    let state = random_token();
-    let verifier = random_token();
+    let state = random_token()?;
+    let verifier = random_token()?;
     let url = format!(
         "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256",
         encode_component(&client_id),
@@ -476,12 +543,12 @@ pub fn login_with(
             ..Default::default()
         },
     );
-    let query = wait_callback(&listener, LOGIN_WAIT)?;
+    let query = wait_callback(&listener, wait, &state)?;
     drop(listener);
     let code = parse_callback(&query, &state, &issuer)?;
     let tokens = token_request(
         d,
-        &token,
+        &token_endpoint,
         &[
             ("grant_type", "authorization_code"),
             ("code", &code),
@@ -576,6 +643,24 @@ mod tests {
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
         assert!(e.message().contains("auth login --browser"), "{e:?}");
         assert!(!e.message().contains("rt_old"));
+        // A spent or revoked login is removed: the next command asks for a login at once.
+        assert!(load(&rt.d, "prod").is_none());
+    }
+
+    #[test]
+    fn debug_hides_the_tokens() {
+        let shown = format!("{:?}", tokens(NOW));
+        assert!(
+            !shown.contains("at_old") && !shown.contains("rt_old"),
+            "{shown}"
+        );
+        assert!(shown.contains("cid"), "{shown}");
+    }
+
+    #[test]
+    fn a_random_failure_fails_the_login() {
+        let e = random_with(|_: &mut [u8]| Err(())).unwrap_err();
+        assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "LOGIN_FAILED"));
     }
 
     #[test]
@@ -598,7 +683,7 @@ mod tests {
             "GLanJTFZpkGxAKezYlm__VqZ8adxv2ddNfeB1lgAwpY"
         );
         assert_eq!(base64url(b"ab"), "YWI");
-        let (a, b) = (random_token(), random_token());
+        let (a, b) = (random_token().unwrap(), random_token().unwrap());
         assert_eq!(a.len(), 43);
         assert!(
             a.bytes()
@@ -614,14 +699,19 @@ mod tests {
         assert_eq!(e.code, "LOGIN_FAILED");
         assert!(e.message().contains("state"));
         assert!(parse_callback("code=c1", "s1", iss).is_err());
-        assert_eq!(
-            parse_callback("code=c%2F1&state=s1", "s1", iss).unwrap(),
-            "c/1"
-        );
+        let ok = format!("code=c%2F1&state=s1&iss={}", encode_component(iss));
+        assert_eq!(parse_callback(&ok, "s1", iss).unwrap(), "c/1");
     }
 
     #[test]
-    fn the_callback_checks_iss_when_the_server_sends_it() {
+    fn the_callback_needs_iss() {
+        let iss = "https://api.purchasely.io/oauth/client";
+        let e = parse_callback("code=c1&state=s1", "s1", iss).unwrap_err();
+        assert!(e.message().contains("iss"), "{e:?}");
+    }
+
+    #[test]
+    fn the_callback_checks_iss() {
         let iss = "https://api.purchasely.io/oauth/client";
         let ok = format!("code=c1&state=s1&iss={}", encode_component(iss));
         assert_eq!(parse_callback(&ok, "s1", iss).unwrap(), "c1");
@@ -629,7 +719,10 @@ mod tests {
             parse_callback("code=c1&state=s1&iss=https%3A%2F%2Fevil.test", "s1", iss).unwrap_err();
         assert!(e.message().contains("evil.test"), "{e:?}");
         let refused = parse_callback(
-            "error=access_denied&error_description=No+consent&state=s1",
+            &format!(
+                "error=access_denied&error_description=No+consent&state=s1&iss={}",
+                encode_component(iss)
+            ),
             "s1",
             iss,
         )
@@ -670,11 +763,77 @@ mod tests {
                 browser(port, "/callback?code=c1&state=s1").join().unwrap(),
             )
         });
-        let query = wait_callback(&listener, Duration::from_secs(5));
+        let query = wait_callback(&listener, Duration::from_secs(5), "s1");
         assert_eq!(query.unwrap(), "code=c1&state=s1");
         let (favicon, callback) = tab.join().unwrap();
         assert!(favicon.starts_with("HTTP/1.1 404"), "{favicon}");
         assert!(callback.starts_with("HTTP/1.1 200"), "{callback}");
+    }
+
+    #[test]
+    fn a_forged_callback_gets_400_and_the_wait_goes_on() {
+        let listener = bind_loopback().unwrap();
+        let port = listener.local_addr().unwrap().port();
+        // A page or a local process hits the redirect first; the browser comes next.
+        let tab = std::thread::spawn(move || {
+            let forged = browser(port, "/callback?code=stolen&state=forged")
+                .join()
+                .unwrap();
+            (
+                forged,
+                browser(port, "/callback?code=c1&state=s1").join().unwrap(),
+            )
+        });
+        let query = wait_callback(&listener, Duration::from_secs(5), "s1").unwrap();
+        assert_eq!(query, "code=c1&state=s1");
+        let (forged, real) = tab.join().unwrap();
+        assert!(forged.starts_with("HTTP/1.1 400"), "{forged}");
+        assert!(real.starts_with("HTTP/1.1 200"), "{real}");
+    }
+
+    const META: &str = r#"{"issuer":"https://api.purchasely.io/oauth/client","authorization_endpoint":"https://api.purchasely.io/oauth/client/authorize","token_endpoint":"https://api.purchasely.io/oauth/client/token","registration_endpoint":"https://api.purchasely.io/oauth/client/register"}"#;
+
+    /// A login whose metadata names something else than the API host of the env: refused before registration.
+    #[test]
+    fn the_issuer_and_the_endpoints_are_pinned_to_the_api_host() {
+        for (from, to) in [
+            (
+                r#""issuer":"https://api.purchasely.io/oauth/client""#,
+                r#""issuer":"https://api.purchasely.io/oauth/god""#,
+            ),
+            (
+                "https://api.purchasely.io/oauth/client/authorize",
+                "https://api.purchasely.io.evil.test/authorize",
+            ),
+            (
+                "https://api.purchasely.io/oauth/client/register",
+                "https://evil.test/register",
+            ),
+            (
+                "https://api.purchasely.io/oauth/client/token",
+                "https://api.purchasely.io/oauth/god/token",
+            ),
+        ] {
+            let meta: &'static str = Box::leak(META.replace(from, to).into_boxed_str());
+            let (rt, urls, _, _) = runtime_with(
+                &[],
+                None,
+                vec![(
+                    "/.well-known/oauth-authorization-server/oauth/client",
+                    200,
+                    meta,
+                )],
+            );
+            let e = login_with(
+                &rt,
+                "prod",
+                bind_loopback().unwrap(),
+                Duration::from_millis(200),
+            )
+            .unwrap_err();
+            assert_eq!(e.code, "LOGIN_FAILED", "{to}: {e:?}");
+            assert_eq!(urls.borrow().len(), 1, "{to}: {:?}", urls.borrow());
+        }
     }
 
     #[test]
@@ -686,7 +845,7 @@ mod tests {
                 (
                     "/.well-known/oauth-authorization-server/oauth/client",
                     200,
-                    r#"{"issuer":"https://api.purchasely.io/oauth/client","authorization_endpoint":"https://api.purchasely.io/oauth/client/authorize","token_endpoint":"https://api.purchasely.io/oauth/client/token","registration_endpoint":"https://api.purchasely.io/oauth/client/register"}"#,
+                    META,
                 ),
                 (
                     "/oauth/client/register",
@@ -698,7 +857,7 @@ mod tests {
         let listener = bind_loopback().unwrap();
         let port = listener.local_addr().unwrap().port();
         let attacker = browser(port, "/callback?code=stolen&state=forged");
-        let e = login_with(&rt, "prod", listener).unwrap_err();
+        let e = login_with(&rt, "prod", listener, Duration::from_secs(1)).unwrap_err();
         attacker.join().unwrap();
         assert_eq!(e.code, "LOGIN_FAILED");
         assert!(

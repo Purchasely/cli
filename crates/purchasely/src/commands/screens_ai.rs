@@ -151,8 +151,13 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
         answer = wait(rt, &client, &app, &env, answer)?;
     }
     let table = output::wants_table(&rt.d, p.opt("output"), p.opt("out"));
-    // A person scans the QR code: it prints as its lines after the table. A script keeps it in the JSON.
-    let qr = if table { take_qr(&mut answer) } else { None };
+    // A person at a terminal scans the QR code: it prints as its lines after the table. Elsewhere (JSON, a
+    // pipe) it stays in the data.
+    let qr = if table && rt.d.stdout_tty {
+        take_qr(&mut answer)
+    } else {
+        None
+    };
     output::emit(
         &rt.d,
         &answer,
@@ -743,14 +748,21 @@ mod tests {
 
     #[test]
     fn a_person_gets_the_qr_code_as_lines_and_a_script_gets_it_in_the_json() {
-        let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
-        login(&rt);
         let mut opts = generate_opts();
         opts.push(("output", "table"));
+        let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
+        rt.d.stdout_tty = true;
+        login(&rt);
         generate(&parsed(&[], &opts), &mut rt).unwrap();
         let table = out.borrow().concat();
         assert!(table.contains("QR_TOP\nQR_BOTTOM\n"), "{table}");
         assert!(!table.contains("preview_qr"), "{table}");
+
+        // --output table in a pipe: nobody scans it, the table keeps preview_qr.
+        let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
+        login(&rt);
+        generate(&parsed(&[], &opts), &mut rt).unwrap();
+        assert!(out.borrow().concat().contains("preview_qr"));
 
         let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
         login(&rt);

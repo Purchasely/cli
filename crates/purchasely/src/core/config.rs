@@ -33,13 +33,22 @@ pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()
         json::stringify_pretty(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?
     );
+    // A temp file in the same directory, then a rename: a reader sees the old file or the new one, never part.
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));
     let mut opts = fs::OpenOptions::new();
     opts.create(true).truncate(true).write(true).mode(0o600);
     use std::io::Write;
-    let mut f = opts.open(file)?;
-    f.write_all(data.as_bytes())?;
-    f.set_permissions(fs::Permissions::from_mode(0o600))?;
-    Ok(())
+    let mut f = opts.open(&tmp)?;
+    let written = f
+        .write_all(data.as_bytes())
+        .and_then(|()| f.set_permissions(fs::Permissions::from_mode(0o600)))
+        .and_then(|()| f.sync_all())
+        .and_then(|()| fs::rename(&tmp, file));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
 }
 pub fn config_path(dir: impl AsRef<Path>) -> PathBuf {
     dir.as_ref().join("config.json")

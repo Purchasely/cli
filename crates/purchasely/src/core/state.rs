@@ -12,20 +12,29 @@ use std::{
 };
 pub struct StateStore<'a> {
     d: &'a Deps,
+    dir: PathBuf,
     key: String,
 }
 impl<'a> StateStore<'a> {
     pub fn new(d: &'a Deps, key: impl Into<String>) -> Self {
+        Self::in_dir(d, d.state_dir.clone(), key)
+    }
+    /// A store (and its lock) in another directory: the lock of a file sits next to that file.
+    pub fn in_dir(d: &'a Deps, dir: PathBuf, key: impl Into<String>) -> Self {
         // TS `mkdirSync(stateDir, { recursive: true, mode: 0o700 })`: the mode applies to a new dir only.
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        let _ = builder.create(&d.state_dir);
-        Self { d, key: key.into() }
+        let _ = builder.create(&dir);
+        Self {
+            d,
+            dir,
+            key: key.into(),
+        }
     }
     fn path(&self, n: &str) -> PathBuf {
-        self.d.state_dir.join(format!("{}.{}", self.key, n))
+        self.dir.join(format!("{}.{}", self.key, n))
     }
     pub fn read(&self, n: &str, fallback: Value) -> Value {
         fs::read_to_string(self.path(&format!("{n}.json")))

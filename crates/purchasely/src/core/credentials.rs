@@ -187,13 +187,22 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
     if stored.is_ok() {
         return Ok("keychain");
     }
-    let path = credentials_path(&d.config_dir);
-    let mut c = read_creds(path.clone());
-    c.entry(env.into())
-        .or_default()
-        .insert(surface.into(), key.into());
-    write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())?;
+    with_file_lock(d, || {
+        let path = credentials_path(&d.config_dir);
+        let mut c = read_creds(path.clone());
+        c.entry(env.into())
+            .or_default()
+            .insert(surface.into(), key.into());
+        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
+    })?;
     Ok("file")
+}
+/// Every writer of the credentials file (both envs, the key and the browser login) reads, changes and
+/// writes it under one lock next to the file: two writers never lose each other's entry.
+fn with_file_lock(d: &Deps, f: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    super::state::StateStore::in_dir(d, d.config_dir.clone(), "credentials")
+        .with_lock(f)
+        .map_err(|m| format!("credentials file: {m}"))?
 }
 pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), String> {
     let account = format!("{env}:{surface}");
@@ -205,20 +214,22 @@ pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), Strin
             Err(e) => return Err(format!("The keychain kept {account}: {}", e.0)),
         }
     }
-    let path = credentials_path(&d.config_dir);
-    let mut c = read_creds(path.clone());
-    if let Some(x) = c.get_mut(env) {
-        x.remove(surface);
-        if x.is_empty() {
-            c.remove(env);
+    with_file_lock(d, || {
+        let path = credentials_path(&d.config_dir);
+        let mut c = read_creds(path.clone());
+        if let Some(x) = c.get_mut(env) {
+            x.remove(surface);
+            if x.is_empty() {
+                c.remove(env);
+            }
         }
-    }
-    if c.is_empty() {
-        let _ = std::fs::remove_file(path);
-    } else {
-        write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())?
-    }
-    Ok(())
+        if c.is_empty() {
+            let _ = std::fs::remove_file(path);
+            Ok(())
+        } else {
+            write_secret_json(path, &creds_value(&c)).map_err(|e| e.to_string())
+        }
+    })
 }
 /// The macOS keychain through `/usr/bin/security` (D3). `program` is `security`; tests give a fake.
 pub struct SecurityKeychain {
@@ -328,8 +339,9 @@ mod tests {
         fn wall_now(&self) -> i64 {
             0
         }
+        // A lock of another thread of this test is a live lock.
         fn pid_alive(&self, _: u32) -> bool {
-            false
+            true
         }
         fn sleep(&self, _: i64) {}
         fn stdout(&self, _: &str) {}
@@ -431,6 +443,55 @@ mod tests {
         assert!(e.contains("unavailable"), "{e}");
         let missing = d(dir.clone(), Some(Box::new(MissingKeychain)));
         assert_eq!(remove_credential(&missing, "prod", "oauth"), Ok(()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Two processes (here threads with their own deps) write the file for two envs at once.
+    #[test]
+    fn concurrent_file_writes_keep_every_entry_and_never_show_a_partial_file() {
+        let dir = std::env::temp_dir().join(format!("credential-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = credentials_path(&dir);
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let reader = {
+            let (file, stop) = (file.clone(), stop.clone());
+            std::thread::spawn(move || {
+                let mut partial = 0;
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    if let Ok(text) = std::fs::read_to_string(&file)
+                        && crate::core::json::parse(&text).is_err()
+                    {
+                        partial += 1;
+                    }
+                }
+                partial
+            })
+        };
+        let writers: Vec<_> = [(1u32, "prod"), (2, "staging")]
+            .into_iter()
+            .map(|(pid, env)| {
+                let dir = dir.clone();
+                std::thread::spawn(move || {
+                    let mut deps = d(dir, None);
+                    deps.pid = pid;
+                    for i in 0..60 {
+                        store_credential(&deps, env, &format!("s{i}"), "k").unwrap();
+                    }
+                })
+            })
+            .collect();
+        writers.into_iter().for_each(|w| w.join().unwrap());
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(reader.join().unwrap(), 0, "a reader saw a partial file");
+        let creds = read_creds(file);
+        for env in ["prod", "staging"] {
+            assert_eq!(
+                creds.get(env).map(|s| s.len()),
+                Some(60),
+                "{env}: lost writes"
+            );
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -201,7 +201,7 @@ pub fn not_logged_in(name: &str) -> CliError {
 /// revokes the whole login: two processes must never refresh at once.
 pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
     let d = &rt.d;
-    let tokens = load(d, env).ok_or_else(|| not_logged_in(&d.name))?;
+    let tokens = read(d, env)?.ok_or_else(|| not_logged_in(&d.name))?;
     if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
         return Ok(tokens.access_token);
     }
@@ -1195,5 +1195,14 @@ mod tests {
             start.elapsed()
         );
         real.join().unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_keychain_is_not_a_missing_login() {
+        let (d, kc) = keychain_deps("first-read", Kc::default());
+        kc.failing_gets.set(1);
+        let rt = Runtime::new(d);
+        let e = access_token(&rt, "prod").unwrap_err();
+        assert_eq!(e.code, "CREDENTIAL_READ_FAILED", "{e:?}");
     }
 }

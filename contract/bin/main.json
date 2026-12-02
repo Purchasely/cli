@@ -8,6 +8,7 @@
       "env": {},
       "err": "",
       "out": "<VERSION>\n",
+      "source": "bless",
       "stdin": "",
       "test": "main::version"
     },
@@ -19,6 +20,7 @@
       "env": {},
       "err": "{\"error\":{\"code\":\"USAGE\",\"messages\":[\"unknown option '--bogus'\"]}}\n",
       "out": "",
+      "source": "bless",
       "stdin": "",
       "test": "main::unknown_root_option"
     },
@@ -30,6 +32,7 @@
       "env": {},
       "err": "{\"error\":{\"code\":\"USAGE\",\"messages\":[\"unknown command 'lst'\"]}}\n",
       "out": "",
+      "source": "bless",
       "stdin": "",
       "test": "main::unknown_command"
     },
@@ -42,6 +45,7 @@
       "env": {},
       "err": "{\"error\":{\"code\":\"USAGE\",\"messages\":[\"unknown command 'some'\"]}}\n",
       "out": "",
+      "source": "bless",
       "stdin": "",
       "test": "main::usage_error"
     }

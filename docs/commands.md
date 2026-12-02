@@ -30,6 +30,7 @@ Commands:
                                  --output table
   demo [options]                 Try the CLI with no key: sample data of a fictional app, for a
                                  first test
+  screens                        Management API: screens
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
   applications|apps              Management API: applications
@@ -50,7 +51,6 @@ Commands:
   products                       Management API: products
   one-time-purchases             Management API: one-time-purchases
   subscriptions                  Management API: subscriptions
-  screens                        Management API: screens
   screen-versions                Management API: screen-versions
   surveys                        Management API: surveys
   translations                   Management API: translations
@@ -6454,6 +6454,10 @@ Options:
   -h, --help                            display help for command
 
 Commands:
+  generate [options]                    Generate a new screen with AI from a brief
+  ai-edit [options] <screen_id>         Edit the draft of a screen with AI
+  copy [options]                        Copy a screen from screenshots with AI
+  generation-status [options] <run_id>  Read a run of screens generate, ai-edit or copy
   list [options]                        List screens
   create [options]                      Create a screen
   get [options]                         Get a screen
@@ -6463,10 +6467,6 @@ Commands:
   publish [options]                     Publish a screen draft
   update-draft [options]                Update a screen draft
   validate [options]                    Validate a screen draft
-  generate [options]                    Generate a new screen with AI from a brief
-  ai-edit [options] <screen_id>         Edit the draft of a screen with AI
-  copy [options]                        Copy a screen from screenshots with AI
-  generation-status [options] <run_id>  Read a run of screens generate, ai-edit or copy
   help [command]                        display help for command
 ```
 

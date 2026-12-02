@@ -62,12 +62,12 @@ const MODULES: [Register; 19] = [
     commands::doctor::register,
     commands::dashboard::register,
     commands::demo::register,
+    commands::screens_ai::register,
     crate::management::register::register,
     commands::apps::register,
     commands::products::register,
     commands::open::register,
     commands::placements::register,
-    commands::screens_ai::register,
 ];
 
 /// Tops that need no key, no update check and no status line (`run.ts` preAction).
@@ -644,5 +644,17 @@ mod tests {
             result.stderr,
             "{\"error\":{\"code\":\"INTERNAL_ERROR\",\"messages\":[\"controlled panic\"]}}\n"
         );
+    }
+
+    /// The project rule: a hand-written command registers before the Management (spec) commands.
+    #[test]
+    fn the_ai_screen_commands_register_before_the_management_commands() {
+        let at = |module: Register| {
+            MODULES
+                .iter()
+                .position(|r| std::ptr::fn_addr_eq(*r, module))
+                .unwrap()
+        };
+        assert!(at(commands::screens_ai::register) < at(crate::management::register::register));
     }
 }

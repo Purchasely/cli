@@ -111,7 +111,8 @@ pub fn parse_spec_doc(source: &str) -> Result<(String, Vec<Op>), String> {
                         .iter()
                         .any(|v| path.ends_with(&format!("/dashboard_v2/{v}")));
                 params.push(Param {
-                    name: name.to_owned(),
+                    // The Backend spec names an array `fields[]`; the request adds the brackets itself.
+                    name: name.strip_suffix("[]").unwrap_or(&name).to_owned(),
                     location,
                     required: truthy(field(p, "required")) || required_gap,
                     description: field(p, "description").and_then(text),
@@ -382,6 +383,25 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(named.is_empty(), "{named:?}");
     }
+    #[test]
+    fn every_array_query_parameter_drops_the_brackets_of_the_backend_spec() {
+        let (_, ops) = embedded_spec();
+        let op = ops
+            .iter()
+            .find(|o| o.path.ends_with("/plan_pricings"))
+            .unwrap();
+        assert!(
+            op.params.iter().any(|p| p.name == "fields"),
+            "{:?}",
+            op.params.iter().map(|p| &p.name).collect::<Vec<_>>()
+        );
+        assert!(
+            ops.iter()
+                .flat_map(|o| &o.params)
+                .all(|p| !p.name.ends_with("[]"))
+        );
+    }
+
     #[test]
     fn keeps_prod_base_url() {
         let (base, _) = parse_spec_doc(SPEC).unwrap();

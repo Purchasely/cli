@@ -136,9 +136,16 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
     if call.write && rt.read_only() {
         return Err(read_only_error(&rt.d));
     }
-    let token = oauth::access_token(rt, &env)?;
+    let login = oauth::access_token(rt, &env)?;
     let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
-    let client = mcp::Client::connect(rt, &env, token, p.opt("reason").map(str::to_owned), rate)?;
+    let client = mcp::Client::connect(
+        rt,
+        &env,
+        login.access_token,
+        login.client_id,
+        p.opt("reason").map(str::to_owned),
+        rate,
+    )?;
     let mut answer = client.call(call.tool, arguments, call.write)?;
     if call.write && !p.flag("no-wait") {
         answer = wait(rt, &client, &app, &env, answer)?;

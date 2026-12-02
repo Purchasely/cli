@@ -44,16 +44,19 @@ pub fn request(id: u32, method: &str, params: Value) -> Value {
 pub struct Client<'a> {
     /// A `RefCell`: a 401 may swap in the token that another process stored after its refresh.
     ctx: RefCell<Ctx<'a>>,
+    /// The client of the login this command started with: a refresh keeps it, a new login changes it.
+    client_id: String,
     url: String,
     id: Cell<u32>,
 }
 
 impl<'a> Client<'a> {
-    /// Sends `initialize` with `token`. `reason` and `rate` are the `--reason` and `--rate` of the command.
+    /// Sends `initialize` with `token` of the login of `client_id`. `reason` and `rate` are the `--reason` and `--rate` of the command.
     pub fn connect(
         rt: &'a Runtime,
         env: &str,
         token: String,
+        client_id: String,
         reason: Option<String>,
         rate: f64,
     ) -> Result<Self, CliError> {
@@ -72,6 +75,7 @@ impl<'a> Client<'a> {
                 timeout_ms: Some(60_000),
             }),
             url: url(env),
+            client_id,
             id: Cell::new(0),
         };
         let params = Value::Object(vec![
@@ -107,7 +111,9 @@ impl<'a> Client<'a> {
         if response.status == 401 {
             let refreshed = {
                 let ctx = self.ctx.borrow();
+                // Only a rotation of the same login: a write must not run as another administrator.
                 oauth::load(ctx.d, &ctx.env)
+                    .filter(|t| t.client_id == self.client_id)
                     .map(|t| t.access_token)
                     .filter(|t| ctx.key.as_deref() != Some(t.as_str()))
             };
@@ -232,7 +238,8 @@ mod tests {
                 ),
             ],
         );
-        let client = Client::connect(&rt, "prod", "at_secret".into(), None, 1.0).unwrap();
+        let client =
+            Client::connect(&rt, "prod", "at_secret".into(), "cid".into(), None, 1.0).unwrap();
         let got = client
             .call("screens_generation_status", args(), false)
             .unwrap();
@@ -276,7 +283,7 @@ mod tests {
                 ),
             ],
         );
-        let client = Client::connect(&rt, "prod", "at".into(), None, 1.0).unwrap();
+        let client = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0).unwrap();
         let e = client
             .call("screens_generation_status", args(), false)
             .unwrap_err();
@@ -300,7 +307,7 @@ mod tests {
                 ),
             ],
         );
-        let client = Client::connect(&rt, "prod", "at".into(), None, 1.0).unwrap();
+        let client = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0).unwrap();
         let e = client.call("screens_generate", args(), true).unwrap_err();
         assert_eq!(
             (e.exit, e.code.as_str()),
@@ -316,7 +323,7 @@ mod tests {
             None,
             vec![("/mcp/client", 401, r#"{"error":"Unauthorized"}"#)],
         );
-        let e = Client::connect(&rt, "prod", "at_secret".into(), None, 1.0)
+        let e = Client::connect(&rt, "prod", "at_secret".into(), "cid".into(), None, 1.0)
             .err()
             .unwrap();
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
@@ -351,7 +358,7 @@ mod tests {
     fn a_401_retries_once_with_the_token_another_process_refreshed() {
         let (rt, _, reqs, _) = runtime_with(&[], None, vec![("/mcp/client", 401, "{}")]);
         stored(&rt, "at_new");
-        let e = Client::connect(&rt, "prod", "at_old".into(), None, 1.0)
+        let e = Client::connect(&rt, "prod", "at_old".into(), "cid".into(), None, 1.0)
             .err()
             .unwrap();
         let reqs = reqs.borrow();
@@ -362,10 +369,33 @@ mod tests {
     }
 
     #[test]
+    fn a_401_is_not_retried_with_the_token_of_another_login() {
+        let (rt, _, reqs, _) = runtime_with(&[], None, vec![("/mcp/client", 401, "{}")]);
+        // Another administrator logged in meanwhile: a new login has a new client_id.
+        oauth::save(
+            &rt.d,
+            "prod",
+            &oauth::Tokens {
+                access_token: "at_someone_else".into(),
+                refresh_token: "rt".into(),
+                expires_at: 0,
+                client_id: "cid_new_login".into(),
+                redirect_uri: "http://127.0.0.1:5555/callback".into(),
+            },
+        )
+        .unwrap();
+        let e = Client::connect(&rt, "prod", "at_old".into(), "cid".into(), None, 1.0)
+            .err()
+            .unwrap();
+        assert_eq!(reqs.borrow().len(), 1, "no retry as another login");
+        assert!(e.message().contains("auth login --browser"), "{e:?}");
+    }
+
+    #[test]
     fn a_401_with_the_same_stored_token_is_not_retried() {
         let (rt, _, reqs, _) = runtime_with(&[], None, vec![("/mcp/client", 401, "{}")]);
         stored(&rt, "at_same");
-        let e = Client::connect(&rt, "prod", "at_same".into(), None, 1.0)
+        let e = Client::connect(&rt, "prod", "at_same".into(), "cid".into(), None, 1.0)
             .err()
             .unwrap();
         assert_eq!(reqs.borrow().len(), 1);
@@ -375,7 +405,7 @@ mod tests {
     #[test]
     fn http_429_exits_7() {
         let (rt, _, _, _) = runtime_with(&[], None, vec![("/mcp/client", 429, "{}")]);
-        let e = Client::connect(&rt, "prod", "at".into(), None, 1.0)
+        let e = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0)
             .err()
             .unwrap();
         assert_eq!(e.exit, EXIT::RATE_LIMITED);
@@ -392,7 +422,7 @@ mod tests {
                 r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"Internal error"}}"#,
             )],
         );
-        let e = Client::connect(&rt, "prod", "at".into(), None, 1.0)
+        let e = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0)
             .err()
             .unwrap();
         assert_eq!(e.code, "MCP_ERROR");

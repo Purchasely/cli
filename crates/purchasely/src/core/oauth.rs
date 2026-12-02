@@ -196,20 +196,20 @@ pub fn not_logged_in(name: &str) -> CliError {
     ))
 }
 
-/// The access token for the first MCP call of a command, refreshed under the lock of the env when it ends
+/// The login (its access token and client) for the first MCP call of a command, refreshed under the lock of the env when it ends
 /// within the hour. The Backend revokes the old access token on a refresh, and a refresh token spent twice
 /// revokes the whole login: two processes must never refresh at once.
-pub fn access_token(rt: &Runtime, env: &str) -> Result<String, CliError> {
+pub fn access_token(rt: &Runtime, env: &str) -> Result<Tokens, CliError> {
     let d = &rt.d;
     let tokens = read(d, env)?.ok_or_else(|| not_logged_in(&d.name))?;
     if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
-        return Ok(tokens.access_token);
+        return Ok(tokens);
     }
     locked(d, env, || {
         // Read again under the lock: another process may have refreshed while this one waited.
         let tokens = read(d, env)?.ok_or_else(|| not_logged_in(&d.name))?;
         if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
-            return Ok(tokens.access_token);
+            return Ok(tokens);
         }
         let result = token_request(
             d,
@@ -233,7 +233,7 @@ fn settle(
     env: &str,
     spent: &Tokens,
     result: Result<Tokens, CliError>,
-) -> Result<String, CliError> {
+) -> Result<Tokens, CliError> {
     let current = match read(d, env) {
         Ok(current) => current,
         // The read failed, not the login: the rotated tokens are the only valid ones now (the old refresh
@@ -241,18 +241,16 @@ fn settle(
         Err(_) => {
             let fresh = result?;
             store(d, env, &fresh)?;
-            return Ok(fresh.access_token);
+            return Ok(fresh);
         }
     };
     if current.as_ref().map(|t| &t.refresh_token) != Some(&spent.refresh_token) {
-        return current
-            .map(|t| t.access_token)
-            .ok_or_else(|| not_logged_in(&d.name));
+        return current.ok_or_else(|| not_logged_in(&d.name));
     }
     match result {
         Ok(fresh) => {
             store(d, env, &fresh)?;
-            Ok(fresh.access_token)
+            Ok(fresh)
         }
         Err(e) => {
             // invalid_grant: the login is spent or revoked. Keeping it would only fail again.
@@ -680,7 +678,7 @@ mod tests {
     fn a_token_with_more_than_an_hour_left_is_used_as_is() {
         let (rt, urls, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &tokens(NOW + 2 * 3_600_000)).unwrap();
-        assert_eq!(access_token(&rt, "prod").unwrap(), "at_old");
+        assert_eq!(access_token(&rt, "prod").unwrap().access_token, "at_old");
         assert!(urls.borrow().is_empty());
     }
 
@@ -696,7 +694,7 @@ mod tests {
             )],
         );
         save(&rt.d, "staging", &tokens(NOW + 30 * 60_000)).unwrap();
-        assert_eq!(access_token(&rt, "staging").unwrap(), "at_new");
+        assert_eq!(access_token(&rt, "staging").unwrap().access_token, "at_new");
         assert_eq!(
             *urls.borrow(),
             vec!["https://api-staging.purchasely.io/oauth/client/token".to_owned()]
@@ -991,13 +989,17 @@ mod tests {
         let (rt, _, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &other_login()).unwrap();
         assert_eq!(
-            settle(&rt.d, "prod", &tokens(NOW), Ok(fresh())).unwrap(),
+            settle(&rt.d, "prod", &tokens(NOW), Ok(fresh()))
+                .unwrap()
+                .access_token,
             "at_other"
         );
         assert_eq!(load(&rt.d, "prod"), Some(other_login()));
         let spent = auth_error("invalid_grant".into());
         assert_eq!(
-            settle(&rt.d, "prod", &tokens(NOW), Err(spent)).unwrap(),
+            settle(&rt.d, "prod", &tokens(NOW), Err(spent))
+                .unwrap()
+                .access_token,
             "at_other"
         );
         assert_eq!(
@@ -1119,7 +1121,9 @@ mod tests {
         // The read of settle fails; the keychain works again for the save and its read-back.
         kc.failing_gets.set(1);
         assert_eq!(
-            settle(&d, "prod", &tokens(NOW), Ok(fresh())).unwrap(),
+            settle(&d, "prod", &tokens(NOW), Ok(fresh()))
+                .unwrap()
+                .access_token,
             "at_fresh"
         );
         assert_eq!(load(&d, "prod"), Some(fresh()));

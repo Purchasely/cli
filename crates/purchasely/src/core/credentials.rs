@@ -237,15 +237,25 @@ impl SecurityKeychain {
             .wait_with_output()
             .map_err(|e| KeychainError(e.to_string()))?;
         if !o.status.success() {
-            return Err(KeychainError("security command failed".into()));
+            return Err(KeychainError(match o.status.code() {
+                Some(ITEM_NOT_FOUND) => NOT_FOUND.into(),
+                _ => "security command failed".into(),
+            }));
         }
         Ok(String::from_utf8_lossy(&o.stdout).trim().into())
     }
 }
+/// The exit code of `security` for errSecItemNotFound.
+const ITEM_NOT_FOUND: i32 = 44;
+const NOT_FOUND: &str = "keychain item not found";
 impl Keychain for SecurityKeychain {
     fn get(&self, s: &str, a: &str) -> Result<Option<String>, KeychainError> {
-        let o = self.call(&["find-generic-password", "-s", s, "-a", a, "-w"], None)?;
-        Ok((!o.is_empty()).then_some(o))
+        // A missing item is no item; a real read error stays an error for read_stored.
+        match self.call(&["find-generic-password", "-s", s, "-a", a, "-w"], None) {
+            Ok(o) => Ok((!o.is_empty()).then_some(o)),
+            Err(e) if e.0 == NOT_FOUND => Ok(None),
+            Err(e) => Err(e),
+        }
     }
     fn set(&self, s: &str, a: &str, k: &str) -> Result<(), KeychainError> {
         let hex = k
@@ -272,6 +282,23 @@ pub fn default_keychain(platform: &str) -> Option<SecurityKeychain> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// `security` exits 44 (errSecItemNotFound) for a missing item: that is no item, not a read error.
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_keychain_item_is_none_and_other_failures_stay_errors() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("kc-exit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = |name: &str, code: i32| {
+            let path = dir.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            SecurityKeychain { program: path }
+        };
+        assert!(matches!(script("missing", 44).get("s", "a"), Ok(None)));
+        assert!(script("broken", 1).get("s", "a").is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
     use crate::core::deps::*;
     use std::{collections::BTreeMap, path::PathBuf};
     struct H {

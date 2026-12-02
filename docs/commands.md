@@ -1239,6 +1239,8 @@ Options:
   --api-key <key>    the key (visible in the shell history: prefer the prompt or stdin)
   --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy,
                      and support)
+  --support          with --browser: also ask for the Support conversations consent (needed by the
+                     support commands)
   -h, --help         display help for command
 
 The key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.
@@ -7160,7 +7162,7 @@ Commands:
   show [options] <id>   Read a support conversation
   reply [options] <id>  Reply in a support conversation
 
-Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 
 Without a subcommand it lists the conversations (support list).
 ```
@@ -7188,7 +7190,7 @@ Options:
   --cursor <cursor>  the meta.next_cursor of the previous page
   -h, --help         display help for command
 
-Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 
 Example:
   purchasely support list --status waiting_for_client
@@ -7228,7 +7230,7 @@ Options:
   --audience <id>        the audience of the request
   -h, --help             display help for command
 
-Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 
 A write: it needs --env prod or --env staging, and --dry-run shows the requests. The context flags are sent with the ticket. The ticket reaches Percy first, then the team, as on the portal.
 --wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.
@@ -7266,7 +7268,7 @@ Options:
   --timeout <minutes>    how long --wait waits (default 10, at most 30)
   -h, --help             display help for command
 
-Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 
 A write: it needs --env prod or --env staging.
 --wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.
@@ -7300,7 +7302,7 @@ Options:
   --timeout <minutes>  how long --wait waits (default 10, at most 30)
   -h, --help           display help for command
 
-Needs the browser login (`purchasely auth login --browser`) with Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
 
 Reading a conversation marks it as read, as the portal does.
 --wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.

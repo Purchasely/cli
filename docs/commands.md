@@ -5723,7 +5723,7 @@ Options:
                         [string]
   --currency <value>    ISO 4217 currency code, instead of country and platform. [string]
   --product-id <value>  Public ID of a product: only the prices of its plans. [string]
-  --fields[] <a,b>      Field selection for token economy: an explicit list of field names to
+  --fields <a,b>        Field selection for token economy: an explicit list of field names to
                         include in the response, or ["*"] for every field. Omit for this endpoint's
                         own default field set. [array of string] comma separated or repeated
   -h, --help            display help for command

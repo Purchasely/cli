@@ -21,6 +21,11 @@ fn json_output(rt: &Runtime, value: Value) {
 fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
     if p.flag("browser") {
+        if p.opt("api-key").is_some() || p.opt("email").is_some() {
+            return Err(usage(
+                "--browser takes no --api-key and no --email: the browser login is a separate login.",
+            ));
+        }
         let (tokens, source) = oauth::login(rt, &env)?;
         json_output(
             rt,
@@ -136,7 +141,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         .credential(&env, "management")
         .map_err(|message| CliError::new(EXIT::GENERIC, "CREDENTIAL_READ_FAILED", vec![message]))?;
     let browser = oauth::status(&rt.d, &env);
-    if credential.is_none() && browser == Value::Null {
+    let Some(credential) = credential else {
         return Err(CliError::new(
             EXIT::AUTH,
             "UNAUTHORIZED",
@@ -146,7 +151,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 hint("management", &rt.d.name).unwrap_or_default()
             )],
         ));
-    }
+    };
     let identity = if rt
         .d
         .ext
@@ -166,17 +171,10 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         Value::Object(vec![
             ("env".into(), Value::from(env)),
             ("surface".into(), Value::from("management".to_owned())),
-            (
-                "source".into(),
-                credential
-                    .as_ref()
-                    .map_or(Value::Null, |c| Value::from(c.source.to_owned())),
-            ),
+            ("source".into(), Value::from(credential.source.to_owned())),
             (
                 "key".into(),
-                credential.as_ref().map_or(Value::Null, |c| {
-                    Value::from(credential_display("management", Some(&c.key)))
-                }),
+                Value::from(credential_display("management", Some(&credential.key))),
             ),
             ("identity".into(), identity),
             ("oauth".into(), browser),
@@ -233,7 +231,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     let mut status_command =
         Command::new("status").description("Show where the credential comes from");
     add_globals(&mut status_command);
-    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity.\noauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no key\nand no browser login.\n");
+    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity.\noauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no\nManagement API key, also with a browser login.\n");
     status_command = status_command.action(status);
     let mut logout_command = Command::new("logout").description("Delete the stored credential");
     add_globals(&mut logout_command);
@@ -281,6 +279,29 @@ mod tests {
             "{out}"
         );
         assert!(!out.contains("at_secret") && !out.contains("rt_secret"));
+    }
+
+    #[test]
+    fn status_keeps_exit_3_without_a_key_even_with_a_browser_login() {
+        let (mut rt, _, out) = runtime(&[], None);
+        rt.d.env.remove("PURCHASELY_API_KEY");
+        browser_login(&rt);
+        let e = status(&Parsed::default(), &mut rt).unwrap_err();
+        assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "UNAUTHORIZED"));
+        assert!(out.borrow().is_empty());
+    }
+
+    #[test]
+    fn browser_login_refuses_a_key_or_an_email() {
+        for flag in ["api-key", "email"] {
+            let (mut rt, urls, _) = runtime(&[], None);
+            let mut p = Parsed::default();
+            p.options.insert("browser".into(), vec!["true".into()]);
+            p.options.insert(flag.into(), vec!["x".into()]);
+            let e = login(&p, &mut rt).unwrap_err();
+            assert_eq!(e.exit, EXIT::USAGE, "{flag}: {e:?}");
+            assert!(urls.borrow().is_empty());
+        }
     }
 
     #[test]

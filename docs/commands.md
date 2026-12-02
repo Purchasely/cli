@@ -1291,8 +1291,8 @@ Options:
   -h, --help         display help for command
 
 Prints the source of the credential (env, keychain or file), its last 4 characters and the identity.
-oauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no key
-and no browser login.
+oauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no
+Management API key, also with a browser login.
 ```
 
 ## campaigns

@@ -93,6 +93,11 @@ impl<'a> Client<'a> {
         Ok(client)
     }
 
+    /// The HTTP deadline of the next calls, in ms (at most the 60 s of `connect`).
+    pub fn set_timeout(&self, ms: u64) {
+        self.ctx.borrow_mut().timeout_ms = Some(ms.min(60_000));
+    }
+
     fn rpc(&self, method: &str, params: Value, write: bool) -> Result<Value, CliError> {
         let id = self.id.get() + 1;
         self.id.set(id);

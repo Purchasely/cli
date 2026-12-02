@@ -6504,7 +6504,8 @@ The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never 
 Only the draft changes: the published screen stays as it is until screens publish.
 Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
 screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
-screens generation-status. The screen is a draft: nothing is published.
+screens generation-status. Waiting reads the run with the experiences.screens:view scope of the login:
+without it, the error names the run to read later. The screen is a draft: nothing is published.
 
 Example:
   purchasely screens ai-edit pres_xxx --app app_xxx --env staging --prompt "Make the button green"
@@ -6545,7 +6546,8 @@ The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never 
 Each screenshot is an https URL that the AI service reads. A local file must be uploaded first.
 Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
 screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
-screens generation-status. The screen is a draft: nothing is published.
+screens generation-status. Waiting reads the run with the experiences.screens:view scope of the login:
+without it, the error names the run to read later. The screen is a draft: nothing is published.
 
 Example:
   purchasely screens copy --app app_xxx --env staging --mode adapted \
@@ -6714,7 +6716,8 @@ The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never 
 Without --layout or --display-mode the Backend starts nothing and answers NEEDS_CHOICE.
 Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
 screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
-screens generation-status. The screen is a draft: nothing is published.
+screens generation-status. Waiting reads the run with the experiences.screens:view scope of the login:
+without it, the error names the run to read later. The screen is a draft: nothing is published.
 
 Example:
   purchasely screens generate --app app_xxx --env staging --layout scroll --display-mode full_screen \

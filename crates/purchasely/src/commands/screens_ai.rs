@@ -166,6 +166,8 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
 }
 
 /// Reads the run until it ends: after `check_again_in_seconds` when the Backend gives it, else every 3 s.
+/// One deadline, 10 minutes after the start: a read starts only before it, and waits at most for the time
+/// left. A read that comes back in time counts, a completion too.
 fn wait(
     rt: &Runtime,
     client: &mcp::Client<'_>,
@@ -173,13 +175,17 @@ fn wait(
     env: &str,
     mut answer: Value,
 ) -> Result<Value, CliError> {
-    let start = rt.d.host.now();
+    let deadline = rt.d.host.now() + WAIT_MS;
     loop {
         let run = get(&answer, "screen_generation")
             .cloned()
             .unwrap_or(Value::Null);
         let id = text(&run, "id").unwrap_or_default();
         let status = text(&run, "status").unwrap_or_default();
+        let read_later = format!(
+            "Read run {id} later with `{} screens generation-status {id} --app {app} --env {env}`.",
+            rt.d.name
+        );
         let ended = |code: &str, message: String| {
             let mut e = CliError::new(EXIT::GENERIC, code, vec![message]);
             e.extra.insert("run_id".into(), string(&id));
@@ -206,31 +212,44 @@ fn wait(
             }
             _ => {}
         }
-        let elapsed = rt.d.host.now() - start;
-        if elapsed >= WAIT_MS {
-            return Err(ended(
+        let timeout = || {
+            ended(
                 "TIMEOUT",
-                format!(
-                    "Run {id} is still {status} after 10 minutes. Read it later with `{} screens generation-status {id} --app {app} --env {env}`.",
-                    rt.d.name
-                ),
-            ));
+                format!("Run {id} is still {status} after 10 minutes. {read_later}"),
+            )
+        };
+        let left = deadline - rt.d.host.now();
+        if left <= 0 {
+            return Err(timeout());
         }
         rt.d.host.stderr(&format!("run={id} status={status}\n"));
         let pause = match get(&run, "check_again_in_seconds") {
             Some(Value::Number(n)) if *n > 0.0 => (*n * 1000.0) as i64,
             _ => POLL_MS,
+        };
+        rt.d.host.sleep(pause.min(left));
+        let left = deadline - rt.d.host.now();
+        if left <= 0 {
+            return Err(timeout());
         }
-        .min(WAIT_MS - elapsed);
-        rt.d.host.sleep(pause);
-        answer = client.call(
-            "screens_generation_status",
-            Value::Object(vec![
-                ("application_id".into(), string(app)),
-                ("id".into(), string(&id)),
-            ]),
-            false,
-        )?;
+        client.set_timeout(left as u64);
+        answer = client
+            .call(
+                "screens_generation_status",
+                Value::Object(vec![
+                    ("application_id".into(), string(app)),
+                    ("id".into(), string(&id)),
+                ]),
+                false,
+            )
+            // The write was accepted: a failed read must not lose the run. Its own code stays.
+            .map_err(|mut e| {
+                e.messages.push(read_later.clone());
+                e.extra.insert("run_id".into(), string(&id));
+                e.extra.insert("app".into(), string(app));
+                e.extra.insert("env".into(), string(env));
+                e
+            })?;
     }
 }
 
@@ -338,7 +357,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
 }
 
 const AFTER_LOGIN: &str = "\nNeeds the browser login (`purchasely auth login --browser`): the Management API key does not reach the AI tools.\nThe app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.\n";
-const AFTER_WAIT: &str = "Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the\nscreen id, the console link and a preview link. --no-wait prints the run id at once: read it later with\nscreens generation-status. The screen is a draft: nothing is published.\n";
+const AFTER_WAIT: &str = "Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the\nscreen id, the console link and a preview link. --no-wait prints the run id at once: read it later with\nscreens generation-status. Waiting reads the run with the experiences.screens:view scope of the login:\nwithout it, the error names the run to read later. The screen is a draft: nothing is published.\n";
 
 fn leaf(name: &str, description: &str, write: bool) -> Command {
     let mut command = Command::new(name).description(description);
@@ -636,6 +655,64 @@ mod tests {
         let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
         assert_eq!(e.code, "RUN_ID_MISSING");
         assert_eq!(reqs.borrow().len(), 2, "no status read with an empty id");
+    }
+
+    fn started_with(seconds: u32) -> Answer {
+        let text = format!(
+            r#"{{"jsonrpc":"2.0","id":2,"result":{{"content":[{{"type":"text","text":"{{\"screen_generation\":{{\"id\":\"run_1\",\"status\":\"pending\",\"check_again_in_seconds\":{seconds}}}}}"}}]}}}}"#
+        );
+        (
+            "\"screens_generate\"",
+            200,
+            Box::leak(text.into_boxed_str()),
+        )
+    }
+
+    #[test]
+    fn a_failed_poll_keeps_the_run_id_and_the_recovery_command() {
+        let forbidden: Answer = (
+            "screens_generation_status",
+            200,
+            r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"FORBIDDEN\",\"messages\":[\"missing scope experiences.screens:view\"]}}"}],"isError":true}}"#,
+        );
+        let (mut rt, _, _, _) = runtime_with(&[], None, vec![INIT, STARTED, forbidden]);
+        login(&rt);
+        let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
+        assert_eq!((e.exit, e.code.as_str()), (EXIT::FORBIDDEN, "FORBIDDEN"));
+        let all = e.message();
+        assert!(all.contains("missing scope"), "{all}");
+        assert!(
+            all.contains("screens generation-status run_1 --app app_1 --env prod"),
+            "{all}"
+        );
+        assert_eq!(e.extra.get("run_id"), Some(&string("run_1")));
+    }
+
+    #[test]
+    fn no_poll_starts_once_the_deadline_has_passed() {
+        // The run asks to be read again in 10 minutes: the sleep ends on the deadline.
+        let (mut rt, _, reqs, _) = runtime_with(&[], None, vec![INIT, started_with(600)]);
+        login(&rt);
+        let e = generate(&parsed(&[], &generate_opts()), &mut rt).unwrap_err();
+        assert_eq!(e.code, "TIMEOUT", "{e:?}");
+        assert_eq!(
+            reqs.borrow().len(),
+            2,
+            "no status read at or after the deadline"
+        );
+    }
+
+    #[test]
+    fn the_last_poll_waits_only_for_the_time_left() {
+        let (mut rt, _, reqs, out) =
+            runtime_with(&[], None, vec![INIT, started_with(595), COMPLETED]);
+        login(&rt);
+        generate(&parsed(&[], &generate_opts()), &mut rt).unwrap();
+        let reqs = reqs.borrow();
+        assert_eq!(reqs.len(), 3);
+        assert!(reqs[2].timeout_ms <= 5_000, "{}", reqs[2].timeout_ms);
+        // A completion that comes back before the time is out counts.
+        assert!(out.borrow().concat().contains("pres_9"));
     }
 
     #[test]

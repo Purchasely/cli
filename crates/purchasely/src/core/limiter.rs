@@ -129,6 +129,10 @@ impl<'a> Limiter<'a> {
             let at = self.store.with_lock(|| {
                 let v = self.store.read("limiter", fresh());
                 let n = self.d.host.now().max(number(&v, "next_write_at"));
+                // A refused admission writes nothing: the next caller keeps its turn.
+                if self.deadline.is_some_and(|at| n > at) {
+                    return Err(DEADLINE.into());
+                }
                 let s = slots(&v);
                 self.store
                     .write(
@@ -177,9 +181,12 @@ impl<'a> Limiter<'a> {
             }
             self.wait(self.d.host.now() + 25)?
         }
-        let at = self.store.with_lock(|| {
+        let admitted = self.store.with_lock(|| {
             let v = self.store.read("limiter", fresh());
             let n = self.d.host.now().max(number(&v, "next_at"));
+            if self.deadline.is_some_and(|at| n > at) {
+                return Err(DEADLINE.into());
+            }
             let s = slots(&v);
             self.store
                 .write(
@@ -192,12 +199,21 @@ impl<'a> Limiter<'a> {
                 )
                 .map_err(|e| e.to_string())?;
             Ok::<_, String>(n)
-        })??;
-        let permit = Permit {
+        });
+        let permit = |at| Permit {
             at,
             store: self.store,
-            id,
+            id: id.clone(),
         };
+        // A refused admission (the deadline, a state error) gives the in-flight slot back.
+        let at = match admitted {
+            Ok(Ok(n)) => n,
+            Ok(Err(e)) | Err(e) => {
+                let _ = permit(0).release();
+                return Err(e);
+            }
+        };
+        let permit = permit(at);
         // A wait past the deadline gives the slot back before it fails.
         if let Err(e) = self.wait(at) {
             let _ = permit.release();
@@ -575,5 +591,21 @@ mod tests {
             at: 3,
         };
         assert_eq!(slots(&value(4, 5, std::slice::from_ref(&s)))[0].id, s.id)
+    }
+
+    #[test]
+    fn a_refused_admission_leaves_next_at_unchanged() {
+        let (d, _clock, _dir) = fixture();
+        let store = StateStore::new(&d, "deadline");
+        let _first = Limiter::new(&d, &store).acquire(0.8, false).unwrap();
+        let before = number(&store.read("limiter", fresh()), "next_at");
+        // The next admission is at 1250 ms: a deadline at 100 ms refuses it.
+        let e = Limiter::new(&d, &store)
+            .until(Some(100))
+            .acquire(0.8, false)
+            .err()
+            .unwrap();
+        assert_eq!(e, DEADLINE);
+        assert_eq!(number(&store.read("limiter", fresh()), "next_at"), before);
     }
 }

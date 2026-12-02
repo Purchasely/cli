@@ -351,9 +351,27 @@ pub fn base_url(env: &str) -> &'static str {
         "https://api-staging.purchasely.io"
     } else if cfg!(debug_assertions) && env == "local" {
         // The local dev stack: `Runtime::env` lets only auth and support name it.
-        "http://localhost:3000"
+        local_url(
+            std::env::var("PURCHASELY_LOCAL_API_URL").ok().as_deref(),
+            "http://localhost:3000",
+        )
     } else {
         "https://api.purchasely.io"
+    }
+}
+/// The address of the local dev stack: `over` (an env override) only when it is `http://localhost:<port>` or
+/// `http://127.0.0.1:<port>`, else `default`. A debug build only reaches it: nothing else can name a host.
+pub fn local_url(over: Option<&str>, default: &'static str) -> &'static str {
+    let ok = |u: &str| {
+        ["http://localhost:", "http://127.0.0.1:"].iter().any(|h| {
+            u.strip_prefix(h).is_some_and(|port| {
+                !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
+    };
+    match over.filter(|u| ok(u)) {
+        Some(u) => Box::leak(u.to_owned().into_boxed_str()),
+        None => default,
     }
 }
 fn value_text(v: &Value) -> String {
@@ -510,5 +528,31 @@ mod tests {
         assert_eq!(base_url("local"), "http://localhost:3000");
         assert_eq!(base_url("staging"), "https://api-staging.purchasely.io");
         assert_eq!(base_url("prod"), "https://api.purchasely.io");
+    }
+
+    #[test]
+    fn a_local_override_takes_only_a_loopback_address_with_a_port() {
+        let d = "http://localhost:3000";
+        assert_eq!(
+            local_url(Some("http://localhost:4000"), d),
+            "http://localhost:4000"
+        );
+        assert_eq!(
+            local_url(Some("http://127.0.0.1:5000"), d),
+            "http://127.0.0.1:5000"
+        );
+        assert_eq!(local_url(None, d), d);
+        for bad in [
+            "https://localhost:4000",
+            "http://localhost",
+            "http://localhost:4000/x",
+            "http://localhost:4000@evil.test:80",
+            "http://evil.test:3000",
+            "http://localhost.evil.test:3000",
+            "http://127.0.0.1:",
+            "",
+        ] {
+            assert_eq!(local_url(Some(bad), d), d, "{bad}");
+        }
     }
 }

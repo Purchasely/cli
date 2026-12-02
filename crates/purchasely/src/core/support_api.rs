@@ -14,7 +14,12 @@ use std::cell::RefCell;
 pub fn support_url(env: &str) -> &'static str {
     match env {
         "staging" => "https://support-staging.purchasely.io",
-        _ if cfg!(debug_assertions) && env == "local" => "http://localhost:3010",
+        _ if cfg!(debug_assertions) && env == "local" => crate::management::request::local_url(
+            std::env::var("PURCHASELY_LOCAL_SUPPORT_URL")
+                .ok()
+                .as_deref(),
+            "http://localhost:3010",
+        ),
         _ => "https://support.purchasely.io",
     }
 }

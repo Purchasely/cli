@@ -105,13 +105,14 @@ impl Tokens {
 fn read(d: &Deps, env: &str) -> Result<Option<Tokens>, CliError> {
     read_stored(d, env, SURFACE)
         .map(|c| c.and_then(|c| Tokens::from_json(&c.key)))
-        .map_err(|m| {
-            CliError::new(
-                EXIT::GENERIC,
-                "CREDENTIAL_READ_FAILED",
-                vec![format!("The keychain did not give the browser login: {m}")],
-            )
-        })
+        .map_err(read_error)
+}
+fn read_error(m: String) -> CliError {
+    CliError::new(
+        EXIT::GENERIC,
+        "CREDENTIAL_READ_FAILED",
+        vec![format!("The keychain did not give the browser login: {m}")],
+    )
 }
 pub fn load(d: &Deps, env: &str) -> Option<Tokens> {
     stored_credential(d, env, SURFACE).and_then(|c| Tokens::from_json(&c.key))
@@ -207,9 +208,19 @@ pub fn access_token(rt: &Runtime, env: &str) -> Result<Tokens, CliError> {
     }
     locked(d, env, || {
         // Read again under the lock: another process may have refreshed while this one waited.
-        let tokens = read(d, env)?.ok_or_else(|| not_logged_in(&d.name))?;
+        let stored = read_stored(d, env, SURFACE).map_err(read_error)?;
+        let from_file = stored.as_ref().is_some_and(|c| c.source == "file");
+        let tokens = stored
+            .and_then(|c| Tokens::from_json(&c.key))
+            .ok_or_else(|| not_logged_in(&d.name))?;
         if tokens.expires_at - d.host.wall_now() >= REFRESH_MARGIN_MS {
             return Ok(tokens);
+        }
+        // The server rotates the pair as soon as it gets the refresh token: a file-backed login that cannot
+        // be written back (a symlinked credentials.json) must fail before the request, or the new pair is lost.
+        if from_file {
+            super::credentials::check_file_writable(d)
+                .map_err(|m| CliError::new(EXIT::GENERIC, "CREDENTIAL_STORE_FAILED", vec![m]))?;
         }
         let result = token_request(
             d,
@@ -1208,5 +1219,31 @@ mod tests {
         let rt = Runtime::new(d);
         let e = access_token(&rt, "prod").unwrap_err();
         assert_eq!(e.code, "CREDENTIAL_READ_FAILED", "{e:?}");
+    }
+
+    #[test]
+    fn no_refresh_is_sent_for_a_login_that_could_not_be_saved_back() {
+        let (rt, urls, _, _) = runtime_with(&[], None, vec![]);
+        // A file-backed login (no keychain) in a symlinked credentials.json, near its end.
+        let target = rt.d.config_dir.join("elsewhere.json");
+        let body = format!(
+            r#"{{"prod":{{"oauth":{}}}}}"#,
+            json::stringify(&Value::from(tokens(NOW + 60_000).to_json()), None).unwrap()
+        );
+        std::fs::write(&target, &body).unwrap();
+        let link = crate::core::config::credentials_path(&rt.d.config_dir);
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        assert!(
+            load(&rt.d, "prod").is_some(),
+            "the login reads through the link"
+        );
+        let e = access_token(&rt, "prod").unwrap_err();
+        assert!(e.message().contains("is a symbolic link"), "{e:?}");
+        assert!(
+            urls.borrow().is_empty(),
+            "no refresh sent: {:?}",
+            urls.borrow()
+        );
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), body);
     }
 }

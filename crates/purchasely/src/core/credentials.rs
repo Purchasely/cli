@@ -102,7 +102,9 @@ pub struct Credential {
 }
 type Creds = HashMap<String, HashMap<String, String>>;
 fn read_creds(path: std::path::PathBuf) -> Creds {
-    let v = read_json(path, Value::Object(vec![]));
+    creds_from(read_json(path, Value::Object(vec![])))
+}
+fn creds_from(v: Value) -> Creds {
     let mut out = Creds::new();
     if let Value::Object(envs) = v {
         for (e, v) in envs {
@@ -116,6 +118,26 @@ fn read_creds(path: std::path::PathBuf) -> Creds {
         }
     }
     out
+}
+/// `read_creds` for a mutation: the open refuses a link (O_NOFOLLOW), so a link put there after the check
+/// fails the mutation instead of being read through. A missing file is an empty map.
+fn read_creds_nofollow(path: &std::path::Path) -> Result<Creds, String> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let mut text = String::new();
+    match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+    {
+        Ok(mut f) => f
+            .read_to_string(&mut text)
+            .map_err(|e| format!("{}: {e}", path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Creds::new()),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    Ok(creds_from(
+        super::json::parse(&text).unwrap_or(Value::Object(vec![])),
+    ))
 }
 fn creds_value(c: &Creds) -> Value {
     Value::Object(
@@ -190,7 +212,7 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
     with_file_lock(d, || {
         let path = credentials_path(&d.config_dir);
         refuse_link(&path)?;
-        let mut c = read_creds(path.clone());
+        let mut c = read_creds_nofollow(&path)?;
         c.entry(env.into())
             .or_default()
             .insert(surface.into(), key.into());
@@ -199,6 +221,10 @@ pub fn store_credential(d: &Deps, env: &str, surface: &str, key: &str) -> Result
     Ok("file")
 }
 /// Secrets never go through a link: a symlinked credentials file is refused for every write and removal.
+/// The fallback file can take a write: it is not a symlink. A refresh checks it before it spends a token.
+pub fn check_file_writable(d: &Deps) -> Result<(), String> {
+    refuse_link(&credentials_path(&d.config_dir))
+}
 fn refuse_link(path: &std::path::Path) -> Result<(), String> {
     if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(format!(
@@ -229,7 +255,7 @@ pub fn remove_credential(d: &Deps, env: &str, surface: &str) -> Result<(), Strin
     let file = with_file_lock(d, || {
         let path = credentials_path(&d.config_dir);
         refuse_link(&path)?;
-        let mut c = read_creds(path.clone());
+        let mut c = read_creds_nofollow(&path)?;
         if let Some(x) = c.get_mut(env) {
             x.remove(surface);
             if x.is_empty() {
@@ -584,5 +610,30 @@ mod tests {
             Some("pk_linked".into())
         );
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_mutation_read_does_not_follow_a_link() {
+        let dir = std::env::temp_dir().join(format!("credential-nofollow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let regular = dir.join("regular.json");
+        std::fs::write(&regular, r#"{"prod":{"management":"k"}}"#).unwrap();
+        assert_eq!(
+            read_creds_nofollow(&regular).unwrap()["prod"]["management"],
+            "k"
+        );
+        assert!(
+            read_creds_nofollow(&dir.join("missing.json"))
+                .unwrap()
+                .is_empty()
+        );
+        let link = dir.join("link.json");
+        std::os::unix::fs::symlink(&regular, &link).unwrap();
+        assert!(
+            read_creds_nofollow(&link).is_err(),
+            "a link must fail the read"
+        );
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

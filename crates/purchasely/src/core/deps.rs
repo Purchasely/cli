@@ -121,6 +121,8 @@ pub struct Deps {
     pub self_exe: PathBuf,
     pub platform: &'static str,
     pub stdout_tty: bool,
+    /// Stdin is a terminal. Separate from `is_tty` (stdin and stderr): the table rule needs stdin alone.
+    pub stdin_tty: bool,
     pub columns: Option<u16>,
 }
 
@@ -179,6 +181,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         };
         assert_eq!(deps.name, "purchasely");

@@ -212,6 +212,7 @@ impl FakeHost {
                 _ => "linux",
             },
             stdout_tty: step["stdout_tty"].as_bool().unwrap_or(false),
+            stdin_tty: step["stdin_tty"].as_bool().unwrap_or(false),
             columns: step["columns"].as_u64().map(|n| n as u16),
         }
     }

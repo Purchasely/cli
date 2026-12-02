@@ -206,6 +206,7 @@ mod tests {
             self_exe: Default::default(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         };
         let store = StateStore::new(&d, "k");

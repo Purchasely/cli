@@ -460,6 +460,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         });
         rt.cfg.write_allowlist = Some(json::parse(r#"{"prod":["allowed"]}"#).unwrap());
@@ -620,6 +621,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         })
     }

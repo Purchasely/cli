@@ -315,6 +315,7 @@ fn default_deps(program: Program) -> Deps {
         self_exe: std::env::current_exe().unwrap_or_default(),
         platform,
         stdout_tty: io::stdout().is_terminal(),
+        stdin_tty: false,
         columns,
     }
 }
@@ -617,6 +618,7 @@ mod tests {
             self_exe: PathBuf::new(),
             platform: "linux",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         };
         let code = run(vec!["boom".into(), "a".into()], deps);

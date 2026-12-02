@@ -520,6 +520,7 @@ mod tests {
             self_exe: PathBuf::from("/opt/homebrew/Cellar/purchasely/0.7.2/bin/purchasely"),
             platform: "darwin",
             stdout_tty: false,
+            stdin_tty: false,
             columns: None,
         })
     }

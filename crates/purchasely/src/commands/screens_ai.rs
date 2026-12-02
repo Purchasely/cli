@@ -400,6 +400,7 @@ fn leaf(name: &str, description: &str, write: bool) -> Command {
 pub fn register(program: &mut Command, rt: &mut Runtime) {
     for name in ["generate", "ai-edit", "copy", "generation-status"] {
         rt.taken.insert(format!("screens {name}"));
+        rt.oauth_commands.insert(format!("screens {name}"));
     }
     let mut generate_command = leaf(
         "generate",

@@ -273,10 +273,6 @@ fn dispatch(
             .iter()
             .position(|c| c.name == top)
             .is_some_and(|i| i >= builtin);
-        let surface = rt.surface(top, from_ext);
-        let credential = rt
-            .credential(&env, &surface)
-            .map_err(|m| CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec![m]))?;
         let identity = match &rt.d.ext {
             Some(ext) if ext.identity => rt.cfg.identity_email.as_deref().unwrap_or("-"),
             _ => "-",
@@ -286,10 +282,26 @@ fn dispatch(
         } else {
             ""
         };
+        // A browser-login command shows that login (no token, no hash), not the key it does not use.
+        let (surface, credential) = if rt.oauth_commands.contains(&path) {
+            // Demo mode reads no credential, as for a key.
+            let login = if demo.is_empty() && crate::core::oauth::load(&rt.d, &env).is_some() {
+                "browser"
+            } else {
+                "-"
+            };
+            ("oauth".to_owned(), format!("login={login}"))
+        } else {
+            let surface = rt.surface(top, from_ext);
+            let credential = rt
+                .credential(&env, &surface)
+                .map_err(|m| CliError::new(EXIT::GENERIC, "INTERNAL_ERROR", vec![m]))?;
+            let key = credential_display(&surface, credential.as_ref().map(|c| c.key.as_str()));
+            (surface, format!("key={key}"))
+        };
         rt.d.host.stderr(&format!(
-            "{} env={env} surface={surface} identity={identity} key={}{demo}\n",
-            rt.d.name,
-            credential_display(&surface, credential.as_ref().map(|c| c.key.as_str()))
+            "{} env={env} surface={surface} identity={identity} {credential}{demo}\n",
+            rt.d.name
         ));
     }
     (action.0)(parsed, rt)

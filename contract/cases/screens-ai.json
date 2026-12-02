@@ -70,7 +70,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=browser\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -110,12 +110,12 @@
             },
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
-                "result": null
+                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
               },
               {
                 "args": [
@@ -191,7 +191,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n{\"error\":{\"code\":\"UNAUTHORIZED\",\"messages\":[\"The browser login is not valid any more. Run `purchasely auth login --browser`.\"],\"status\":401}}\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=browser\n{\"error\":{\"code\":\"UNAUTHORIZED\",\"messages\":[\"The browser login is not valid any more. Run `purchasely auth login --browser`.\"],\"status\":401}}\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -231,12 +231,12 @@
             },
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
-                "result": null
+                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
               },
               {
                 "args": [
@@ -298,7 +298,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -314,11 +314,11 @@
             "before": {},
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
                 "result": null
               }
             ]
@@ -356,7 +356,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -372,11 +372,11 @@
             "before": {},
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
                 "result": null
               }
             ]
@@ -410,7 +410,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=-\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -426,11 +426,11 @@
             "before": {},
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
                 "result": null
               }
             ]
@@ -530,7 +530,7 @@
             "PURCHASELY_API_KEY": "",
             "PURCHASELY_DISABLE_AUTOUPDATE": "1"
           },
-          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "err": "purchasely env=prod surface=oauth identity=- login=browser\n",
           "execs": [],
           "ext": null,
           "files_after": {
@@ -570,12 +570,12 @@
             },
             "ops": [
               {
+                "op": "get",
                 "args": [
                   "purchasely-cli",
-                  "prod:management"
+                  "prod:oauth"
                 ],
-                "op": "get",
-                "result": null
+                "result": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
               },
               {
                 "args": [

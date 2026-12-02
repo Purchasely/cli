@@ -24,7 +24,8 @@ const MAX_WAIT_MINUTES: i64 = 30;
 const MAX_CONTENT: usize = 10_000;
 const MAX_TITLE: usize = 200;
 /// The `context` of a ticket: flag, key of the body.
-const CONTEXT: [(&str, &str); 5] = [
+const CONTEXT: [(&str, &str); 6] = [
+    ("audience", "audience_id"),
     ("screen", "screen_id"),
     ("placement", "placement_id"),
     ("flow", "flow_id"),
@@ -215,6 +216,72 @@ fn show_call(id: &str, after: Option<&str>) -> Call {
     }
 }
 
+/// Reads the conversation after `after` and follows `has_more` to the end. A page whose anchor does not
+/// move stops the loop: the server must never keep the CLI there.
+fn thread(api: &Api, id: &str, after: Option<&str>) -> Result<Value, CliError> {
+    let mut after = after.map(str::to_owned);
+    let mut all = api.send(&show_call(id, after.as_deref()))?;
+    while matches!(get(&all, "has_more"), Some(Value::Bool(true))) {
+        let next = anchor_of(&all);
+        if next.is_none() || next == after {
+            break;
+        }
+        after = next;
+        let mut page = api.send(&show_call(id, after.as_deref()))?;
+        let mut merged = messages(&all);
+        merged.extend(messages(&page));
+        if let Value::Object(fields) = &mut page {
+            fields.retain(|(k, _)| k != "messages");
+            fields.push(("messages".into(), Value::Array(merged)));
+        }
+        all = page;
+    }
+    Ok(all)
+}
+
+/// The operation id of a write: the one of `--operation-id` (a resume), else a new one.
+fn operation_id(p: &Parsed) -> Result<String, CliError> {
+    match p.opt("operation-id") {
+        Some(op) => {
+            let groups: Vec<usize> = op.split('-').map(str::len).collect();
+            if groups == [8, 4, 4, 4, 12] && op.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit())
+            {
+                Ok(op.to_owned())
+            } else {
+                Err(usage("--operation-id is a UUID."))
+            }
+        }
+        None if p.flag("dry-run") => Ok("<operation id>".into()),
+        None => Ok(uuid()),
+    }
+}
+
+/// Sends a write. Support saved it but could not start Percy (503 dispatch_failed): the same request again
+/// finishes the dispatch. Twice in a row, the error names the command that resumes with the same operation.
+fn send_write(
+    rt: &Runtime,
+    api: &Api,
+    env: &str,
+    call: &Call,
+    op: &str,
+    resume: &str,
+) -> Result<Value, CliError> {
+    let mut last = api.send(call);
+    if matches!(&last, Err(e) if e.code == "DISPATCH_FAILED") {
+        last = api.send(call);
+    }
+    last.map_err(|mut e| {
+        if e.code == "DISPATCH_FAILED" {
+            e.messages = vec![format!(
+                "Support saved the request but could not start the answer. Run `{} {resume} --env {env} --operation-id {op}` again with the same message and options to finish it.",
+                rt.d.name
+            )];
+            e.extra.insert("operation_id".into(), string(op));
+        }
+        e
+    })
+}
+
 /// What a human reads: the conversation line, then each message. Every text of the server is made safe.
 fn render(id: &str, answer: &Value, new: &[Value]) -> String {
     let conversation = get(answer, "conversation").cloned().unwrap_or(Value::Null);
@@ -311,7 +378,7 @@ fn wait(
         if deadline - rt.d.host.now() <= 0 {
             return Err(timeout());
         }
-        let answer = match api.send(&show_call(id, anchor.as_deref())) {
+        let answer = match thread(api, id, anchor.as_deref()) {
             Ok(answer) => answer,
             Err(e) if e.code == "TIMEOUT" => return Err(timeout()),
             Err(e) => return Err(e),
@@ -460,15 +527,9 @@ fn new(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         return Err(usage(format!("--title is 1 to {MAX_TITLE} characters.")));
     }
     let minutes = wait_minutes(p)?;
+    let op = operation_id(p)?;
     let mut fields = vec![
-        (
-            "operation_id".into(),
-            Value::from(if p.flag("dry-run") {
-                "<operation id>".into()
-            } else {
-                uuid()
-            }),
-        ),
+        ("operation_id".into(), string(&op)),
         ("title".into(), Value::from(title)),
         ("content".into(), Value::from(content)),
     ];
@@ -493,7 +554,7 @@ fn new(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         body: Some(Value::Object(fields)),
     };
     run(p, rt, true, &call, |rt, api, env| {
-        let answer = api.send(&call)?;
+        let answer = send_write(rt, api, env, &call, &op, "support new")?;
         let id = get(&answer, "conversation")
             .and_then(|c| text(c, "id"))
             .unwrap_or_default();
@@ -514,6 +575,7 @@ fn reply(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let id = conversation_id(p, "reply")?;
     let content = message_text(p, rt)?;
     let minutes = wait_minutes(p)?;
+    let op = operation_id(p)?;
     let call = Call {
         method: "POST",
         path: format!(
@@ -522,19 +584,12 @@ fn reply(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         ),
         template: "/portal/api/conversations/:id/messages",
         body: Some(Value::Object(vec![
-            (
-                "operation_id".into(),
-                Value::from(if p.flag("dry-run") {
-                    "<operation id>".into()
-                } else {
-                    uuid()
-                }),
-            ),
+            ("operation_id".into(), string(&op)),
             ("content".into(), Value::from(content)),
         ])),
     };
     run(p, rt, true, &call, |rt, api, env| {
-        let answer = api.send(&call)?;
+        let answer = send_write(rt, api, env, &call, &op, &format!("support reply {id}"))?;
         after_write(p, rt, api, env, &id, answer, minutes)
     })
 }
@@ -544,7 +599,7 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let minutes = wait_minutes(p)?;
     let call = show_call(&id, None);
     run(p, rt, false, &call, |rt, api, env| {
-        let answer = api.send(&call)?;
+        let answer = thread(api, &id, None)?;
         if !p.flag("wait") {
             return present(p, rt, env, &id, answer, None);
         }
@@ -568,6 +623,10 @@ fn leaf(name: &str, description: &str, write: bool, waits: bool) -> Command {
     if write {
         command.options.extend([
             OptionDef::value("--message <text>", "the text of the message"),
+            OptionDef::value(
+                "--operation-id <uuid>",
+                "resume a write that failed: the id that the error names (default: a new one)",
+            ),
             OptionDef::value(
                 "--message-file <path>",
                 "read the message from a file, or - for stdin (stdin is the default)",
@@ -632,6 +691,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
         OptionDef::value("--flow <id>", "the flow of the request"),
         OptionDef::value("--campaign <id>", "the campaign of the request"),
         OptionDef::value("--ab-test <id>", "the A/B test of the request"),
+        OptionDef::value("--audience <id>", "the audience of the request"),
     ]);
     new_command = new_command
         .after_help(format!("{AFTER_LOGIN}\nA write: it needs --env prod or --env staging, and --dry-run shows the requests. The context flags are sent with the ticket. The ticket reaches Percy first, then the team, as on the portal.\n{AFTER_WAIT}\nExample:\n  purchasely support new --env prod --app app_xxx --placement onboarding --message \"The paywall does not show\" --wait\n"))
@@ -1138,5 +1198,242 @@ mod tests {
         .unwrap_err();
         assert_eq!(e.exit, EXIT::USAGE);
         assert!(reqs.borrow().is_empty());
+    }
+
+    const TICKETS: &str = "support.purchasely.io/portal/api/tickets";
+    const REPLIES: &str = "support.purchasely.io/portal/api/conversations/c1/messages";
+
+    fn page(messages: &str, anchor: &str, more: bool) -> &'static str {
+        leak(conv("waiting_for_client", messages, anchor).replacen(
+            "\"anchor\"",
+            &format!("\"has_more\":{more},\"anchor\""),
+            1,
+        ))
+    }
+
+    #[test]
+    fn a_dispatch_failure_is_sent_again_once_with_the_same_operation() {
+        let (mut rt, reqs, _) = session(vec![
+            MINT,
+            (TICKETS, 503, r#"{"error":"dispatch_failed"}"#),
+            CREATED,
+        ]);
+        new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap();
+        let reqs = reqs.borrow();
+        let posts: Vec<_> = reqs
+            .iter()
+            .filter(|r| r.url.ends_with("/tickets"))
+            .collect();
+        assert_eq!(posts.len(), 2);
+        assert_eq!(body_of(posts[0]), body_of(posts[1]));
+    }
+
+    #[test]
+    fn a_second_dispatch_failure_names_the_command_that_resumes() {
+        let (mut rt, reqs, _) =
+            session(vec![MINT, (REPLIES, 503, r#"{"error":"dispatch_failed"}"#)]);
+        let e = reply(
+            &parsed(&["c1"], &[("env", "prod"), ("message", "hi")]),
+            &mut rt,
+        )
+        .unwrap_err();
+        assert_eq!(e.code, "DISPATCH_FAILED");
+        let sent = text(&body_of(reqs.borrow().last().unwrap()), "operation_id").unwrap();
+        assert!(
+            e.message().contains(&format!(
+                "purchasely support reply c1 --env prod --operation-id {sent}"
+            )),
+            "{e:?}"
+        );
+        assert!(!e.message().contains("auth login"));
+        assert_eq!(
+            reqs.borrow()
+                .iter()
+                .filter(|r| r.url.ends_with("/messages"))
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn an_operation_id_resumes_a_write_and_must_be_a_uuid() {
+        let op = "3f1c2a9e-0000-4000-8000-000000000000";
+        let (mut rt, reqs, _) = session(vec![MINT, CREATED]);
+        new(
+            &parsed(
+                &[],
+                &[("env", "prod"), ("message", "hi"), ("operation-id", op)],
+            ),
+            &mut rt,
+        )
+        .unwrap();
+        assert_eq!(
+            text(&body_of(&reqs.borrow()[1]), "operation_id").as_deref(),
+            Some(op)
+        );
+        for bad in ["x", "../../a", "3f1c2a9e-0000-4000-8000-00000000000g"] {
+            let e = reply(
+                &parsed(
+                    &["c1"],
+                    &[("env", "prod"), ("message", "hi"), ("operation-id", bad)],
+                ),
+                &mut rt,
+            )
+            .unwrap_err();
+            assert_eq!(e.exit, EXIT::USAGE, "{bad}");
+        }
+    }
+
+    #[test]
+    fn show_follows_has_more_to_the_end() {
+        let one = page(&msg("m1", "you", "a"), "m1", true);
+        let two = page(&msg("m2", "support", "b"), "m2", false);
+        let (mut rt, reqs, out) = session(vec![MINT, (SHOW, 200, one), (SHOW, 200, two)]);
+        show(&parsed(&["c1"], &[]), &mut rt).unwrap();
+        assert_eq!(
+            reqs.borrow().last().unwrap().url,
+            "https://support.purchasely.io/portal/api/conversations/c1?after=m1"
+        );
+        let v = json::parse(&out.borrow().concat()).unwrap();
+        let Some(Value::Array(all)) = get(&v, "messages") else {
+            panic!()
+        };
+        assert_eq!(all.len(), 2);
+        assert_eq!(text(&v, "anchor").as_deref(), Some("m2"));
+    }
+
+    #[test]
+    fn a_page_that_does_not_move_the_anchor_does_not_loop() {
+        let stuck = page(&msg("m1", "you", "a"), "m1", true);
+        let (mut rt, reqs, _) = session(vec![MINT, (SHOW, 200, stuck)]);
+        show(&parsed(&["c1"], &[]), &mut rt).unwrap();
+        assert_eq!(
+            reqs.borrow().iter().filter(|r| r.method == "GET").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn wait_drains_the_pages_of_a_poll() {
+        let start = page(&msg("m1", "you", "a"), "m1", false);
+        let p1 = page(&msg("m2", "you", "b"), "m2", true);
+        let p2 = page(&msg("m3", "percy", "c"), "m3", false);
+        let (mut rt, reqs, out) = session(vec![
+            MINT,
+            (SHOW, 200, start),
+            (SHOW, 200, p1),
+            (SHOW, 200, p2),
+        ]);
+        show(&parsed(&["c1"], &[("wait", "true")]), &mut rt).unwrap();
+        let polls: Vec<_> = reqs
+            .borrow()
+            .iter()
+            .filter(|r| r.method == "GET")
+            .map(|r| r.url.rsplit('=').next().unwrap().to_owned())
+            .collect();
+        assert_eq!(&polls[1..], ["m1", "m2"]);
+        let v = json::parse(&out.borrow().concat()).unwrap();
+        let Some(Value::Array(new)) = get(&v, "new_messages") else {
+            panic!()
+        };
+        assert_eq!(new.len(), 2);
+    }
+
+    fn failure(status: u16, body: &'static str, path: &'static str) -> CliError {
+        let (mut rt, _, _) = session(vec![MINT, (path, status, body)]);
+        if path == TICKETS {
+            new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err()
+        } else {
+            show(&parsed(&["c1"], &[]), &mut rt).unwrap_err()
+        }
+    }
+
+    #[test]
+    fn each_server_error_has_its_code_and_no_login_hint_for_an_outage() {
+        let e = failure(409, r#"{"error":"operation_conflict"}"#, TICKETS);
+        assert_eq!(e.code, "OPERATION_CONFLICT");
+        assert!(e.message().contains("--operation-id"), "{e:?}");
+        let e = failure(422, r#"{"error":"invalid_after"}"#, SHOW);
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::VALIDATION, "INVALID_AFTER")
+        );
+        let e = failure(
+            422,
+            r#"{"errors":["Title is too long","Unknown app"]}"#,
+            TICKETS,
+        );
+        assert_eq!(e.code, "VALIDATION_FAILED");
+        assert!(
+            e.message().contains("Title is too long; Unknown app"),
+            "{e:?}"
+        );
+        for name in ["backend_unavailable", "limiter_unavailable"] {
+            let body = leak(format!(r#"{{"error":"{name}"}}"#));
+            let e = failure(503, body, SHOW);
+            assert_eq!(e.code, "UNAVAILABLE");
+            assert!(
+                e.message().contains(name) && !e.message().contains("auth login"),
+                "{e:?}"
+            );
+        }
+        let e = failure(429, r#"{"error":"rate_limited"}"#, SHOW);
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::RATE_LIMITED, "RATE_LIMITED")
+        );
+    }
+
+    #[test]
+    fn each_mint_error_has_its_code() {
+        for (status, body, code, login) in [
+            (
+                403,
+                r#"{"error":"support_cli_disabled"}"#,
+                "SUPPORT_DISABLED",
+                false,
+            ),
+            (
+                403,
+                r#"{"error":"forbidden_client"}"#,
+                "FORBIDDEN_CLIENT",
+                false,
+            ),
+            (429, r#"{"error":"rate_limited"}"#, "RATE_LIMITED", false),
+            (
+                503,
+                r#"{"error":"rate_limit_unavailable"}"#,
+                "UNAVAILABLE",
+                false,
+            ),
+            (401, r#"{"error":"invalid_token"}"#, "UNAUTHORIZED", true),
+        ] {
+            let (mut rt, _, _) = session(vec![(
+                "api.purchasely.io/support/portal_token",
+                status,
+                body,
+            )]);
+            let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+            assert_eq!(e.code, code, "{status} {body}");
+            assert_eq!(e.message().contains("auth login"), login, "{e:?}");
+        }
+    }
+
+    #[test]
+    fn the_audience_goes_in_the_context() {
+        let (mut rt, reqs, _) = session(vec![MINT, CREATED]);
+        new(
+            &parsed(
+                &[],
+                &[("env", "prod"), ("message", "hi"), ("audience", "aud_1")],
+            ),
+            &mut rt,
+        )
+        .unwrap();
+        let body = body_of(&reqs.borrow()[1]);
+        assert_eq!(
+            text(get(&body, "context").unwrap(), "audience_id").as_deref(),
+            Some("aud_1")
+        );
     }
 }

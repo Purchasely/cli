@@ -139,12 +139,12 @@ impl<'a> Api<'a> {
                     oauth::login_hint(&self.ctx.borrow().d.name)
                 ),
             )),
-            status => Err(self.refusal(status, &body)),
+            status => Err(self.refusal(status, &body, retry_after(&response))),
         }
     }
 
     /// The error of a status that no command handles itself, for the mint and for Support_App alike.
-    fn refusal(&self, status: u16, body: &Value) -> CliError {
+    fn refusal(&self, status: u16, body: &Value, retry_after: Option<u64>) -> CliError {
         let name = text(body, "error").unwrap_or_default();
         let detail = match get(body, "errors") {
             Some(Value::Array(items)) => items
@@ -155,60 +155,79 @@ impl<'a> Api<'a> {
             _ => name.clone(),
         };
         let login = oauth::login_hint(&self.ctx.borrow().d.name);
-        match status {
-            403 if name == "insufficient_scope" => Self::fail(
-                403,
+        let (exit, code, message) = match (status, name.as_str()) {
+            (403, "insufficient_scope") => (
                 EXIT::FORBIDDEN,
                 "INSUFFICIENT_SCOPE",
                 format!(
                     "The browser login has no support consent. {login} Keep Support conversations checked."
                 ),
             ),
-            403 => Self::fail(
-                403,
+            (403, "support_cli_disabled") => (
+                EXIT::FORBIDDEN,
+                "SUPPORT_DISABLED",
+                "Support from the CLI is not enabled on this environment yet.".into(),
+            ),
+            (403, "forbidden_client") => (
+                EXIT::FORBIDDEN,
+                "FORBIDDEN_CLIENT",
+                "This browser login cannot open support conversations.".into(),
+            ),
+            (403, _) => (
                 EXIT::FORBIDDEN,
                 "FORBIDDEN",
                 format!("Support refused the request ({detail})."),
             ),
-            404 => Self::fail(
-                404,
-                EXIT::NOT_FOUND,
-                "NOT_FOUND",
-                "No such conversation.".into(),
-            ),
-            409 => Self::fail(
-                409,
+            (404, _) => (EXIT::NOT_FOUND, "NOT_FOUND", "No such conversation.".into()),
+            (409, _) => (
                 EXIT::GENERIC,
-                "CONFLICT",
-                "This operation id was already used with another content.".into(),
+                "OPERATION_CONFLICT",
+                "This operation id was already used with another content. Use another --operation-id, or none.".into(),
             ),
-            422 => Self::fail(
-                422,
+            (422, "invalid_after") => (
+                EXIT::VALIDATION,
+                "INVALID_AFTER",
+                "Support does not know the message that the CLI reads after.".into(),
+            ),
+            (422, _) => (
                 EXIT::VALIDATION,
                 "VALIDATION_FAILED",
                 format!("Support refused the content ({detail})."),
             ),
-            429 => Self::fail(
-                429,
-                EXIT::RATE_LIMITED,
-                "RATE_LIMITED",
-                "Support limits the calls. Wait, then try again.".into(),
+            (429, _) => {
+                let wait = retry_after
+                    .map(|s| format!(" Try again in {s} seconds."))
+                    .unwrap_or_default();
+                (
+                    EXIT::RATE_LIMITED,
+                    "RATE_LIMITED",
+                    format!("Support limits the calls.{wait}"),
+                )
+            }
+            (503, "dispatch_failed") => (
+                EXIT::GENERIC,
+                "DISPATCH_FAILED",
+                "Support saved the request but could not start the answer.".into(),
             ),
-            500..=599 => Self::fail(
-                status,
+            (500..=599, _) => (
                 EXIT::GENERIC,
                 "UNAVAILABLE",
                 format!(
                     "Support is not available now ({detail}). This is not a login problem: try again later."
                 ),
             ),
-            _ => Self::fail(
-                status,
+            _ => (
                 EXIT::GENERIC,
                 "HTTP_ERROR",
                 format!("Support answered HTTP {status}."),
             ),
+        };
+        let mut e = Self::fail(status, exit, code, message);
+        if let Some(s) = retry_after {
+            e.extra
+                .insert("retry_after".into(), Value::Number(s as f64));
         }
+        e
     }
 
     /// Sends the call with the support token: it mints one when there is none, and mints again once when
@@ -268,7 +287,15 @@ impl<'a> Api<'a> {
                     oauth::login_hint(&self.ctx.borrow().d.name)
                 ),
             )),
-            status => Err(self.refusal(status, &body)),
+            status => Err(self.refusal(status, &body, retry_after(&response))),
         }
     }
+}
+
+/// The `Retry-After` of an answer, in seconds.
+fn retry_after(r: &HttpResponse) -> Option<u64> {
+    r.headers
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case("retry-after"))
+        .and_then(|(_, v)| v.trim().parse().ok())
 }

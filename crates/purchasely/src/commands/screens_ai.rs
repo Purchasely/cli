@@ -151,6 +151,8 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
         answer = wait(rt, &client, &app, &env, answer)?;
     }
     let table = output::wants_table(&rt.d, p.opt("output"), p.opt("out"));
+    // A person scans the QR code: it prints as its lines after the table. A script keeps it in the JSON.
+    let qr = if table { take_qr(&mut answer) } else { None };
     output::emit(
         &rt.d,
         &answer,
@@ -162,7 +164,23 @@ fn run(p: &Parsed, rt: &mut Runtime, call: Call) -> Result<(), CliError> {
             width: rt.d.columns.unwrap_or(120) as usize,
             ..EmitOptions::default()
         },
-    )
+    )?;
+    if let Some(qr) = qr {
+        rt.d.host.stdout(&format!("{qr}\n"));
+    }
+    Ok(())
+}
+
+/// Removes `preview_qr` from the run and returns it.
+fn take_qr(answer: &mut Value) -> Option<String> {
+    let Value::Object(root) = answer else {
+        return None;
+    };
+    let (_, Value::Object(run)) = root.iter_mut().find(|(k, _)| k == "screen_generation")? else {
+        return None;
+    };
+    let at = run.iter().position(|(k, _)| k == "preview_qr")?;
+    run.remove(at).1.as_str()
 }
 
 /// Reads the run until it ends: after `check_again_in_seconds` when the Backend gives it, else every 3 s.
@@ -713,6 +731,33 @@ mod tests {
         assert!(reqs[2].timeout_ms <= 5_000, "{}", reqs[2].timeout_ms);
         // A completion that comes back before the time is out counts.
         assert!(out.borrow().concat().contains("pres_9"));
+    }
+
+    const WITH_QR: Answer = (
+        "screens_generation_status",
+        200,
+        r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"completed\",\"screen_id\":\"pres_9\",\"preview_url\":\"https://p.test/x\",\"preview_qr\":\"QR_TOP\\nQR_BOTTOM\"}}"}]}}"#,
+    );
+
+    #[test]
+    fn a_person_gets_the_qr_code_as_lines_and_a_script_gets_it_in_the_json() {
+        let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
+        login(&rt);
+        let mut opts = generate_opts();
+        opts.push(("output", "table"));
+        generate(&parsed(&[], &opts), &mut rt).unwrap();
+        let table = out.borrow().concat();
+        assert!(table.contains("QR_TOP\nQR_BOTTOM\n"), "{table}");
+        assert!(!table.contains("preview_qr"), "{table}");
+
+        let (mut rt, _, _, out) = runtime_with(&[], None, vec![INIT, STARTED, WITH_QR]);
+        login(&rt);
+        generate(&parsed(&[], &generate_opts()), &mut rt).unwrap();
+        let json = out.borrow().concat();
+        assert!(
+            json.contains(r#""preview_qr": "QR_TOP\nQR_BOTTOM""#),
+            "{json}"
+        );
     }
 
     #[test]

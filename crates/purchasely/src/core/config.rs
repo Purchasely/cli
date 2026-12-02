@@ -20,6 +20,15 @@ pub fn read_json(file: impl AsRef<Path>, fallback: Value) -> Value {
         .and_then(|s| json::parse(&s).ok())
         .unwrap_or(fallback)
 }
+/// The file that a write changes: the target of a symlink (a dotfiles repo), else the path itself.
+pub fn resolve_target(file: &Path) -> io::Result<PathBuf> {
+    if fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
+        let dir = file.parent().unwrap_or(Path::new("."));
+        fs::canonicalize(file).or_else(|_| fs::read_link(file).map(|t| dir.join(t)))
+    } else {
+        Ok(file.to_path_buf())
+    }
+}
 pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()> {
     let file = file.as_ref();
     let dir = file.parent().unwrap_or(Path::new("."));
@@ -33,20 +42,32 @@ pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()
         json::stringify_pretty(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?
     );
-    // A symlinked file (a dotfiles repo) is written at its target: the rename must not replace the link.
-    let target = if fs::symlink_metadata(file).is_ok_and(|m| m.file_type().is_symlink()) {
-        fs::canonicalize(file).or_else(|_| fs::read_link(file).map(|t| dir.join(t)))?
-    } else {
-        file.to_path_buf()
-    };
-    // A temp file next to the target, then a rename: a reader sees the old file or the new one, never part.
+    // A symlinked file is written at its target: the rename must not replace the link.
+    let target = resolve_target(file)?;
+    // A new temp file next to the target, then a rename: a reader sees the old file or the new one, never
+    // part. Its name is random and create_new refuses an existing file: no planted file is reused.
     let target_dir = target.parent().unwrap_or(dir);
     let name = target.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = target_dir.join(format!(".{name}.{}.tmp", std::process::id()));
-    let mut opts = fs::OpenOptions::new();
-    opts.create(true).truncate(true).write(true).mode(0o600);
+    let (tmp, mut f) = {
+        let mut tries = 0;
+        loop {
+            let mut r = [0u8; 8];
+            getrandom::fill(&mut r).map_err(|e| io::Error::other(e.to_string()))?;
+            let suffix: String = r.iter().map(|b| format!("{b:02x}")).collect();
+            let tmp = target_dir.join(format!(".{name}.{}.{suffix}.tmp", std::process::id()));
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&tmp)
+            {
+                Ok(f) => break (tmp, f),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 3 => tries += 1,
+                Err(e) => return Err(e),
+            }
+        }
+    };
     use std::io::Write;
-    let mut f = opts.open(&tmp)?;
     let written = f
         .write_all(data.as_bytes())
         .and_then(|()| f.set_permissions(fs::Permissions::from_mode(0o600)))
@@ -107,5 +128,31 @@ mod tests {
             credentials_path("/tmp/x").to_string_lossy(),
             "/tmp/x/credentials.json"
         );
+    }
+
+    #[cfg(test)]
+    mod temp_file_tests {
+        use super::*;
+        use std::os::unix::fs::MetadataExt;
+
+        #[test]
+        fn a_planted_temp_file_is_not_reused_and_the_new_file_is_0600() {
+            let dir = std::env::temp_dir().join(format!("secret-tmp-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            // A file at the old fixed temp name, open to everyone.
+            let planted = dir.join(format!(".credentials.json.{}.tmp", std::process::id()));
+            fs::write(&planted, "planted").unwrap();
+            fs::set_permissions(&planted, fs::Permissions::from_mode(0o666)).unwrap();
+            let file = credentials_path(&dir);
+            write_secret_json(&file, &Value::Object(vec![])).unwrap();
+            assert_eq!(
+                fs::read_to_string(&planted).unwrap(),
+                "planted",
+                "the planted file is left alone"
+            );
+            assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o600);
+            let _ = fs::remove_dir_all(dir);
+        }
     }
 }

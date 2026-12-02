@@ -6,6 +6,7 @@ use crate::{
         credentials::{credential_display, hint, remove_credential, store_credential, what},
         errors::{CliError, EXIT, usage},
         json::Value,
+        oauth,
         runtime::{Runtime, add_globals},
     },
 };
@@ -19,6 +20,23 @@ fn json_output(rt: &Runtime, value: Value) {
 
 fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
+    if p.flag("browser") {
+        let (tokens, source) = oauth::login(rt, &env)?;
+        json_output(
+            rt,
+            Value::Object(vec![
+                ("stored".into(), Value::Bool(true)),
+                ("env".into(), Value::from(env)),
+                ("surface".into(), Value::from(oauth::SURFACE.to_owned())),
+                ("source".into(), Value::from(source.to_owned())),
+                (
+                    "expires_at".into(),
+                    Value::from(crate::core::time::iso_datetime(tokens.expires_at)),
+                ),
+            ]),
+        );
+        return Ok(());
+    }
     let identity =
         rt.d.ext
             .as_ref()
@@ -117,7 +135,8 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let credential = rt
         .credential(&env, "management")
         .map_err(|message| CliError::new(EXIT::GENERIC, "CREDENTIAL_READ_FAILED", vec![message]))?;
-    let Some(credential) = credential else {
+    let browser = oauth::status(&rt.d, &env);
+    if credential.is_none() && browser == Value::Null {
         return Err(CliError::new(
             EXIT::AUTH,
             "UNAUTHORIZED",
@@ -127,7 +146,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
                 hint("management", &rt.d.name).unwrap_or_default()
             )],
         ));
-    };
+    }
     let identity = if rt
         .d
         .ext
@@ -147,12 +166,20 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         Value::Object(vec![
             ("env".into(), Value::from(env)),
             ("surface".into(), Value::from("management".to_owned())),
-            ("source".into(), Value::from(credential.source.to_owned())),
+            (
+                "source".into(),
+                credential
+                    .as_ref()
+                    .map_or(Value::Null, |c| Value::from(c.source.to_owned())),
+            ),
             (
                 "key".into(),
-                Value::from(credential_display("management", Some(&credential.key))),
+                credential.as_ref().map_or(Value::Null, |c| {
+                    Value::from(credential_display("management", Some(&c.key)))
+                }),
             ),
             ("identity".into(), identity),
+            ("oauth".into(), browser),
         ]),
     );
     Ok(())
@@ -163,6 +190,7 @@ fn logout(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     remove_credential(&rt.d, &env, "management").map_err(|message| {
         CliError::new(EXIT::GENERIC, "CREDENTIAL_REMOVE_FAILED", vec![message])
     })?;
+    oauth::remove(&rt.d, &env)?;
     json_output(
         rt,
         Value::Object(vec![
@@ -196,18 +224,70 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
             "your email, sent in the User-Agent",
         ));
     }
-    login_command = login_command.after_help("\nThe key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.\n");
+    login_command.options.push(OptionDef::boolean(
+        "--browser",
+        "log in with the browser instead of a key (for screens generate, ai-edit, copy)",
+    ));
+    login_command = login_command.after_help("\nThe key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.\n\n--browser opens the login page of Purchasely in the browser (the address is also printed on stderr) and waits\n5 minutes for the answer on 127.0.0.1. You choose the apps and the permissions there. The tokens go to the\nkeychain, or to the credentials file without a keychain. The key login stays for the other commands.\n");
     login_command = login_command.action(login);
     let mut status_command =
         Command::new("status").description("Show where the credential comes from");
     add_globals(&mut status_command);
-    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity. Exit 3 when there is no key.\n");
+    status_command = status_command.after_help("\nPrints the source of the credential (env, keychain or file), its last 4 characters and the identity.\noauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no key\nand no browser login.\n");
     status_command = status_command.action(status);
     let mut logout_command = Command::new("logout").description("Delete the stored credential");
     add_globals(&mut logout_command);
-    logout_command = logout_command.after_help("\nDeletes the key stored in the keychain or in the file. A key in the environment is not touched.\n");
+    logout_command = logout_command.after_help("\nDeletes the key and the browser login stored in the keychain or in the file. A key in the environment is not\ntouched. The browser login is not revoked on the server: it ends with its tokens.\n");
     logout_command = logout_command.action(logout);
     auth.commands
         .extend([login_command, status_command, logout_command]);
     program.commands.push(auth);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{
+        app::testkit::runtime,
+        oauth::{Tokens, load, save},
+    };
+
+    fn browser_login(rt: &Runtime) {
+        save(
+            &rt.d,
+            "prod",
+            &Tokens {
+                access_token: "at_secret".into(),
+                refresh_token: "rt_secret".into(),
+                expires_at: 0,
+                client_id: "cid".into(),
+                redirect_uri: "http://127.0.0.1:5555/callback".into(),
+            },
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn status_shows_the_key_and_the_browser_login_without_tokens() {
+        let (mut rt, _, out) = runtime(&[], None);
+        browser_login(&rt);
+        status(&Parsed::default(), &mut rt).unwrap();
+        let out = out.borrow().concat();
+        assert!(
+            out.contains(r#""source":"env""#)
+                && out.contains(
+                    r#""oauth":{"source":"file","expires_at":"1970-01-01T00:00:00.000Z"}"#
+                ),
+            "{out}"
+        );
+        assert!(!out.contains("at_secret") && !out.contains("rt_secret"));
+    }
+
+    #[test]
+    fn logout_removes_the_browser_login_too() {
+        let (mut rt, _, _) = runtime(&[], None);
+        browser_login(&rt);
+        logout(&Parsed::default(), &mut rt).unwrap();
+        assert!(load(&rt.d, "prod").is_none());
+    }
 }

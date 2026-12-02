@@ -1236,9 +1236,14 @@ Options:
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
   --api-key <key>    the key (visible in the shell history: prefer the prompt or stdin)
+  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy)
   -h, --help         display help for command
 
 The key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.
+
+--browser opens the login page of Purchasely in the browser (the address is also printed on stderr) and waits
+5 minutes for the answer on 127.0.0.1. You choose the apps and the permissions there. The tokens go to the
+keychain, or to the credentials file without a keychain. The key login stays for the other commands.
 ```
 
 ### `purchasely auth logout`
@@ -1261,7 +1266,8 @@ Options:
   --out <file>       write the JSON output to a file, or - for stdout
   -h, --help         display help for command
 
-Deletes the key stored in the keychain or in the file. A key in the environment is not touched.
+Deletes the key and the browser login stored in the keychain or in the file. A key in the environment is not
+touched. The browser login is not revoked on the server: it ends with its tokens.
 ```
 
 ### `purchasely auth status`
@@ -1284,7 +1290,9 @@ Options:
   --out <file>       write the JSON output to a file, or - for stdout
   -h, --help         display help for command
 
-Prints the source of the credential (env, keychain or file), its last 4 characters and the identity. Exit 3 when there is no key.
+Prints the source of the credential (env, keychain or file), its last 4 characters and the identity.
+oauth is the browser login: its source and the end of its access token, or null. Exit 3 when there is no key
+and no browser login.
 ```
 
 ## campaigns
@@ -6443,19 +6451,105 @@ Usage: purchasely screens [options] [command]
 Management API: screens
 
 Options:
-  -h, --help              display help for command
+  -h, --help                            display help for command
 
 Commands:
-  list [options]          List screens
-  create [options]        Create a screen
-  get [options]           Get a screen
-  delete [options]        Discard a screen
-  duplicate [options]     Duplicate a screen
-  make-default [options]  Set the default screen
-  publish [options]       Publish a screen draft
-  update-draft [options]  Update a screen draft
-  validate [options]      Validate a screen draft
-  help [command]          display help for command
+  list [options]                        List screens
+  create [options]                      Create a screen
+  get [options]                         Get a screen
+  delete [options]                      Discard a screen
+  duplicate [options]                   Duplicate a screen
+  make-default [options]                Set the default screen
+  publish [options]                     Publish a screen draft
+  update-draft [options]                Update a screen draft
+  validate [options]                    Validate a screen draft
+  generate [options]                    Generate a new screen with AI from a brief
+  ai-edit [options] <screen_id>         Edit the draft of a screen with AI
+  copy [options]                        Copy a screen from screenshots with AI
+  generation-status [options] <run_id>  Read a run of screens generate, ai-edit or copy
+  help [command]                        display help for command
+```
+
+### `purchasely screens ai-edit`
+
+```text
+Usage: purchasely screens ai-edit [options] <screen_id>
+
+Edit the draft of a screen with AI
+
+Arguments:
+  screen_id                screen public id
+
+Options:
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
+  --env <env>              prod or staging. Mandatory for writes
+  --dry-run                print the request without sending it
+  --yes                    accept the confirmation prompt of a risky change
+  --reason <text>          why you run this command (sent in the User-Agent)
+  --rate <n>               requests per second, lower than the default
+  --i-asked-backend        allow a rate above the hard cap
+  --out <file>             write the JSON output to a file, or - for stdout
+  --app <app_id>           application public id. Without it: PURCHASELY_APP, .purchasely.json, then
+                           `apps use`
+  --no-wait                print the run at once, do not wait for its end
+  --idempotency-key <key>  a key unique to this request: the same key never starts a second run
+  --prompt <text>          what to change: texts, colors, layout, elements
+  -h, --help               display help for command
+
+Needs the browser login (`purchasely auth login --browser`): the Management API key does not reach the AI tools.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+
+Only the draft changes: the published screen stays as it is until screens publish.
+Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
+screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
+screens generation-status. The screen is a draft: nothing is published.
+
+Example:
+  purchasely screens ai-edit pres_xxx --app app_xxx --env staging --prompt "Make the button green"
+```
+
+### `purchasely screens copy`
+
+```text
+Usage: purchasely screens copy [options]
+
+Copy a screen from screenshots with AI
+
+Options:
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
+  --env <env>              prod or staging. Mandatory for writes
+  --dry-run                print the request without sending it
+  --yes                    accept the confirmation prompt of a risky change
+  --reason <text>          why you run this command (sent in the User-Agent)
+  --rate <n>               requests per second, lower than the default
+  --i-asked-backend        allow a rate above the hard cap
+  --out <file>             write the JSON output to a file, or - for stdout
+  --app <app_id>           application public id. Without it: PURCHASELY_APP, .purchasely.json, then
+                           `apps use`
+  --no-wait                print the run at once, do not wait for its end
+  --idempotency-key <key>  a key unique to this request: the same key never starts a second run
+  --screenshot <url>       https URL of a screenshot, in order (repeat it, at most 10)
+  --mode <mode>            identical keeps the look; adapted redraws it with the colors and fonts of
+                           the app (choices: "identical", "adapted")
+  --message <text>         what to change or keep in the copy
+  --name <name>            the name of the screen in the Console (default: "New screen")
+  -h, --help               display help for command
+
+Needs the browser login (`purchasely auth login --browser`): the Management API key does not reach the AI tools.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+
+Each screenshot is an https URL that the AI service reads. A local file must be uploaded first.
+Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
+screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
+screens generation-status. The screen is a draft: nothing is published.
+
+Example:
+  purchasely screens copy --app app_xxx --env staging --mode adapted \
+    --screenshot https://example.com/top.png --screenshot https://example.com/bottom.png
 ```
 
 ### `purchasely screens create`
@@ -6581,6 +6675,85 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Example:
   purchasely screens duplicate --app app_xxx --id <id> --env prod
+```
+
+### `purchasely screens generate`
+
+```text
+Usage: purchasely screens generate [options]
+
+Generate a new screen with AI from a brief
+
+Options:
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
+  --env <env>              prod or staging. Mandatory for writes
+  --dry-run                print the request without sending it
+  --yes                    accept the confirmation prompt of a risky change
+  --reason <text>          why you run this command (sent in the User-Agent)
+  --rate <n>               requests per second, lower than the default
+  --i-asked-backend        allow a rate above the hard cap
+  --out <file>             write the JSON output to a file, or - for stdout
+  --app <app_id>           application public id. Without it: PURCHASELY_APP, .purchasely.json, then
+                           `apps use`
+  --no-wait                print the run at once, do not wait for its end
+  --idempotency-key <key>  a key unique to this request: the same key never starts a second run
+  --brief <text>           what the screen is for: purpose, audience, offers, tone, copy to keep
+  --brief-file <path>      read the brief from a file, or - for stdin
+  --layout <layout>        how the screen is laid out (choices: "sticky_bottom", "scroll",
+                           "fill_height", "header_sticky")
+  --display-mode <mode>    how the screen is presented (choices: "full_screen", "push", "modal",
+                           "drawer", "popin", "inline_paywall")
+  --name <name>            the name of the screen in the Console (default: "New screen")
+  -h, --help               display help for command
+
+Needs the browser login (`purchasely auth login --browser`): the Management API key does not reach the AI tools.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+
+Without --layout or --display-mode the Backend starts nothing and answers NEEDS_CHOICE.
+Waits until the run ends (progress on stderr, at most 10 minutes), then prints the run: its id, the
+screen id, the console link and a preview link. --no-wait prints the run id at once: read it later with
+screens generation-status. The screen is a draft: nothing is published.
+
+Example:
+  purchasely screens generate --app app_xxx --env staging --layout scroll --display-mode full_screen \
+    --name "Spring sale" --brief "A spring sale paywall with a yearly plan first"
+```
+
+### `purchasely screens generation-status`
+
+```text
+Usage: purchasely screens generation-status [options] <run_id>
+
+Read a run of screens generate, ai-edit or copy
+
+Arguments:
+  run_id             run id printed by generate, ai-edit or copy
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  -h, --help         display help for command
+
+Needs the browser login (`purchasely auth login --browser`): the Management API key does not reach the AI tools.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+
+Prints the run once: pending or running, completed with the screen id and a preview link, or failed
+with the reason.
+
+Example:
+  purchasely screens generation-status run_xxx --app app_xxx
 ```
 
 ### `purchasely screens get`

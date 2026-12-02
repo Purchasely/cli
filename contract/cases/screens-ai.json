@@ -1,0 +1,615 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "generate",
+            "--app",
+            "app_1",
+            "--env",
+            "prod",
+            "--brief",
+            "A spring sale paywall",
+            "--layout",
+            "scroll",
+            "--display-mode",
+            "full_screen",
+            "--no-wait"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"purchasely\",\"version\":\"9.9.9\"}}}",
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer at_SECRET_TOKEN",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens generate; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-03-26\"}}"
+              },
+              "url": "https://api.purchasely.io/mcp/client"
+            },
+            {
+              "at": 1700000001250,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"screens_generate\",\"arguments\":{\"application_id\":\"app_1\",\"brief\":\"A spring sale paywall\",\"layout\":\"scroll\",\"display_mode\":\"full_screen\"}}}",
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer at_SECRET_TOKEN",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens generate; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"screen_generation\\\":{\\\"id\\\":\\\"run_1\\\",\\\"kind\\\":\\\"creation\\\",\\\"status\\\":\\\"pending\\\",\\\"check_again_in_seconds\\\":30}}\"}],\"isError\":false}}"
+              },
+              "url": "https://api.purchasely.io/mcp/client"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030323530302c226e6578745f77726974655f6174223a313730303030303030373030302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-596e4b620d42.limiter.json",
+                "text": "{\"next_at\":1700000002500,\"next_write_at\":1700000007000,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22353936653462363230643432222c226d6574686f64223a22504f5354222c2270617468223a222f6d63702f636c69656e74222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2238663266633935622d333362352d346563662d623238622d356362306661613834363230227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22353936653462363230643432222c226d6574686f64223a22504f5354222c2270617468223a222f6d63702f636c69656e74222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2263303232323036322d613065622d343235622d393635362d313232376439613065373261227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"596e4b620d42\",\"method\":\"POST\",\"path\":\"/mcp/client\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"596e4b620d42\",\"method\":\"POST\",\"path\":\"/mcp/client\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "before": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              },
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "op": "get",
+                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "{\n  \"screen_generation\": {\n    \"id\": \"run_1\",\n    \"kind\": \"creation\",\n    \"status\": \"pending\",\n    \"check_again_in_seconds\": 30\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000001250,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "screens-ai::screens generate with the browser login > sends the token in the Authorization header only, never on stdout or stderr"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "generate",
+            "--app",
+            "app_1",
+            "--env",
+            "prod",
+            "--brief",
+            "A spring sale paywall",
+            "--layout",
+            "scroll",
+            "--display-mode",
+            "full_screen",
+            "--no-wait"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"purchasely\",\"version\":\"9.9.9\"}}}",
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer at_SECRET_TOKEN",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens generate; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 401,
+                "text": "{\"error\":\"Unauthorized\"}"
+              },
+              "url": "https://api.purchasely.io/mcp/client"
+            }
+          ],
+          "code": 3,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n{\"error\":{\"code\":\"UNAUTHORIZED\",\"messages\":[\"The browser login is not valid any more. Run `purchasely auth login --browser`.\"],\"status\":401}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-596e4b620d42.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22353936653462363230643432222c226d6574686f64223a22504f5354222c2270617468223a222f6d63702f636c69656e74222c22737461747573223a3430312c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2261353436346635372d326263632d343765382d623032652d336561353763666236633034227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"596e4b620d42\",\"method\":\"POST\",\"path\":\"/mcp/client\",\"status\":401,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "before": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              },
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "op": "get",
+                "result": "{\"access_token\":\"at_SECRET_TOKEN\",\"refresh_token\":\"rt_SECRET_REFRESH\",\"expires_at\":1800000000000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "screens-ai::screens generate with the browser login > a 401 tells to log in with the browser again"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "copy",
+            "--app",
+            "app_1",
+            "--env",
+            "prod",
+            "--mode",
+            "adapted",
+            "--screenshot",
+            "https://x.test/top.png",
+            "--screenshot",
+            "https://x.test/bottom.png",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_copy\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"screenshots\": [\n          \"https://x.test/top.png\",\n          \"https://x.test/bottom.png\"\n        ],\n        \"mode\": \"adapted\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "ai-edit",
+            "pres_1",
+            "--app",
+            "app_1",
+            "--env",
+            "prod",
+            "--prompt",
+            "Make the button green",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_edit\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"pres_1\",\n        \"instruction\": \"Make the button green\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "generation-status",
+            "run_1",
+            "--app",
+            "app_1",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_generation_status\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"run_1\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "screens-ai::the AI screen commands parse their options > --dry-run prints the tool call and sends nothing"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "generation-status",
+            "run_1",
+            "--app",
+            "app_1"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": "grant_type=refresh_token&refresh_token=rt_OLD&client_id=cid",
+              "headers": {
+                "Accept": "application/json",
+                "Content-Type": "application/x-www-form-urlencoded"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"access_token\":\"at_NEW\",\"refresh_token\":\"rt_NEW\",\"token_type\":\"Bearer\",\"scope\":\"experiences.screens:view\",\"expires_in\":43200}"
+              },
+              "url": "https://api.purchasely.io/oauth/client/token"
+            },
+            {
+              "at": 1700000000000,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"purchasely\",\"version\":\"9.9.9\"}}}",
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer at_NEW",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens generation-status; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-03-26\"}}"
+              },
+              "url": "https://api.purchasely.io/mcp/client"
+            },
+            {
+              "at": 1700000001250,
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"screens_generation_status\",\"arguments\":{\"application_id\":\"app_1\",\"id\":\"run_1\"}}}",
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer at_NEW",
+                "Content-Type": "application/json",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens generation-status; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "POST",
+              "refuse_redirect": true,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"screen_generation\\\":{\\\"id\\\":\\\"run_1\\\",\\\"status\\\":\\\"running\\\",\\\"check_again_in_seconds\\\":30}}\"}]}}"
+              },
+              "url": "https://api.purchasely.io/mcp/client"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=-\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030323530302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-f3c357e8356c.limiter.json",
+                "text": "{\"next_at\":1700000002500,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22663363333537653833353663222c226d6574686f64223a22504f5354222c2270617468223a222f6d63702f636c69656e74222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2238613937643565622d393035332d346361622d396139302d313230313763633338316436227d0a7b227473223a22323032332d31312d31345432323a31333a32312e3235305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22663363333537653833353663222c226d6574686f64223a22504f5354222c2270617468223a222f6d63702f636c69656e74222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2239653930373933392d646465342d343537652d623665352d356139336462663037633461227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"f3c357e8356c\",\"method\":\"POST\",\"path\":\"/mcp/client\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n{\"ts\":\"2023-11-14T22:13:21.250Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"f3c357e8356c\",\"method\":\"POST\",\"path\":\"/mcp/client\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID2>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_NEW\",\"refresh_token\":\"rt_NEW\",\"expires_at\":1768521600000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "before": {
+              "purchasely-cli/prod:oauth": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+            },
+            "ops": [
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:management"
+                ],
+                "op": "get",
+                "result": null
+              },
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "op": "get",
+                "result": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+              },
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth"
+                ],
+                "op": "get",
+                "result": "{\"access_token\":\"at_OLD\",\"refresh_token\":\"rt_OLD\",\"expires_at\":1768480200000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+              },
+              {
+                "args": [
+                  "purchasely-cli",
+                  "prod:oauth",
+                  "{\"access_token\":\"at_NEW\",\"refresh_token\":\"rt_NEW\",\"expires_at\":1768521600000,\"client_id\":\"cid\",\"redirect_uri\":\"http://127.0.0.1:5555/callback\"}"
+                ],
+                "op": "set",
+                "result": null
+              }
+            ]
+          },
+          "name": "purchasely",
+          "out": "{\n  \"screen_generation\": {\n    \"id\": \"run_1\",\n    \"status\": \"running\",\n    \"check_again_in_seconds\": 30\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000001250,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "screens-ai::the browser login is refreshed before the first MCP call > stores the rotated tokens in the keychain and sends the new access token"
+    }
+  ]
+}

@@ -271,7 +271,8 @@ fn operation_id(p: &Parsed) -> Result<String, CliError> {
 }
 
 /// Sends a write. Support saved it but could not start Percy (503 dispatch_failed): the same request again
-/// finishes the dispatch. Twice in a row, the error names the command that resumes with the same operation.
+/// finishes the dispatch. When the outcome is known to be saved, or cannot be known (no answer, a 5xx), the
+/// error keeps its code and names the command that resumes with the same operation id.
 fn send_write(
     rt: &Runtime,
     api: &Api,
@@ -280,20 +281,47 @@ fn send_write(
     op: &str,
     resume: &str,
 ) -> Result<Value, CliError> {
-    let mut last = api.send(call);
-    if matches!(&last, Err(e) if e.code == "DISPATCH_FAILED") {
-        last = api.send(call);
+    let mut committed = false;
+    let mut result = api.send(call);
+    if matches!(&result, Err(e) if e.code == "DISPATCH_FAILED") {
+        committed = true;
+        result = api.send(call);
     }
-    last.map_err(|mut e| {
-        if e.code == "DISPATCH_FAILED" {
-            e.messages = vec![format!(
-                "Support saved the request but could not start the answer. Run `{} {resume} --env {env} --operation-id {op}` again with the same message and options to finish it.",
+    result.map_err(|mut e| {
+        let dispatch = e.code == "DISPATCH_FAILED";
+        let ambiguous = matches!(
+            e.code.as_str(),
+            "NETWORK_ERROR" | "UNAVAILABLE" | "TIMEOUT" | "BAD_RESPONSE"
+        );
+        if committed || dispatch || ambiguous {
+            let known = if committed || dispatch {
+                "Support saved the request."
+            } else {
+                "Support may or may not have saved the request."
+            };
+            let mut messages = if dispatch { vec![] } else { e.messages.clone() };
+            messages.push(format!(
+                "{known} Run `{} {resume} --env {env} --operation-id {op}` again with the same message and options to finish it.",
                 rt.d.name
-            )];
+            ));
+            e.messages = messages;
             e.extra.insert("operation_id".into(), string(op));
         }
         e
     })
+}
+
+/// The request went through: a failure of the follow-up keeps its code and names the conversation and a
+/// read-only command to continue with.
+fn recover(rt: &Runtime, mut e: CliError, env: &str, id: &str) -> CliError {
+    if !e.extra.contains_key("conversation_id") {
+        e.extra.insert("conversation_id".into(), string(id));
+        e.messages.push(format!(
+            "The request was sent. Read the conversation with `{} support show {id} --wait --env {env}`.",
+            rt.d.name
+        ));
+    }
+    e
 }
 
 /// What a human reads: the conversation line, then each message. Every text of the server is made safe.
@@ -542,7 +570,8 @@ fn after_write(
     if let Some(m) = get(&answer, "message").and_then(|m| text(m, "id")) {
         seen.insert(m);
     }
-    let waited = wait(rt, api, env, id, anchor_of(&answer), seen, minutes)?;
+    let waited = wait(rt, api, env, id, anchor_of(&answer), seen, minutes)
+        .map_err(|e| recover(rt, e, env, id))?;
     present(p, rt, env, id, answer, Some(waited))
 }
 
@@ -594,6 +623,14 @@ fn new(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         let id = get(&answer, "conversation")
             .and_then(|c| text(c, "id"))
             .unwrap_or_default();
+        // The id comes from the server and goes in a path and on stderr: the same alphabet as an id we take.
+        if token(&id, "id").is_err() {
+            return Err(CliError::new(
+                EXIT::GENERIC,
+                "BAD_RESPONSE",
+                vec!["Support answered with a conversation id that the CLI does not accept. The ticket may exist: run `support` to find it.".into()],
+            ));
+        }
         after_write(p, rt, api, env, &id, answer, minutes)
     })
 }
@@ -1609,5 +1646,87 @@ mod tests {
                 .contains("auth login --browser --support --env prod"),
             "{e:?}"
         );
+    }
+
+    #[test]
+    fn a_created_id_with_controls_is_refused_before_it_is_printed_or_used() {
+        let (mut rt, reqs, _) = session(vec![
+            MINT,
+            (
+                TICKETS,
+                201,
+                r#"{"conversation":{"id":"x\u001b]0;pwned\u0007"},"message":{"id":"m1"},"anchor":"m1"}"#,
+            ),
+        ]);
+        let e = new(&parsed(&[], &wait_opts()), &mut rt).unwrap_err();
+        assert_eq!(e.code, "BAD_RESPONSE");
+        assert!(
+            !e.to_json().contains('\u{1b}') && !e.message().contains('\u{1b}'),
+            "{e:?}"
+        );
+        // No poll on that id.
+        assert_eq!(
+            reqs.borrow().iter().filter(|r| r.method == "GET").count(),
+            0
+        );
+    }
+
+    fn resume_of(e: &CliError, op: &str) {
+        assert!(
+            e.message().contains(&format!("--operation-id {op}")),
+            "{e:?}"
+        );
+        assert_eq!(e.extra.get("operation_id"), Some(&string(op)));
+    }
+
+    #[test]
+    fn a_dispatch_failure_then_a_429_or_a_network_error_keeps_the_recovery() {
+        for (status, body, code) in [
+            (429, r#"{"error":"rate_limited"}"#, "RATE_LIMITED"),
+            (0, "", "NETWORK_ERROR"),
+        ] {
+            let (mut rt, reqs, _) = session(vec![
+                MINT,
+                (TICKETS, 503, r#"{"error":"dispatch_failed"}"#),
+                (TICKETS, status, body),
+            ]);
+            let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
+            assert_eq!(e.code, code);
+            let op = text(&body_of(reqs.borrow().last().unwrap()), "operation_id").unwrap();
+            resume_of(&e, &op);
+            assert!(e.message().contains("saved"), "{e:?}");
+        }
+    }
+
+    #[test]
+    fn an_ambiguous_first_failure_returns_the_operation_id_too() {
+        let (mut rt, reqs, _) = session(vec![MINT, (TICKETS, 0, "")]);
+        let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "NETWORK_ERROR");
+        let op = text(&body_of(reqs.borrow().last().unwrap()), "operation_id").unwrap();
+        resume_of(&e, &op);
+        // A clean refusal has nothing to resume.
+        let (mut rt, _, _) = session(vec![MINT, (TICKETS, 422, r#"{"errors":["bad"]}"#)]);
+        let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
+        assert!(!e.extra.contains_key("operation_id"), "{e:?}");
+    }
+
+    #[test]
+    fn a_poll_error_after_a_created_ticket_keeps_its_code_and_names_the_ticket() {
+        for (status, body, code) in [
+            (429, r#"{"error":"rate_limited"}"#, "RATE_LIMITED"),
+            (503, r#"{"error":"backend_unavailable"}"#, "UNAVAILABLE"),
+            (0, "", "NETWORK_ERROR"),
+        ] {
+            let (mut rt, _, _) = waiting(vec![(SHOW, status, body)]);
+            let e = new(&parsed(&[], &wait_opts()), &mut rt).unwrap_err();
+            assert_eq!(e.code, code);
+            assert_eq!(e.extra.get("conversation_id"), Some(&string("c1")));
+            assert!(
+                e.message()
+                    .contains("purchasely support show c1 --wait --env prod"),
+                "{e:?}"
+            );
+        }
     }
 }

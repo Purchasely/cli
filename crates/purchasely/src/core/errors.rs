@@ -62,8 +62,19 @@ impl CliError {
         }
         Value::Object(root)
     }
+    /// One line for a terminal: JSON already escapes C0, and this escapes DEL, C1 and bidi controls too. The
+    /// decoded values are the same.
     pub fn to_json(&self) -> String {
-        json::stringify(&self.to_value(), None).unwrap_or_else(|_| "{}".into())
+        json::stringify(&self.to_value(), None)
+            .unwrap_or_else(|_| "{}".into())
+            .chars()
+            .map(|c| match c {
+                '\u{7f}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                    format!("\\u{:04x}", c as u32)
+                }
+                _ => c.to_string(),
+            })
+            .collect()
     }
 }
 pub fn usage(msg: impl Into<String>) -> CliError {
@@ -123,5 +134,25 @@ mod tests {
     fn maps_error_code_before_status() {
         assert_eq!(exit_for(Some("RATE_LIMITED"), 403), 7);
         assert_eq!(exit_for(None, 429), 7);
+    }
+
+    #[test]
+    fn the_json_of_an_error_escapes_c1_and_bidi_and_keeps_the_value() {
+        let raw = "a\u{85}b\u{202e}c\u{2066}d\u{9f}e\u{1b}f \u{e9}";
+        let e = CliError::new(EXIT::GENERIC, "X", vec![raw.into()]);
+        let line = e.to_json();
+        assert!(
+            !line.chars().any(|c| matches!(c, '\u{80}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{1b}')),
+            "{line:?}"
+        );
+        let back = json::parse(&line).unwrap();
+        let Value::Object(root) = back else { panic!() };
+        let Value::Object(err) = &root[0].1 else {
+            panic!()
+        };
+        let Value::Array(messages) = &err[1].1 else {
+            panic!()
+        };
+        assert_eq!(messages[0].as_str().as_deref(), Some(raw));
     }
 }

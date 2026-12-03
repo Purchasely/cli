@@ -270,9 +270,23 @@ mod tests {
             None
         }
     }
+    /// Tests run in parallel: a fixture that removes a shared folder breaks the other tests.
+    #[test]
+    fn each_fixture_has_its_own_dir() {
+        let (_, _, a) = fixture();
+        let (_, _, b) = fixture();
+        assert_ne!(a, b);
+    }
+
     fn fixture() -> (Deps, Arc<AtomicI64>, PathBuf) {
         let n = Arc::new(AtomicI64::new(0));
-        let dir = std::env::temp_dir().join(format!("limiter-{}", std::process::id()));
+        // One folder per fixture: tests run in parallel and each one removes its folder first.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "limiter-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         let d = Deps {
             host: Box::new(Clock(n.clone())),

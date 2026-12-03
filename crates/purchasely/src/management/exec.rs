@@ -129,6 +129,7 @@ pub(crate) fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliEr
         read_only: rt.read_only(),
         timeout_ms: None,
         deadline: None,
+        fail_on_429: false,
     })
 }
 

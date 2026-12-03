@@ -529,8 +529,30 @@ fn fetch_json(
 }
 
 /// `auth login --browser`: discovery, registration of the loopback redirect, PKCE, then the code exchange.
-pub fn login(rt: &Runtime, env: &str) -> Result<(Tokens, Source), CliError> {
-    login_with(rt, env, bind_loopback()?, LOGIN_WAIT)
+/// The login page address. The scope asks for the consent of the support commands.
+fn authorize_url(
+    authorize: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    state: &str,
+    verifier: &str,
+    support: bool,
+) -> String {
+    format!(
+        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256{}",
+        encode_component(client_id),
+        encode_component(redirect_uri),
+        challenge(verifier),
+        if support {
+            "&scope=support%3Aconversations"
+        } else {
+            ""
+        }
+    )
+}
+
+pub fn login(rt: &Runtime, env: &str, support: bool) -> Result<(Tokens, Source), CliError> {
+    login_with(rt, env, bind_loopback()?, LOGIN_WAIT, support)
 }
 
 /// `login` with a listener already bound: the redirect URI must name its port before the registration.
@@ -539,6 +561,7 @@ pub fn login_with(
     env: &str,
     listener: TcpListener,
     wait: Duration,
+    support: bool,
 ) -> Result<(Tokens, Source), CliError> {
     let d = &rt.d;
     let base = base_url(env);
@@ -611,11 +634,13 @@ pub fn login_with(
         .ok_or_else(|| login_error(format!("The client registration failed (HTTP {status}).")))?;
     let state = random_token()?;
     let verifier = random_token()?;
-    let url = format!(
-        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256",
-        encode_component(&client_id),
-        encode_component(&redirect_uri),
-        challenge(&verifier)
+    let url = authorize_url(
+        &authorize,
+        &client_id,
+        &redirect_uri,
+        &state,
+        &verifier,
+        support,
     );
     d.host.stderr(&format!(
         "Open this address in a browser to log in (the CLI waits 5 minutes):\n{url}\n"
@@ -773,6 +798,29 @@ mod tests {
     }
 
     #[test]
+    fn the_login_page_asks_for_the_support_scope_only_with_the_support_flag() {
+        let url = |support| {
+            authorize_url(
+                "https://api.purchasely.io/oauth/client/authorize",
+                "cid",
+                "http://127.0.0.1:1/callback",
+                "st",
+                "v",
+                support,
+            )
+        };
+        assert!(
+            url(true).contains("&scope=support%3Aconversations"),
+            "{}",
+            url(true)
+        );
+        assert!(!url(false).contains("scope"), "{}", url(false));
+        assert!(url(false).starts_with(
+            "https://api.purchasely.io/oauth/client/authorize?response_type=code&client_id=cid&"
+        ));
+    }
+
+    #[test]
     fn pkce_challenge_is_s256_in_base64url() {
         // Reference: Python `urlsafe_b64encode(sha256(verifier).digest()).rstrip(b"=")`.
         assert_eq!(
@@ -926,6 +974,7 @@ mod tests {
                 "prod",
                 bind_loopback().unwrap(),
                 Duration::from_millis(200),
+                false,
             )
             .unwrap_err();
             assert_eq!(e.code, "LOGIN_FAILED", "{to}: {e:?}");
@@ -954,7 +1003,7 @@ mod tests {
         let listener = bind_loopback().unwrap();
         let port = listener.local_addr().unwrap().port();
         let attacker = browser(port, "/callback?code=stolen&state=forged");
-        let e = login_with(&rt, "prod", listener, Duration::from_secs(1)).unwrap_err();
+        let e = login_with(&rt, "prod", listener, Duration::from_secs(1), false).unwrap_err();
         attacker.join().unwrap();
         assert_eq!(e.code, "LOGIN_FAILED");
         assert!(

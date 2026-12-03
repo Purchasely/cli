@@ -26,6 +26,8 @@ pub struct Ctx<'a> {
     pub timeout_ms: Option<u64>,
     /// A time (`host.now`) that no wait, retry or request of this context may pass.
     pub deadline: Option<i64>,
+    /// Hand a 429 to the caller at once: no persisted pause, no second try.
+    pub fail_on_429: bool,
 }
 
 /// A wait that would pass the deadline of the context: the CLI stops instead of sleeping.
@@ -125,7 +127,7 @@ pub fn ctx_user_agent(ctx: &Ctx<'_>) -> String {
 pub fn refused_redirect_exit() -> i32 {
     EXIT::REFUSED
 }
-fn uuid() -> String {
+pub(crate) fn uuid() -> String {
     let mut b = [0u8; 16];
     let _ = getrandom::fill(&mut b);
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -287,6 +289,13 @@ pub fn send(ctx: &Ctx<'_>, req: &HttpRequest) -> Result<HttpResponse, CliError> 
             e.status = Some(response.status);
             return Err(e);
         }
+        if ctx.fail_on_429 && response.status == 429 {
+            return Ok(HttpResponse {
+                status: 429,
+                headers: response.headers,
+                text,
+            });
+        }
         if let Some(ms) = pause {
             breaker.record(ms)?;
             if attempt == 0 {
@@ -425,6 +434,7 @@ mod tests {
                 read_only: false,
                 timeout_ms: None,
                 deadline: None,
+                fail_on_429: false,
             },
             h,
         )

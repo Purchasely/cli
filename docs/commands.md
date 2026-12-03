@@ -31,6 +31,7 @@ Commands:
   demo [options]                 Try the CLI with no key: sample data of a fictional app, for a
                                  first test
   screens                        Management API: screens
+  support [options]              Your support conversations: list, open, read, reply
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
   applications|apps              Management API: applications
@@ -1236,7 +1237,10 @@ Options:
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
   --api-key <key>    the key (visible in the shell history: prefer the prompt or stdin)
-  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy)
+  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy,
+                     and support)
+  --support          with --browser: also ask for the Support conversations consent (needed by the
+                     support commands)
   -h, --help         display help for command
 
 The key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.
@@ -7123,6 +7127,189 @@ Request:
 
 Example:
   purchasely subscriptions list --app app_xxx
+```
+
+## support
+
+Your support conversations: list, open, read, reply
+
+### `purchasely support`
+
+```text
+Usage: purchasely support [options] [command]
+
+Your support conversations: list, open, read, reply
+
+Options:
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
+  --env <env>           prod or staging. Mandatory for writes
+  --dry-run             print the request without sending it
+  --yes                 accept the confirmation prompt of a risky change
+  --reason <text>       why you run this command (sent in the User-Agent)
+  --rate <n>            requests per second, lower than the default
+  --i-asked-backend     allow a rate above the hard cap
+  --out <file>          write the JSON output to a file, or - for stdout
+  --status <status>     waiting_for_client, waiting_for_us, escalated, resolved, open or closed
+  --limit <n>           conversations per page (the server caps it at 50)
+  --cursor <cursor>     the meta.next_cursor of the previous page
+  -h, --help            display help for command
+
+Commands:
+  list [options]        List your support conversations
+  new [options]         Open a support conversation
+  show [options] <id>   Read a support conversation
+  reply [options] <id>  Reply in a support conversation
+
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+
+Without a subcommand it lists the conversations (support list).
+```
+
+### `purchasely support list`
+
+```text
+Usage: purchasely support list [options]
+
+List your support conversations
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --status <status>  waiting_for_client, waiting_for_us, escalated, resolved, open or closed
+  --limit <n>        conversations per page (the server caps it at 50)
+  --cursor <cursor>  the meta.next_cursor of the previous page
+  -h, --help         display help for command
+
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+
+Example:
+  purchasely support list --status waiting_for_client
+```
+
+### `purchasely support new`
+
+```text
+Usage: purchasely support new [options]
+
+Open a support conversation
+
+Options:
+  --output <format>      json or table. Default: table in a terminal, json when piped, with --out,
+                         or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                         or CI. Use --output json to force json
+  --env <env>            prod or staging. Mandatory for writes
+  --dry-run              print the request without sending it
+  --yes                  accept the confirmation prompt of a risky change
+  --reason <text>        why you run this command (sent in the User-Agent)
+  --rate <n>             requests per second, lower than the default
+  --i-asked-backend      allow a rate above the hard cap
+  --out <file>           write the JSON output to a file, or - for stdout
+  --message <text>       the text of the message
+  --operation-id <uuid>  resume a write that failed: the id that the error names (default: a new
+                         one)
+  --message-file <path>  read the message from a file, or - for stdin (stdin is the default)
+  --wait                 wait for the answer of Percy or of the team
+  --timeout <minutes>    how long --wait waits (default 10, at most 30)
+  --title <text>         the title (default: the first line of the message)
+  --app <app_id>         the application of the request
+  --screen <id>          the screen of the request
+  --placement <id>       the placement of the request
+  --flow <id>            the flow of the request
+  --campaign <id>        the campaign of the request
+  --ab-test <id>         the A/B test of the request
+  --audience <id>        the audience of the request
+  -h, --help             display help for command
+
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+
+A write: it needs --env prod or --env staging, and --dry-run shows the requests. The context flags are sent with the ticket. The ticket reaches Percy first, then the team, as on the portal.
+--wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.
+
+Example:
+  purchasely support new --env prod --app app_xxx --placement onboarding --message "The paywall does not show" --wait
+```
+
+### `purchasely support reply`
+
+```text
+Usage: purchasely support reply [options] <id>
+
+Reply in a support conversation
+
+Arguments:
+  id                     conversation id
+
+Options:
+  --output <format>      json or table. Default: table in a terminal, json when piped, with --out,
+                         or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                         or CI. Use --output json to force json
+  --env <env>            prod or staging. Mandatory for writes
+  --dry-run              print the request without sending it
+  --yes                  accept the confirmation prompt of a risky change
+  --reason <text>        why you run this command (sent in the User-Agent)
+  --rate <n>             requests per second, lower than the default
+  --i-asked-backend      allow a rate above the hard cap
+  --out <file>           write the JSON output to a file, or - for stdout
+  --message <text>       the text of the message
+  --operation-id <uuid>  resume a write that failed: the id that the error names (default: a new
+                         one)
+  --message-file <path>  read the message from a file, or - for stdin (stdin is the default)
+  --wait                 wait for the answer of Percy or of the team
+  --timeout <minutes>    how long --wait waits (default 10, at most 30)
+  -h, --help             display help for command
+
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+
+A write: it needs --env prod or --env staging.
+--wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.
+
+Example:
+  purchasely support reply 3f1c2a9e-0000-4000-8000-000000000000 --env prod --message "Thanks, it works now"
+```
+
+### `purchasely support show`
+
+```text
+Usage: purchasely support show [options] <id>
+
+Read a support conversation
+
+Arguments:
+  id                    conversation id
+
+Options:
+  --output <format>     json or table. Default: table in a terminal, json when piped, with --out, or
+                        under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or
+                        CI. Use --output json to force json
+  --env <env>           prod or staging. Mandatory for writes
+  --dry-run             print the request without sending it
+  --yes                 accept the confirmation prompt of a risky change
+  --reason <text>       why you run this command (sent in the User-Agent)
+  --rate <n>            requests per second, lower than the default
+  --i-asked-backend     allow a rate above the hard cap
+  --out <file>          write the JSON output to a file, or - for stdout
+  --wait                wait for the answer of Percy or of the team
+  --timeout <minutes>   how long --wait waits (default 10, at most 30)
+  --after <message_id>  only the messages after this one (a timeout names the id to resume with)
+  -h, --help            display help for command
+
+Needs the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.
+
+Reading a conversation marks it as read, as the portal does.
+--wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.
+
+Example:
+  purchasely support show 3f1c2a9e-0000-4000-8000-000000000000 --wait
 ```
 
 ## surveys

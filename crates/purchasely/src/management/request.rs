@@ -349,8 +349,30 @@ pub fn with_token(
 pub fn base_url(env: &str) -> &'static str {
     if env == "staging" {
         "https://api-staging.purchasely.io"
+    } else if cfg!(debug_assertions) && env == "local" {
+        // The local dev stack: `Runtime::env` lets only auth and support name it.
+        local_url(
+            std::env::var("PURCHASELY_LOCAL_API_URL").ok().as_deref(),
+            "http://127.0.0.1:3000",
+        )
     } else {
         "https://api.purchasely.io"
+    }
+}
+/// The address of the local dev stack: `over` (an env override) only when it is `http://127.0.0.1:<port>` or
+/// `http://[::1]:<port>`, else `default`. A debug build only reaches it: nothing else can name a host.
+pub fn local_url(over: Option<&str>, default: &'static str) -> &'static str {
+    // Numeric loopback only: a resolver cannot send a bearer elsewhere. `localhost` is a name, so it is out.
+    let ok = |u: &str| {
+        ["http://127.0.0.1:", "http://[::1]:"].iter().any(|h| {
+            u.strip_prefix(h).is_some_and(|port| {
+                !port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit())
+            })
+        })
+    };
+    match over.filter(|u| ok(u)) {
+        Some(u) => Box::leak(u.to_owned().into_boxed_str()),
+        None => default,
     }
 }
 fn value_text(v: &Value) -> String {
@@ -500,5 +522,42 @@ mod tests {
     #[test]
     fn malformed_body_is_usage_error() {
         assert_eq!(json_body("{").unwrap_err().code, "USAGE");
+    }
+
+    #[test]
+    fn the_local_env_points_at_the_dev_stack() {
+        // `local` is a debug-build env: a release build has no such host and falls back to production.
+        let local = if cfg!(debug_assertions) {
+            "http://127.0.0.1:3000"
+        } else {
+            "https://api.purchasely.io"
+        };
+        assert_eq!(base_url("local"), local);
+        assert_eq!(base_url("staging"), "https://api-staging.purchasely.io");
+        assert_eq!(base_url("prod"), "https://api.purchasely.io");
+    }
+
+    #[test]
+    fn a_local_override_takes_only_a_numeric_loopback_address_with_a_port() {
+        let d = "http://127.0.0.1:3000";
+        assert_eq!(
+            local_url(Some("http://127.0.0.1:5000"), d),
+            "http://127.0.0.1:5000"
+        );
+        assert_eq!(local_url(Some("http://[::1]:5000"), d), "http://[::1]:5000");
+        assert_eq!(local_url(None, d), d);
+        for bad in [
+            "http://localhost:4000",
+            "https://127.0.0.1:4000",
+            "http://127.0.0.1",
+            "http://127.0.0.1:4000/x",
+            "http://127.0.0.1:4000@evil.test:80",
+            "http://127.0.0.10:3000",
+            "http://[::2]:3000",
+            "http://127.0.0.1:",
+            "",
+        ] {
+            assert_eq!(local_url(Some(bad), d), d, "{bad}");
+        }
     }
 }

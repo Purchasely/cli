@@ -1,0 +1,290 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://support.purchasely.io/portal/api/conversations\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    }\n  }\n]\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "new",
+            "--env",
+            "staging",
+            "--app",
+            "app_1",
+            "--screen",
+            "pres_1",
+            "--placement",
+            "onboarding",
+            "--message",
+            "The paywall is blank",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=staging surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api-staging.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://support-staging.purchasely.io/portal/api/tickets\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    },\n    \"body\": {\n      \"operation_id\": \"<operation id>\",\n      \"title\": \"The paywall is blank\",\n      \"content\": \"The paywall is blank\",\n      \"mobile_application\": \"app_1\",\n      \"context\": {\n        \"screen_id\": \"pres_1\",\n        \"placement_id\": \"onboarding\"\n      }\n    }\n  }\n]\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "reply",
+            "c1",
+            "--env",
+            "prod",
+            "--message",
+            "Thanks",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://support.purchasely.io/portal/api/conversations/c1/messages\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    },\n    \"body\": {\n      \"operation_id\": \"<operation id>\",\n      \"content\": \"Thanks\"\n    }\n  }\n]\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "support::dry-run shows the mint and the request with placeholders"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "new",
+            "--message",
+            "hi"
+          ],
+          "calls": [],
+          "code": 10,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n{\"error\":{\"code\":\"REFUSED\",\"messages\":[\"A write needs --env prod or --env staging. Add it, also with --dry-run.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "reply",
+            "c1",
+            "--env",
+            "prod",
+            "--message",
+            "hi"
+          ],
+          "calls": [],
+          "code": 10,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1",
+            "PURCHASELY_READ_ONLY": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n{\"error\":{\"code\":\"REFUSED\",\"messages\":[\"Read-only mode: PURCHASELY_READ_ONLY=1 is set. This command writes, so the CLI sent nothing.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "support",
+            "show",
+            "../x",
+            "--env",
+            "prod"
+          ],
+          "calls": [],
+          "code": 2,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "{\"error\":{\"code\":\"USAGE\",\"messages\":[\"The conversation id takes letters, digits and _ . : - only (at most 128).\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "support::a write needs --env and a read-only run refuses it before any request"
+    }
+  ]
+}

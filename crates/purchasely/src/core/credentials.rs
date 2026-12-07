@@ -52,7 +52,7 @@ fn registry() -> &'static RwLock<HashMap<String, SurfaceDef>> {
             SurfaceDef {
                 env_var: "",
                 what: "browser login",
-                hint: |name| format!("Run `{name} auth login --browser --support`."),
+                hint: |name| format!("Run `{name} auth login --browser`."),
                 rate: Rate {
                     default: 0.5,
                     cap: 1.0,

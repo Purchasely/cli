@@ -193,7 +193,7 @@ fn run_call(
 fn support_login(rt: &Runtime, env: &str, mut e: CliError) -> CliError {
     if e.code == "UNAUTHORIZED" {
         e.messages = vec![format!(
-            "No browser login with the support consent. Run `{} auth login --browser --support --env {env}`.",
+            "No browser login with the support consent. Run `{} auth login --browser --env {env}`.",
             rt.d.name
         )];
     }
@@ -887,7 +887,7 @@ fn show(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     })
 }
 
-const AFTER_LOGIN: &str = "\nNeeds the browser login with the support consent: `purchasely auth login --browser --support`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.\n";
+const AFTER_LOGIN: &str = "\nNeeds the browser login with the support consent: `purchasely auth login --browser`, and Support conversations checked on the consent page. Each command asks the API for a support token that lasts 15 minutes and keeps it in memory. It reads and writes only your own tickets, as the support portal does.\n";
 const AFTER_WAIT: &str = "--wait reads the conversation every 5 seconds. It stops on a new message of Percy or of the team, or when the status is error, and prints only what the server sent. --timeout sets the minutes to wait (default 10, at most 30). At the end of the time it prints the command that resumes the wait.\n";
 
 fn leaf(name: &str, description: &str, write: bool, waits: bool) -> Command {
@@ -1799,13 +1799,10 @@ mod tests {
     }
 
     #[test]
-    fn the_support_hint_names_the_support_flag() {
+    fn the_support_hint_names_the_browser_login() {
         let (mut rt, _, _) = session(vec![(MINT_URL, 403, r#"{"error":"insufficient_scope"}"#)]);
         let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
-        assert!(
-            e.message().contains("auth login --browser --support"),
-            "{e:?}"
-        );
+        assert!(e.message().contains("auth login --browser --env"), "{e:?}");
     }
 
     #[test]
@@ -1836,8 +1833,7 @@ mod tests {
         let mut rt = rt;
         let e = list(&parsed(&[], &[("env", "staging")]), &mut rt).unwrap_err();
         assert!(
-            e.message()
-                .contains("auth login --browser --support --env staging"),
+            e.message().contains("auth login --browser --env staging"),
             "{e:?}"
         );
         let (mut rt, _, _) = session(vec![(
@@ -1847,8 +1843,7 @@ mod tests {
         )]);
         let e = list(&parsed(&[], &[("env", "prod")]), &mut rt).unwrap_err();
         assert!(
-            e.message()
-                .contains("auth login --browser --support --env prod"),
+            e.message().contains("auth login --browser --env prod"),
             "{e:?}"
         );
     }

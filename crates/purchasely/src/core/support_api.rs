@@ -94,7 +94,7 @@ impl<'a> Api<'a> {
     /// The login that the support commands need, for the env of this command.
     fn hint(&self) -> String {
         format!(
-            "Run `{} auth login --browser --support --env {}`.",
+            "Run `{} auth login --browser --env {}`.",
             self.ctx.borrow().d.name,
             self.env
         )

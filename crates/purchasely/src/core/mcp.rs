@@ -239,7 +239,7 @@ mod tests {
             vec![
                 INIT,
                 (
-                    "screens_generation_status",
+                    "get_screen_generation",
                     200,
                     r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"running\"}}"}],"isError":false}}"#,
                 ),
@@ -247,9 +247,7 @@ mod tests {
         );
         let client =
             Client::connect(&rt, "prod", "at_secret".into(), "cid".into(), None, 1.0).unwrap();
-        let got = client
-            .call("screens_generation_status", args(), false)
-            .unwrap();
+        let got = client.call("get_screen_generation", args(), false).unwrap();
         assert_eq!(
             json::stringify(&got, None).unwrap(),
             r#"{"screen_generation":{"id":"run_1","status":"running"}}"#
@@ -269,7 +267,7 @@ mod tests {
         assert!(body(0).contains(r#""method":"initialize""#), "{}", body(0));
         assert_eq!(
             body(1),
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"screens_generation_status","arguments":{"application_id":"app_1","id":"run_1"}}}"#
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_screen_generation","arguments":{"application_id":"app_1","id":"run_1"}}}"#
         );
         for u in urls.borrow().iter() {
             assert_eq!(u, "https://api.purchasely.io/mcp/client");
@@ -292,7 +290,7 @@ mod tests {
         );
         let client = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0).unwrap();
         let e = client
-            .call("screens_generation_status", args(), false)
+            .call("get_screen_generation", args(), false)
             .unwrap_err();
         assert_eq!(
             (e.exit, e.code.as_str(), e.message().as_str()),
@@ -315,7 +313,7 @@ mod tests {
             ],
         );
         let client = Client::connect(&rt, "prod", "at".into(), "cid".into(), None, 1.0).unwrap();
-        let e = client.call("screens_generate", args(), true).unwrap_err();
+        let e = client.call("generate_screen", args(), true).unwrap_err();
         assert_eq!(
             (e.exit, e.code.as_str()),
             (EXIT::RATE_LIMITED, "RATE_LIMITED")

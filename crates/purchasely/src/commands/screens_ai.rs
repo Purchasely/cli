@@ -298,7 +298,7 @@ fn wait(
         }
         answer = client
             .call(
-                "screens_generation_status",
+                "get_screen_generation",
                 Value::Object(vec![
                     ("application_id".into(), string(app)),
                     ("id".into(), string(&id)),
@@ -336,7 +336,7 @@ fn generate(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         p,
         rt,
         Call {
-            tool: "screens_generate",
+            tool: "generate_screen",
             args,
             write: true,
         },
@@ -361,7 +361,7 @@ fn ai_edit(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         p,
         rt,
         Call {
-            tool: "screens_edit",
+            tool: "edit_screen_with_ai",
             args,
             write: true,
         },
@@ -396,7 +396,7 @@ fn copy(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         p,
         rt,
         Call {
-            tool: "screens_copy",
+            tool: "generate_screen_from_screenshots",
             args,
             write: true,
         },
@@ -412,7 +412,7 @@ fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         p,
         rt,
         Call {
-            tool: "screens_generation_status",
+            tool: "get_screen_generation",
             args: vec![("id".into(), string(id))],
             write: false,
         },
@@ -542,12 +542,12 @@ mod tests {
         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"#,
     );
     const STARTED: Answer = (
-        "\"screens_generate\"",
+        "\"generate_screen\"",
         200,
         r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"kind\":\"creation\",\"status\":\"pending\",\"check_again_in_seconds\":30}}"}]}}"#,
     );
     const COMPLETED: Answer = (
-        "screens_generation_status",
+        "get_screen_generation",
         200,
         r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"completed\",\"screen_id\":\"pres_9\",\"console_url\":\"https://console.purchasely.io/x\"}}"}]}}"#,
     );
@@ -635,7 +635,7 @@ mod tests {
             Some("https://api.purchasely.io/mcp/client")
         );
         let params = get(get(&v, "body").unwrap(), "params").unwrap();
-        assert_eq!(text(params, "name").as_deref(), Some("screens_generate"));
+        assert_eq!(text(params, "name").as_deref(), Some("generate_screen"));
         assert_eq!(
             json::stringify(get(params, "arguments").unwrap(), None).unwrap(),
             r#"{"application_id":"app_1","brief":"A spring sale paywall","layout":"scroll","display_mode":"full_screen","name":"Spring"}"#
@@ -649,8 +649,8 @@ mod tests {
         generate(&parsed(&[], &generate_opts()), &mut rt).unwrap();
         let bodies = bodies(&reqs);
         assert_eq!(bodies.len(), 3, "{bodies:?}");
-        assert!(bodies[1].contains(r#""name":"screens_generate","arguments":{"application_id":"app_1","brief":"A spring sale paywall","layout":"scroll","display_mode":"full_screen"}"#), "{}", bodies[1]);
-        assert!(bodies[2].contains(r#""name":"screens_generation_status","arguments":{"application_id":"app_1","id":"run_1"}"#), "{}", bodies[2]);
+        assert!(bodies[1].contains(r#""name":"generate_screen","arguments":{"application_id":"app_1","brief":"A spring sale paywall","layout":"scroll","display_mode":"full_screen"}"#), "{}", bodies[1]);
+        assert!(bodies[2].contains(r#""name":"get_screen_generation","arguments":{"application_id":"app_1","id":"run_1"}"#), "{}", bodies[2]);
         // The run asked to be read again after 30 s (the limiter adds its own short waits).
         let waited = rt.d.host.now() - 1_000_000;
         assert!((30_000..33_000).contains(&waited), "{waited}");
@@ -677,7 +677,7 @@ mod tests {
     #[test]
     fn a_run_still_running_after_ten_minutes_times_out() {
         let running: Answer = (
-            "screens_generation_status",
+            "get_screen_generation",
             200,
             r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"running\"}}"}]}}"#,
         );
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn the_wait_never_goes_past_ten_minutes() {
         let slow: Answer = (
-            "screens_generation_status",
+            "get_screen_generation",
             200,
             r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"running\",\"check_again_in_seconds\":900}}"}]}}"#,
         );
@@ -710,7 +710,7 @@ mod tests {
     #[test]
     fn an_answer_without_a_run_id_fails_at_once() {
         let odd: Answer = (
-            "\"screens_generate\"",
+            "\"generate_screen\"",
             200,
             r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"something\":{}}"}]}}"#,
         );
@@ -725,17 +725,13 @@ mod tests {
         let text = format!(
             r#"{{"jsonrpc":"2.0","id":2,"result":{{"content":[{{"type":"text","text":"{{\"screen_generation\":{{\"id\":\"run_1\",\"status\":\"pending\",\"check_again_in_seconds\":{seconds}}}}}"}}]}}}}"#
         );
-        (
-            "\"screens_generate\"",
-            200,
-            Box::leak(text.into_boxed_str()),
-        )
+        ("\"generate_screen\"", 200, Box::leak(text.into_boxed_str()))
     }
 
     #[test]
     fn a_failed_poll_keeps_the_run_id_and_the_recovery_command() {
         let forbidden: Answer = (
-            "screens_generation_status",
+            "get_screen_generation",
             200,
             r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"ok\":false,\"error\":{\"code\":\"FORBIDDEN\",\"messages\":[\"missing scope experiences.screens:view\"]}}"}],"isError":true}}"#,
         );
@@ -780,7 +776,7 @@ mod tests {
     }
 
     const WITH_QR: Answer = (
-        "screens_generation_status",
+        "get_screen_generation",
         200,
         r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"completed\",\"screen_id\":\"pres_9\",\"preview_url\":\"https://p.test/x\",\"preview_qr\":\"QR_TOP\\nQR_BOTTOM\"}}"}]}}"#,
     );
@@ -816,7 +812,7 @@ mod tests {
     #[test]
     fn a_rate_limit_pause_never_goes_past_the_deadline() {
         // 10 s are left when the read answers 429; the pause of a 429 is 60 s (no Retry-After: the fallback).
-        let limited: Answer = ("screens_generation_status", 429, "{}");
+        let limited: Answer = ("get_screen_generation", 429, "{}");
         let (mut rt, _, _, _) = runtime_with(&[], None, vec![INIT, started_with(590), limited]);
         login(&rt);
         let start = rt.d.host.now();
@@ -836,7 +832,7 @@ mod tests {
     #[test]
     fn a_failed_run_exits_with_its_reason() {
         let failed: Answer = (
-            "screens_generation_status",
+            "get_screen_generation",
             200,
             r#"{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_1\",\"status\":\"failed\",\"error\":\"The brief names no offer.\"}}"}]}}"#,
         );
@@ -850,7 +846,7 @@ mod tests {
     #[test]
     fn ai_edit_sends_the_screen_and_the_instruction() {
         let started: Answer = (
-            "\"screens_edit\"",
+            "\"edit_screen_with_ai\"",
             200,
             r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_2\",\"status\":\"pending\"}}"}]}}"#,
         );
@@ -893,7 +889,7 @@ mod tests {
     #[test]
     fn copy_sends_the_screenshots_in_order_and_the_mode() {
         let started: Answer = (
-            "\"screens_copy\"",
+            "\"generate_screen_from_screenshots\"",
             200,
             r#"{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"screen_generation\":{\"id\":\"run_3\",\"status\":\"pending\"}}"}]}}"#,
         );

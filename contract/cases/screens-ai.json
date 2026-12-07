@@ -44,7 +44,7 @@
             },
             {
               "at": 1700000001250,
-              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"screens_generate\",\"arguments\":{\"application_id\":\"app_1\",\"brief\":\"A spring sale paywall\",\"layout\":\"scroll\",\"display_mode\":\"full_screen\"}}}",
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"generate_screen\",\"arguments\":{\"application_id\":\"app_1\",\"brief\":\"A spring sale paywall\",\"layout\":\"scroll\",\"display_mode\":\"full_screen\"}}}",
               "headers": {
                 "Accept": "application/json",
                 "Authorization": "Bearer at_SECRET_TOKEN",
@@ -299,7 +299,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_copy\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"screenshots\": [\n          \"https://x.test/top.png\",\n          \"https://x.test/bottom.png\"\n        ],\n        \"mode\": \"adapted\"\n      }\n    }\n  }\n}\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"generate_screen_from_screenshots\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"screenshots\": [\n          \"https://x.test/top.png\",\n          \"https://x.test/bottom.png\"\n        ],\n        \"mode\": \"adapted\"\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -348,7 +348,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_edit\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"pres_1\",\n        \"instruction\": \"Make the button green\"\n      }\n    }\n  }\n}\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"edit_screen_with_ai\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"pres_1\",\n        \"instruction\": \"Make the button green\"\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -393,7 +393,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"screens_generation_status\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"run_1\"\n      }\n    }\n  }\n}\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"get_screen_generation\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"id\": \"run_1\"\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -461,7 +461,7 @@
             },
             {
               "at": 1700000001250,
-              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"screens_generation_status\",\"arguments\":{\"application_id\":\"app_1\",\"id\":\"run_1\"}}}",
+              "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_screen_generation\",\"arguments\":{\"application_id\":\"app_1\",\"id\":\"run_1\"}}}",
               "headers": {
                 "Accept": "application/json",
                 "Authorization": "Bearer at_NEW",

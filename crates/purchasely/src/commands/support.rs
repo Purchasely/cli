@@ -46,24 +46,16 @@ struct Call {
     write: bool,
 }
 
-/// What the tools answer, as the commands read it: the root key of the tool is dropped, and the ids of a
-/// write (`conversation_id`, `percy_pending`) become the `conversation` that the commands show.
+/// What the tools answer, as the commands read it: the root key of the tool is dropped.
 fn shape(answer: Value) -> Value {
-    let mut answer = match get(&answer, "support_conversations")
-        .or_else(|| get(&answer, "support_conversation"))
-    {
-        Some(inner) => inner.clone(),
-        None => answer,
-    };
-    let id = text(&answer, "conversation_id").filter(|_| get(&answer, "conversation").is_none());
-    if let (Some(id), Value::Object(fields)) = (id, &mut answer) {
-        let mut conversation = vec![("id".to_owned(), string(&id))];
-        if let Some(pending) = fields.iter().find(|(k, _)| k == "percy_pending") {
-            conversation.push(pending.clone());
-        }
-        fields.push(("conversation".into(), Value::Object(conversation)));
-    }
-    answer
+    [
+        "support_conversations",
+        "support_conversation",
+        "support_message",
+    ]
+    .iter()
+    .find_map(|root| get(&answer, root).cloned())
+    .unwrap_or(answer)
 }
 
 /// The errors that users know, from the codes of the tools. The code and the exit stay the tool's own,
@@ -107,8 +99,16 @@ fn known(mut e: CliError) -> CliError {
                 e.message()
             ),
         ),
+        // The gate is closed (switch off, or a login that is not an OAuth client login): the tool is hidden.
+        "MCP_ERROR" if e.message().contains("Tool not found:") && e.message().contains("_support_") => (
+            "SUPPORT_DISABLED",
+            "Support from the CLI is not available for this account or environment. Use the support portal: https://support.purchasely.io".to_owned(),
+        ),
         _ => return e,
     };
+    if code == "SUPPORT_DISABLED" {
+        e.exit = EXIT::FORBIDDEN;
+    }
     e.code = code.into();
     e.messages = vec![message];
     e
@@ -399,16 +399,15 @@ fn after_post(
         "RATE_LIMITED",
         "REFUSED",
     ];
-    let dispatch = e.code == "DISPATCH_FAILED";
-    if !(saved || dispatch || !CLEAN.contains(&e.code.as_str())) {
+    if !(saved || !CLEAN.contains(&e.code.as_str())) {
         return e;
     }
-    let known = if saved || dispatch {
+    let known = if saved {
         "Support saved the request."
     } else {
         "Support may or may not have saved the request."
     };
-    let mut messages = if dispatch { vec![] } else { e.messages.clone() };
+    let mut messages = e.messages.clone();
     messages.push(format!(
         "{known} Run `{}` again with the same message and options to finish it.",
         resume_command(rt, resume, env, op)
@@ -418,8 +417,7 @@ fn after_post(
     e
 }
 
-/// Sends a write. Support saved it but could not start Percy (503 dispatch_failed): the same request again
-/// finishes the dispatch.
+/// Sends a write. A failure that follows the POST names the command that resumes with the same operation id.
 fn send_with(
     rt: &Runtime,
     env: &str,
@@ -427,13 +425,7 @@ fn send_with(
     resume: &str,
     mut send: impl FnMut() -> Result<Value, CliError>,
 ) -> Result<Value, CliError> {
-    let mut committed = false;
-    let mut result = send();
-    if matches!(&result, Err(e) if e.code == "DISPATCH_FAILED") {
-        committed = true;
-        result = send();
-    }
-    result.map_err(|e| after_post(rt, e, env, op, resume, committed))
+    send().map_err(|e| after_post(rt, e, env, op, resume, false))
 }
 
 fn send_write(
@@ -899,7 +891,7 @@ fn reply(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let call = Call {
         tool: "add_support_message",
         args: vec![
-            ("id".into(), string(&id)),
+            ("conversation_id".into(), string(&id)),
             ("operation_id".into(), string(&op)),
             ("content".into(), Value::from(content)),
         ],
@@ -1136,7 +1128,7 @@ mod tests {
     }
     /// A tool answer in its MCP envelope; a transport answer (the initialize, a status outside 2xx) as it is.
     fn mcp((part, status, body): Answer) -> Answer {
-        if part == INIT.0 || !(200..300).contains(&status) {
+        if part == INIT.0 || !(200..300).contains(&status) || body.contains("\"jsonrpc\"") {
             (part, status, body)
         } else {
             (part, 200, wrapped(body))
@@ -1320,25 +1312,53 @@ mod tests {
         list(&parsed(&[], &[]), &mut rt).unwrap();
         let v = json::parse(&out.borrow().concat()).unwrap();
         assert!(matches!(get(&v, "conversations"), Some(Value::Array(a)) if a.len() == 1));
-        // A write that answers with the ids only still shows its conversation.
-        let ids = leak(
-            r#"{"support_conversation":{"conversation_id":"c1","anchor":"m1","percy_pending":true}}"#
+        // A reply keeps its conversation_id and its conversation, under support_message.
+        let sent = leak(
+            r#"{"support_message":{"conversation_id":"c1","message":{"id":"m1"},"anchor":"m1","conversation":{"status":"collecting","percy_pending":true}}}"#
                 .into(),
         );
-        let (mut rt, _, out) = session(vec![INIT, (TICKETS, 200, ids)]);
-        new(
+        let (mut rt, _, out) = session(vec![INIT, (REPLIES, 200, sent)]);
+        reply(
             &parsed(
-                &[],
+                &["c1"],
                 &[("env", "prod"), ("message", "hi"), ("output", "json")],
             ),
             &mut rt,
         )
         .unwrap();
         let v = json::parse(&out.borrow().concat()).unwrap();
+        assert_eq!(text(&v, "conversation_id").as_deref(), Some("c1"));
         assert_eq!(
-            text(get(&v, "conversation").unwrap(), "id").as_deref(),
-            Some("c1")
+            text(get(&v, "conversation").unwrap(), "status").as_deref(),
+            Some("collecting")
         );
+    }
+
+    #[test]
+    fn a_closed_gate_points_to_the_portal() {
+        let gone = |tool: &str| {
+            leak(format!(
+                r#"{{"jsonrpc":"2.0","id":2,"error":{{"code":-32602,"message":"Invalid params","data":"Tool not found: {tool}"}}}}"#
+            ))
+        };
+        let (mut rt, _, _) = session(vec![
+            INIT,
+            (LIST.0, 200, gone("list_support_conversations")),
+        ]);
+        let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::FORBIDDEN, "SUPPORT_DISABLED")
+        );
+        assert!(
+            e.message().contains("not available for this account"),
+            "{e:?}"
+        );
+        assert!(e.message().contains("support portal"), "{e:?}");
+        // Another missing tool is not a support gate.
+        let (mut rt, _, _) = session(vec![INIT, (LIST.0, 200, gone("other_tool"))]);
+        let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "MCP_ERROR");
     }
 
     #[test]
@@ -1494,13 +1514,14 @@ mod tests {
         let sent = (
             REPLIES,
             200,
-            r#"{"conversation":{"status":"collecting","percy_pending":true},"message":{"id":"m1","role":"you","author_name":"Me","content":"Thanks, test done","created_at":"2026-12-01T10:00:00Z"},"anchor":"m1"}"#,
+            r#"{"support_message":{"conversation_id":"c1","message":{"id":"m1","role":"you","author_name":"Me","content":"Thanks, test done","created_at":"2026-12-01T10:00:00Z"},"anchor":"m1","conversation":{"status":"collecting","percy_pending":true}}}"#,
         );
         let (mut rt, reqs, out) = session(vec![INIT, sent]);
         let opts = [("env", "prod"), ("message", "x"), ("output", "table")];
         reply(&parsed(&["c1"], &opts), &mut rt).unwrap();
         let args = &calls(&reqs, REPLIES)[0];
-        assert_eq!(text(args, "id").as_deref(), Some("c1"));
+        assert_eq!(text(args, "conversation_id").as_deref(), Some("c1"));
+        assert!(get(args, "id").is_none());
         assert_eq!(text(args, "content").as_deref(), Some("x"));
         assert_eq!(text(args, "operation_id").unwrap().len(), 36);
         let human = out.borrow().concat();
@@ -1632,42 +1653,6 @@ mod tests {
             1,
         ))
     }
-    const DISPATCH: &str = "DISPATCH_FAILED";
-
-    #[test]
-    fn a_dispatch_failure_is_sent_again_once_with_the_same_operation() {
-        let (mut rt, reqs, _) = session(vec![
-            INIT,
-            (TICKETS, 200, fail(DISPATCH, &["saved"], None)),
-            CREATED,
-        ]);
-        new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap();
-        let posts = calls(&reqs, TICKETS);
-        assert_eq!(posts.len(), 2);
-        assert_eq!(posts[0], posts[1]);
-    }
-
-    #[test]
-    fn a_second_dispatch_failure_names_the_command_that_resumes() {
-        let (mut rt, reqs, _) =
-            session(vec![INIT, (REPLIES, 200, fail(DISPATCH, &["saved"], None))]);
-        let e = reply(
-            &parsed(&["c1"], &[("env", "prod"), ("message", "hi")]),
-            &mut rt,
-        )
-        .unwrap_err();
-        assert_eq!(e.code, "DISPATCH_FAILED");
-        let sent = text(calls(&reqs, REPLIES).last().unwrap(), "operation_id").unwrap();
-        assert!(
-            e.message().contains(&format!(
-                "purchasely support reply c1 --env prod --operation-id {sent}"
-            )),
-            "{e:?}"
-        );
-        assert!(!e.message().contains("auth login"));
-        assert_eq!(calls(&reqs, REPLIES).len(), 2);
-    }
-
     #[test]
     fn an_operation_id_resumes_a_write_and_must_be_a_uuid() {
         let op = "3f1c2a9e-0000-4000-8000-000000000000";
@@ -1873,23 +1858,6 @@ mod tests {
             "{e:?}"
         );
         assert_eq!(e.extra.get("operation_id"), Some(&string(op)));
-    }
-
-    #[test]
-    fn a_dispatch_failure_then_a_429_or_a_network_error_keeps_the_recovery() {
-        let limited = fail("RATE_LIMITED", &["Too many"], None);
-        for (status, body, code) in [(200, limited, "RATE_LIMITED"), (0, "", "NETWORK_ERROR")] {
-            let (mut rt, reqs, _) = session(vec![
-                INIT,
-                (TICKETS, 200, fail(DISPATCH, &["saved"], None)),
-                (TICKETS, status, body),
-            ]);
-            let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
-            assert_eq!(e.code, code);
-            let op = text(calls(&reqs, TICKETS).last().unwrap(), "operation_id").unwrap();
-            resume_of(&e, &op);
-            assert!(e.message().contains("saved"), "{e:?}");
-        }
     }
 
     #[test]

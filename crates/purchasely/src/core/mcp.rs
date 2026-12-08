@@ -166,6 +166,11 @@ impl<'a> Client<'a> {
             let message = get(error, "message")
                 .and_then(Value::as_str)
                 .unwrap_or_else(|| "no message".into());
+            // The detail of a JSON-RPC error (`Tool not found: x`) is in `data`.
+            let message = match get(error, "data").and_then(Value::as_str) {
+                Some(data) => format!("{message}: {data}"),
+                None => message,
+            };
             return Err(fail(
                 EXIT::GENERIC,
                 "MCP_ERROR",

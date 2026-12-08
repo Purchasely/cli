@@ -60,6 +60,30 @@ impl<'a> Client<'a> {
         reason: Option<String>,
         rate: f64,
     ) -> Result<Self, CliError> {
+        Self::connect_with(rt, env, token, client_id, reason, rate, false)
+    }
+
+    /// `connect` where an HTTP 429 is not waited for: the call fails at once with RATE_LIMITED and its `retry_after`.
+    pub fn connect_failing_429(
+        rt: &'a Runtime,
+        env: &str,
+        token: String,
+        client_id: String,
+        reason: Option<String>,
+        rate: f64,
+    ) -> Result<Self, CliError> {
+        Self::connect_with(rt, env, token, client_id, reason, rate, true)
+    }
+
+    fn connect_with(
+        rt: &'a Runtime,
+        env: &str,
+        token: String,
+        client_id: String,
+        reason: Option<String>,
+        rate: f64,
+        fail_on_429: bool,
+    ) -> Result<Self, CliError> {
         let client = Self {
             ctx: RefCell::new(Ctx {
                 d: &rt.d,
@@ -74,7 +98,7 @@ impl<'a> Client<'a> {
                 read_only: rt.read_only(),
                 timeout_ms: Some(60_000),
                 deadline: None,
-                fail_on_429: false,
+                fail_on_429,
             }),
             url: url(env),
             client_id,
@@ -146,11 +170,22 @@ impl<'a> Client<'a> {
                 ));
             }
             429 => {
-                return Err(fail(
+                let mut e = fail(
                     EXIT::RATE_LIMITED,
                     "RATE_LIMITED",
                     "The MCP endpoint limits the calls. Wait, then try again.".into(),
-                ));
+                );
+                if self.ctx.borrow().fail_on_429
+                    && let Some(s) = response
+                        .headers
+                        .iter()
+                        .find(|(n, _)| n.eq_ignore_ascii_case("retry-after"))
+                        .and_then(|(_, v)| v.trim().parse::<u64>().ok())
+                {
+                    e.extra
+                        .insert("retry_after".into(), Value::Number(s as f64));
+                }
+                return Err(e);
             }
             200..=299 => {}
             status => {

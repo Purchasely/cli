@@ -261,7 +261,7 @@ fn run_call(
         }
     };
     let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
-    let client = mcp::Client::connect(
+    let client = mcp::Client::connect_failing_429(
         rt,
         &env,
         login.access_token,
@@ -1075,7 +1075,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
 mod tests {
     use super::*;
     use crate::core::{
-        app::testkit::{Answer, Requests, runtime_seq, take_stderr},
+        app::testkit::{Answer, Requests, runtime_seq, runtime_seq_retry_after, take_stderr},
         oauth::{Tokens, save},
     };
 
@@ -1789,6 +1789,33 @@ mod tests {
         assert!(e.message().contains("3600"), "{e:?}");
         assert_eq!(e.extra.get("retry_after"), Some(&Value::Number(3600.0)));
         assert_eq!(reqs.borrow().len(), 2, "no retry");
+        assert!(rt.d.host.now() - start < 60_000);
+    }
+
+    #[test]
+    fn an_http_429_during_a_wait_exits_at_once_with_its_retry_after() {
+        let quiet = leak(conv("collecting", &msg("m1", "you", "hi"), "m1"));
+        let (rt, _, reqs, _) = runtime_seq_retry_after(
+            &[],
+            vec![
+                INIT,
+                mcp((SHOW, 200, quiet)),
+                (SHOW, 429, r#"{"error":"rate_limited"}"#),
+            ],
+            "3600",
+        );
+        login(&rt);
+        let mut rt = rt;
+        let start = rt.d.host.now();
+        let e = show(&parsed(&["c1"], &[("wait", "true")]), &mut rt).unwrap_err();
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::RATE_LIMITED, "RATE_LIMITED")
+        );
+        assert_eq!(e.extra.get("retry_after"), Some(&Value::Number(3600.0)));
+        assert!(e.message().contains("3600"), "{e:?}");
+        // The initialize, the first read, one poll: no retry, no pause past the poll.
+        assert_eq!(reqs.borrow().len(), 3);
         assert!(rt.d.host.now() - start < 60_000);
     }
 

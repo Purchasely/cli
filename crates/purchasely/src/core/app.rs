@@ -254,6 +254,11 @@ pub(crate) mod testkit {
     pub type Log = Rc<RefCell<Vec<String>>>;
     pub type Requests = Rc<RefCell<Vec<Request>>>;
     pub type Answer = (&'static str, u16, &'static str);
+    thread_local!(static STDERR: RefCell<Vec<String>> = const { RefCell::new(vec![]) });
+    /// What the host wrote to stderr on this test thread since the last call.
+    pub fn take_stderr() -> Vec<String> {
+        STDERR.with(|e| std::mem::take(&mut *e.borrow_mut()))
+    }
     struct Rec {
         urls: Log,
         reqs: Requests,
@@ -340,7 +345,9 @@ pub(crate) mod testkit {
         fn stdout(&self, s: &str) {
             self.out.borrow_mut().push(s.to_owned());
         }
-        fn stderr(&self, _: &str) {}
+        fn stderr(&self, s: &str) {
+            STDERR.with(|e| e.borrow_mut().push(s.to_owned()));
+        }
         fn keychain(&self) -> Option<&dyn Keychain> {
             self.keychain.as_deref()
         }

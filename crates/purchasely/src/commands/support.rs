@@ -169,12 +169,27 @@ fn run(
 ) -> Result<(), CliError> {
     let printed = std::cell::Cell::new(false);
     let result = run_call(p, rt, first, &printed, body);
+    let env = rt.env(p.opt("env")).ok();
     if !printed.get()
-        && let Ok(env) = rt.env(p.opt("env"))
+        && let Some(env) = &env
     {
-        crate::run::status_line(rt, &env, "oauth", "login=unread");
+        crate::run::status_line(rt, env, "oauth", "login=unread");
     }
-    result
+    // The login hint names the env of this command: a bare one would log into production.
+    match (result, env) {
+        (Err(mut e), Some(env)) if e.code == "UNAUTHORIZED" => {
+            for m in &mut e.messages {
+                if !m.contains("--env") {
+                    *m = m.replace(
+                        "auth login --browser`",
+                        &format!("auth login --browser --env {env}`"),
+                    );
+                }
+            }
+            Err(e)
+        }
+        (result, _) => result,
+    }
 }
 
 fn run_call(
@@ -390,7 +405,8 @@ fn after_post(
     resume: &str,
     saved: bool,
 ) -> CliError {
-    const CLEAN: [&str; 7] = [
+    const CLEAN: [&str; 8] = [
+        "SUPPORT_DISABLED",
         "VALIDATION_FAILED",
         "OPERATION_CONFLICT",
         "UNAUTHORIZED",
@@ -1355,6 +1371,15 @@ mod tests {
             "{e:?}"
         );
         assert!(e.message().contains("support portal"), "{e:?}");
+        // A hidden tool saved nothing: a write has nothing to resume.
+        let (mut rt, _, _) = session(vec![
+            INIT,
+            (TICKETS, 200, gone("create_support_conversation")),
+        ]);
+        let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "SUPPORT_DISABLED");
+        assert!(!e.message().contains("operation-id"), "{e:?}");
+        assert!(!e.extra.contains_key("operation_id"), "{e:?}");
         // Another missing tool is not a support gate.
         let (mut rt, _, _) = session(vec![INIT, (LIST.0, 200, gone("other_tool"))]);
         let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
@@ -1833,10 +1858,16 @@ mod tests {
         let (rt, _, _, _) = runtime_seq(&[], vec![]);
         let mut rt = rt;
         let e = list(&parsed(&[], &[("env", "staging")]), &mut rt).unwrap_err();
-        assert!(e.message().contains("auth login --browser"), "{e:?}");
+        assert!(
+            e.message().contains("auth login --browser --env staging"),
+            "{e:?}"
+        );
         let (mut rt, _, _) = session(vec![("\"initialize\"", 401, "")]);
         let e = list(&parsed(&[], &[("env", "prod")]), &mut rt).unwrap_err();
-        assert!(e.message().contains("auth login --browser"), "{e:?}");
+        assert!(
+            e.message().contains("auth login --browser --env prod"),
+            "{e:?}"
+        );
     }
 
     #[test]

@@ -538,7 +538,7 @@ fn authorize_url(
     verifier: &str,
 ) -> String {
     format!(
-        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256&scope=support%3Aconversations",
+        "{authorize}?response_type=code&client_id={}&redirect_uri={}&state={state}&code_challenge={}&code_challenge_method=S256",
         encode_component(client_id),
         encode_component(redirect_uri),
         challenge(verifier),
@@ -792,7 +792,7 @@ mod tests {
             "st",
             "v",
         );
-        assert!(url.contains("&scope=support%3Aconversations"), "{url}");
+        assert!(!url.contains("scope="), "{url}");
         assert!(url.starts_with(
             "https://api.purchasely.io/oauth/client/authorize?response_type=code&client_id=cid&"
         ));

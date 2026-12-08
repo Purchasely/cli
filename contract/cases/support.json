@@ -33,7 +33,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"GET\",\n    \"url\": \"https://support.purchasely.io/portal/api/conversations\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    }\n  }\n]\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"list_support_conversations\",\n      \"arguments\": {}\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -85,7 +85,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api-staging.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://support-staging.purchasely.io/portal/api/tickets\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    },\n    \"body\": {\n      \"operation_id\": \"<operation id>\",\n      \"title\": \"The paywall is blank\",\n      \"content\": \"The paywall is blank\",\n      \"mobile_application\": \"app_1\",\n      \"context\": {\n        \"screen_id\": \"pres_1\",\n        \"placement_id\": \"onboarding\"\n      }\n    }\n  }\n]\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api-staging.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"create_support_conversation\",\n      \"arguments\": {\n        \"operation_id\": \"<operation id>\",\n        \"title\": \"The paywall is blank\",\n        \"content\": \"The paywall is blank\",\n        \"mobile_application\": \"app_1\",\n        \"context\": {\n          \"screen_id\": \"pres_1\",\n          \"placement_id\": \"onboarding\"\n        }\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -132,7 +132,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "[\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://api.purchasely.io/support/portal_token\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <browser login>\"\n    }\n  },\n  {\n    \"method\": \"POST\",\n    \"url\": \"https://support.purchasely.io/portal/api/conversations/c1/messages\",\n    \"headers\": {\n      \"Authorization\": \"Bearer <support token>\"\n    },\n    \"body\": {\n      \"operation_id\": \"<operation id>\",\n      \"content\": \"Thanks\"\n    }\n  }\n]\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"add_support_message\",\n      \"arguments\": {\n        \"conversation_id\": \"c1\",\n        \"operation_id\": \"<operation id>\",\n        \"content\": \"Thanks\"\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",
@@ -144,7 +144,7 @@
           "wall": "2026-01-15T12:00:00.000Z"
         }
       ],
-      "test": "support::dry-run shows the mint and the request with placeholders"
+      "test": "support::dry-run shows the tool call with a placeholder"
     },
     {
       "source": "bless",

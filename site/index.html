@@ -298,7 +298,7 @@ footer{margin:clamp(4rem,9vw,7rem) 0 var(--gutter)}
       <pre id="install-cmd"><code>curl -fsSL https://cli.purchasely.io/install.sh | sh</code></pre>
       <button class="btn" type="button" data-copy="install-cmd" aria-label="Copy the install command">Copy</button>
     </div>
-    <p class="req">macOS and Linux. Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login</code> with a Management API key. No key yet? Try <code>purchasely demo</code>.</p>
+    <p class="req">macOS and Linux. Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login --browser</code> to sign in with your Purchasely account, or <code>purchasely auth login</code> with a Management API key. No key yet? Try <code>purchasely demo</code>.</p>
   </div>
   <div class="term hero-term" role="group" aria-label="Example terminal session">
     <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -445,6 +445,27 @@ git diff config/</code></pre>
 #  Use our real placement and our products."</code></pre>
     </article>
     <article>
+      <h3>Create screens with AI</h3>
+      <p class="soft">Describe a screen, or copy one from screenshots. The result is a draft: you review it in the Console before you publish.</p>
+<pre class="code"><code>purchasely auth login --browser
+purchasely screens generate --app app_xxx --env staging \
+  --brief "Annual plan first, calm tone"</code></pre>
+      <p class="soft"><code>screens ai-edit</code> changes a screen, <code>screens copy</code> builds one from screenshots, and <code>screens generation-status</code> shows a run.</p>
+    </article>
+    <article>
+      <h3>Support from your terminal</h3>
+      <p class="soft">List your tickets, open one with the context of your app, screen or placement, and wait for the answer. The Purchasely MCP server has the same tools.</p>
+<pre class="code"><code>purchasely support
+purchasely support new --app app_xxx --placement plc_xxx \
+  --env prod --wait
+purchasely support show &lt;id&gt;
+purchasely support reply &lt;id&gt; --env prod</code></pre>
+    </article>
+    <article>
+      <h3>Smaller helpers</h3>
+      <p class="soft"><code>products show</code> reads a product with its plans. <code>open placements plc_xxx</code> opens the Console page (add <code>--print</code> to only print the address). <code>placements preview</code> shows what the SDK gets for a placement. <code>dashboard pick</code> opens a menu of dashboards. <code>apps use app_xxx</code> saves your default app. The output is a table at a terminal and JSON elsewhere: add <code>--output json</code> to be sure.</p>
+    </article>
+    <article>
       <h3>Call any endpoint</h3>
       <p class="soft">An endpoint with no command of its own is one line away, with the same key, limiter and guardrails.</p>
 <pre class="code"><code>purchasely api GET /applications</code></pre>
@@ -469,7 +490,7 @@ git diff config/</code></pre>
         <tr><th scope="row">Repeat the same task</th><td>A script runs it again, with no AI and no tokens</td><td>The model runs it again, each time</td></tr>
         <tr><th scope="row">CI and automation</th><td>Yes: an environment variable for the key, stable exit codes</td><td>Not made for it</td></tr>
         <tr><th scope="row">Needs a shell</th><td>Yes</td><td>No: it also works in chat and browser apps</td></tr>
-        <tr><th scope="row">Access per user</th><td>One API key per person or per pipeline</td><td>Can use a login per user (OAuth), which suits shared or hosted agents</td></tr>
+        <tr><th scope="row">Access per user</th><td>A browser login with your Purchasely account for a person, or one API key per pipeline</td><td>Can use a login per user (OAuth), which suits shared or hosted agents</td></tr>
       </tbody>
     </table>
   </div>
@@ -604,12 +625,12 @@ git diff config/</code></pre>
       <p class="soft">Open a new terminal if the command is not found.</p>
     </li>
     <li>
-      <h3>Log in with a Management API key</h3>
+      <h3>Log in</h3>
       <div class="cmd">
-        <pre id="step-login"><code>purchasely auth login</code></pre>
+        <pre id="step-login"><code>purchasely auth login --browser</code></pre>
         <button class="btn" type="button" data-copy="step-login" aria-label="Copy the login command">Copy</button>
       </div>
-      <p class="soft">Create the key in the Purchasely Console, from the account menu, in Management API keys. It is not the SDK API key of your app. The CLI asks for the key with a hidden prompt. In CI, set <code>PURCHASELY_API_KEY</code> as a secret instead.</p>
+      <p class="soft">The browser opens, you sign in with your Purchasely account and there is no key to paste. The same login covers AI screens and support. To use a Management API key instead, run <code>purchasely auth login</code>. Create the key in the Purchasely Console, from the account menu, in Management API keys. It is not the SDK API key of your app. The CLI asks for the key with a hidden prompt. In CI, set <code>PURCHASELY_API_KEY</code> as a secret instead.</p>
     </li>
     <li>
       <h3>Read your first data</h3>

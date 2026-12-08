@@ -382,14 +382,6 @@ pub(crate) mod testkit {
     ) -> (Runtime, Log, Requests, Log) {
         build(env, None, answers, None, true, None)
     }
-    /// `runtime_seq` where every 429 answer carries this `Retry-After`.
-    pub fn runtime_seq_retry_after(
-        env: &[(&str, &str)],
-        answers: Vec<Answer>,
-        retry_after: &'static str,
-    ) -> (Runtime, Log, Requests, Log) {
-        build(env, None, answers, None, true, Some(retry_after))
-    }
     fn build(
         env: &[(&str, &str)],
         config: Option<&str>,

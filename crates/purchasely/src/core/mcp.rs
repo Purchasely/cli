@@ -16,7 +16,7 @@ pub fn url(env: &str) -> String {
     format!("{}/mcp/client", base_url(env))
 }
 
-fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(items) => items.iter().find(|(k, _)| k == key).map(|(_, v)| v),
         _ => None,

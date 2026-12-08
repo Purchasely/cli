@@ -132,7 +132,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"add_support_message\",\n      \"arguments\": {\n        \"id\": \"c1\",\n        \"operation_id\": \"<operation id>\",\n        \"content\": \"Thanks\"\n      }\n    }\n  }\n}\n",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"add_support_message\",\n      \"arguments\": {\n        \"conversation_id\": \"c1\",\n        \"operation_id\": \"<operation id>\",\n        \"content\": \"Thanks\"\n      }\n    }\n  }\n}\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",

@@ -922,7 +922,7 @@ mod tests {
         for (from, to) in [
             (
                 r#""issuer":"https://api.purchasely.io/oauth/client""#,
-                r#""issuer":"https://api.purchasely.io/oauth/god""#,
+                r#""issuer":"https://api.purchasely.io/oauth/other""#,
             ),
             (
                 "https://api.purchasely.io/oauth/client/authorize",
@@ -934,7 +934,7 @@ mod tests {
             ),
             (
                 "https://api.purchasely.io/oauth/client/token",
-                "https://api.purchasely.io/oauth/god/token",
+                "https://api.purchasely.io/oauth/other/token",
             ),
         ] {
             let meta: &'static str = Box::leak(META.replace(from, to).into_boxed_str());

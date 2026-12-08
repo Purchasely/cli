@@ -417,13 +417,18 @@ fn recover(rt: &Runtime, mut e: CliError, env: &str, id: &str) -> CliError {
 /// What a human reads: the conversation line, then each message. Every text of the server is made safe.
 fn render(id: &str, answer: &Value, new: &[Value]) -> String {
     let conversation = get(answer, "conversation").cloned().unwrap_or(Value::Null);
-    let field = |k: &str| safe(&text(&conversation, k).unwrap_or_default(), false);
-    let mut out = format!(
-        "conversation {}  status={}  state={}\n",
-        safe(id, false),
-        field("status"),
-        field("state")
-    );
+    let mut out = format!("conversation {}", safe(id, false));
+    // A field that the answer does not carry is left out: a reply answers with the status only.
+    for key in ["status", "state"] {
+        if let Some(v) = text(&conversation, key) {
+            out.push_str(&format!("  {key}={}", safe(&v, false)));
+        }
+    }
+    if let Some(pending) = get(&conversation, "percy_pending") {
+        let pending = json::stringify(pending, None).unwrap_or_default();
+        out.push_str(&format!("  percy_pending={pending}"));
+    }
+    out.push('\n');
     // The answer of a write holds the message that was sent: it opens the transcript.
     let sent: Vec<Value> = get(answer, "message").cloned().into_iter().collect();
     for m in sent.iter().chain(messages(answer).iter()).chain(new) {
@@ -436,6 +441,10 @@ fn render(id: &str, answer: &Value, new: &[Value]) -> String {
         ));
     }
     out
+}
+
+fn is_human(p: &Parsed, rt: &Runtime) -> bool {
+    output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none()
 }
 
 /// Prints the answer of a command that reads or follows a conversation.
@@ -466,8 +475,9 @@ fn present(
         fields.push(("new_messages".into(), Value::Array(new_messages)));
         fields.push(("stopped_by".into(), string(stopped)));
     }
-    let human = output::wants_table(&rt.d, p.opt("output"), p.opt("out")) && p.opt("out").is_none();
-    if human && (errored || new_waited || matches!(rt.command.as_deref(), Some("support show"))) {
+    if is_human(p, rt)
+        && (errored || new_waited || matches!(rt.command.as_deref(), Some("support show")))
+    {
         rt.d.host.stdout(&render(id, &answer, &new));
     } else {
         emit(p, rt, env, &answer, None)?;
@@ -559,6 +569,7 @@ fn wait(
         }
         e
     };
+    let mut printed = String::new();
     loop {
         let left = deadline - rt.d.host.now();
         if left <= 0 {
@@ -585,10 +596,14 @@ fn wait(
             anchor = Some(next);
         }
         new.extend(fresh);
-        rt.d.host.stderr(&format!(
-            "conversation={id} status={}\n",
-            safe(&status, false)
-        ));
+        // The status line shows once, then again only when the status changes.
+        if status != printed {
+            rt.d.host.stderr(&format!(
+                "conversation={id} status={}\n",
+                safe(&status, false)
+            ));
+            printed = status.clone();
+        }
         let latest = get(&answer, "conversation").cloned();
         if answered {
             return Ok((new, "message", latest, anchor));
@@ -705,6 +720,10 @@ fn after_write(
     minutes: i64,
 ) -> Result<(), CliError> {
     if !p.flag("wait") {
+        if is_human(p, rt) {
+            rt.d.host.stdout(&render(id, &answer, &[]));
+            return Ok(());
+        }
         return emit(p, rt, env, &answer, None);
     }
     if conversation_status(&answer) == "error" {
@@ -1002,7 +1021,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
 mod tests {
     use super::*;
     use crate::core::{
-        app::testkit::{Answer, Requests, runtime_seq, runtime_seq_retry_after},
+        app::testkit::{Answer, Requests, runtime_seq, runtime_seq_retry_after, take_stderr},
         oauth::{Tokens, save},
     };
 
@@ -1372,6 +1391,64 @@ mod tests {
         // The echo of the user's own message m1 is a duplicate: only m2 is new.
         assert_eq!(new.len(), 1, "{v:?}");
         assert_eq!(text(&new[0], "id").as_deref(), Some("m2"));
+    }
+
+    #[test]
+    fn wait_prints_the_status_once_and_again_only_when_it_changes() {
+        let quiet = leak(conv("collecting", &msg("m1", "you", "hi"), "m1"));
+        let answer = leak(conv(
+            "waiting_for_client",
+            &msg("m2", "percy", "Hello"),
+            "m2",
+        ));
+        let (mut rt, _, _) = waiting(vec![
+            (SHOW, 200, quiet),
+            (SHOW, 200, quiet),
+            (SHOW, 200, quiet),
+            (SHOW, 200, answer),
+        ]);
+        take_stderr();
+        new(&parsed(&[], &wait_opts()), &mut rt).unwrap();
+        assert_eq!(
+            take_stderr()
+                .concat()
+                .lines()
+                .filter(|l| l.starts_with("conversation="))
+                .collect::<Vec<_>>(),
+            [
+                "conversation=c1 status=collecting",
+                "conversation=c1 status=waiting_for_client"
+            ]
+        );
+    }
+
+    #[test]
+    fn reply_in_a_table_renders_the_message_and_the_conversation_not_raw_json() {
+        let sent = (
+            "support.purchasely.io/portal/api/conversations/c1/messages",
+            201,
+            r#"{"conversation":{"status":"collecting","percy_pending":true},"message":{"id":"m1","role":"you","author_name":"Me","content":"Thanks, test done","created_at":"2026-12-01T10:00:00Z"},"anchor":"m1"}"#,
+        );
+        let (mut rt, _, out) = session(vec![MINT, sent]);
+        let opts = [("env", "prod"), ("message", "x"), ("output", "table")];
+        reply(&parsed(&["c1"], &opts), &mut rt).unwrap();
+        let human = out.borrow().concat();
+        assert!(
+            human.contains("[you] Me  2026-12-01T10:00:00Z\nThanks, test done"),
+            "{human}"
+        );
+        assert!(
+            human.contains("status=collecting") && human.contains("percy_pending=true"),
+            "{human}"
+        );
+        assert!(!human.contains("{\""), "{human}");
+        assert!(!human.contains("state="), "{human}");
+        let (mut rt, _, out) = session(vec![MINT, sent]);
+        let opts = [("env", "prod"), ("message", "x"), ("output", "json")];
+        reply(&parsed(&["c1"], &opts), &mut rt).unwrap();
+        let v = json::parse(&out.borrow().concat()).unwrap();
+        assert_eq!(text(&v, "anchor").as_deref(), Some("m1"));
+        assert!(get(&v, "message").is_some_and(|m| text(m, "id").as_deref() == Some("m1")));
     }
 
     #[test]

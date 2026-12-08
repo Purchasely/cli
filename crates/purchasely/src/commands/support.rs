@@ -61,7 +61,12 @@ fn shape(answer: Value) -> Value {
 /// The errors that users know, from the codes of the tools. The code and the exit stay the tool's own,
 /// except `CONFLICT`, which keeps its name here.
 fn known(mut e: CliError) -> CliError {
-    let detail = e.messages.join("; ");
+    // The Backend adds the operation id hint to every UNAVAILABLE: a read has none, and a write gets
+    // its own resume command from `after_post`.
+    let detail = e
+        .messages
+        .join("; ")
+        .replace(": retry with the same operation_id", "");
     let (code, message) = match e.code.as_str() {
         "NOT_FOUND" => ("NOT_FOUND", "No such conversation.".to_owned()),
         "CONFLICT" => (
@@ -1417,6 +1422,25 @@ mod tests {
         assert!(e.message().contains("not a login problem"), "{e:?}");
         assert!(e.message().contains("Support did not answer"), "{e:?}");
         assert!(!e.message().contains("auth login"), "{e:?}");
+    }
+
+    #[test]
+    fn an_unavailable_read_does_not_name_an_operation_id() {
+        let down = fail(
+            "UNAVAILABLE",
+            &["support is unavailable: retry with the same operation_id"],
+            None,
+        );
+        let (mut rt, _, _) = session(vec![INIT, (LIST.0, 200, down)]);
+        let e = list(&parsed(&[], &[]), &mut rt).unwrap_err();
+        assert_eq!(e.code, "UNAVAILABLE");
+        assert!(e.message().contains("support is unavailable"), "{e:?}");
+        assert!(!e.message().contains("operation_id"), "{e:?}");
+        // A write keeps its resume command, with its own operation id.
+        let (mut rt, reqs, _) = session(vec![INIT, (TICKETS, 200, down)]);
+        let e = new(&parsed(&[], &[("env", "prod"), ("message", "hi")]), &mut rt).unwrap_err();
+        let op = text(calls(&reqs, TICKETS).last().unwrap(), "operation_id").unwrap();
+        resume_of(&e, &op);
     }
 
     #[test]

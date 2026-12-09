@@ -5,41 +5,28 @@
 # $SiteHost below is set by pack-release.sh: the public host of the release files.
 # The file has no param block and no variable outside the script block: under `irm | iex` the text runs in
 # the scope of the caller, and a param block or a variable there would reset the variables of that person.
-# The arguments are read from $args (the same -Name value form) inside the script block.
+# The param block is the one of the script block, and `@args` gives PowerShell the binding in a child scope.
 # Layout under the root: bin\purchasely.exe (the launcher), current-version (the pointer),
 # releases\{version}\ (one folder for each version), install.lock.
 # The file is ASCII only: Windows PowerShell 5.1 reads a file without a BOM in the ANSI code page.
 # A failure is a throw, never an exit: an exit would close the shell of a person who ran `irm | iex`.
 # Only the test hook PURCHASELY_INSTALL_TEST_EXIT exits (with 99).
 & {
-param($Opts)
+param(
+  [string]$Version = '',
+  [string]$Keep = '',
+  [string]$Root = '',
+  [string]$Log = '',
+  [switch]$UpgradeOnly
+)
 $SiteHost = ''
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
-
-  $Version = ''
-  $Keep = ''
-  $Root = ''
-  $Log = ''
-  $UpgradeOnly = $false
 
   function Say($message) {
     if ($Log) { Add-Content -LiteralPath $Log -Value $message } else { Write-Host $message }
   }
   function Fail($message) { throw "purchasely install: $message" }
-
-  $words = @($Opts)
-  for ($i = 0; $i -lt $words.Count; $i++) {
-    $flag = [string]$words[$i]
-    if ($flag -match '^-(Version|Keep|Root|Log)$') {
-      if ($i + 1 -ge $words.Count) { Fail "missing value for $flag" }
-      Set-Variable -Name $Matches[1] -Value ([string]$words[++$i])
-    } elseif ($flag -eq '-UpgradeOnly') {
-      $UpgradeOnly = $true
-    } else {
-      Fail "unknown argument: $flag"
-    }
-  }
 
   # The version grammar of the installer and the launcher: a digit first, so `.` and `..` are no version.
   $VersionPattern = '^[0-9][0-9A-Za-z.-]*$'
@@ -188,7 +175,7 @@ $SiteHost = ''
       # A release folder is reused only when it holds every file of the zip that is used later.
       $present = $true
       foreach ($name in 'purchasely.exe', 'install.ps1', 'purchasely-launcher.exe') {
-        if (-not (Test-Path -LiteralPath (Join-Path $rel $name))) { $present = $false }
+        if (-not (Test-Path -LiteralPath (Join-Path $rel $name) -PathType Leaf)) { $present = $false }
       }
 
       $env:PURCHASELY_DISABLE_AUTOUPDATE = '1'
@@ -212,10 +199,20 @@ $SiteHost = ''
         }
         Stop-ForTest 'after_stage'
         if (Test-Path -LiteralPath $rel) {
-          # An incomplete folder of this version: it is replaced by the verified files.
-          try { Remove-Item -LiteralPath $rel -Recurse -Force } catch { Fail "$rel is incomplete and cannot be replaced ($($_.Exception.Message))" }
+          # An incomplete folder of this version may be the active one: it is never deleted. Only the files
+          # that it lacks are copied from the verified stage, one by one.
+          foreach ($file in Get-ChildItem -LiteralPath $partial -File) {
+            $target = Join-Path $rel $file.Name
+            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { Copy-Item -LiteralPath $file.FullName -Destination $target }
+          }
+          Remove-Item -LiteralPath $partial -Recurse -Force
+          $got = (& (Join-Path $rel 'purchasely.exe') --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $got -ne $ver) {
+            Fail "smoke test failed: expected version $ver. Nothing was switched."
+          }
+        } else {
+          Move-Item -LiteralPath $partial -Destination $rel
         }
-        Move-Item -LiteralPath $partial -Destination $rel
       } else {
         $got = (& (Join-Path $rel 'purchasely.exe') --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $got -ne $ver) {
@@ -248,13 +245,14 @@ $SiteHost = ''
         }
       }
 
-      # (6) The previous version is written first and kept by name, so a rerun that finds the new version
-      # as the current one still keeps the rollback. Then the pointer: one atomic step decides the version.
+      # (6) The pointer: one atomic step decides the version. The previous version is written only after
+      # that step worked, so a failed switch never replaces the rollback of the install. A rerun that finds
+      # the new version as the current one keeps the rollback by name.
+      Write-Atomic $pointer "$ver`n"
       if ($prev -and $prev -ne $ver) {
         Write-Atomic $previousFile "$prev`n"
         $rollback = $prev
       }
-      Write-Atomic $pointer "$ver`n"
       Stop-ForTest 'after_switch'
 
       # (7) Keep this version, the current one, the rollback and -Keep. Delete a release of this installer
@@ -283,4 +281,4 @@ $SiteHost = ''
     $env:PURCHASELY_DISABLE_AUTOUPDATE = $oldAutoUpdate
     if ($lockStream) { $lockStream.Dispose() }
   }
-} $args
+} @args

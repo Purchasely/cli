@@ -18,6 +18,7 @@ function Launcher($root) { (& "$root\bin\purchasely.exe" --version | Out-String)
 # The raw entries of the user PATH (no %VAR% expansion), as the installer reads them.
 function Get-UserPathEntries {
   $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+  if (-not $key) { return @() } # a profile without the key: an empty PATH
   try { return @(([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')) -split ';' | Where-Object { $_ }) } finally { $key.Dispose() }
 }
 
@@ -71,7 +72,7 @@ function New-OldImage($root) {
 
 # --- 1. Install (behaviors 3, 4, 5, 6, 8) -------------------------------------------------------------
 $root = Join-Path $env:SystemDrive 'ci root\purchasely'
-$pathBefore = Get-UserPathEntries
+$pathBefore = @(Get-UserPathEntries)
 & ([scriptblock]::Create((Get-Content -Raw -LiteralPath "$fixture\install.ps1"))) -Root $root
 Assert ((Pointer $root) -eq $new) "step 1: the pointer names $new, with a space in the root"
 Assert ((Launcher $root) -eq $new) 'step 1: the launcher prints the version'
@@ -91,7 +92,7 @@ $kept = & {
   return ($Version -eq 'caller-version' -and $Root -eq 'caller-root' -and $Keep -eq 'caller-keep' -and $Log -eq 'caller-log')
 } $root (Get-Content -Raw -LiteralPath "$fixture\install.ps1")
 Assert (@($kept)[-1] -eq $true) 'step 1: the piped bootstrap leaves the variables of the caller'
-$pathAfter = Get-UserPathEntries
+$pathAfter = @(Get-UserPathEntries)
 $binEntry = "$root\bin"
 Assert (@($pathAfter | Where-Object { $_.TrimEnd('\') -ieq $binEntry }).Count -eq 1) 'step 1: the user PATH has one entry for the bin folder after two bootstraps'
 Assert (@($pathBefore | Where-Object { $pathAfter -contains $_ }).Count -eq $pathBefore.Count) 'step 1: the entries that were on the user PATH are kept'
@@ -218,7 +219,10 @@ Assert (-not (Test-Path "$root7\releases\$new")) 'step 7: no release folder was 
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 function Test-Credentials($configHome, $label) {
   $stored = ''
-  foreach ($key in 'sk_acceptance_first', 'sk_acceptance_rotated') {
+  # The label names the login in a message: a message never holds the key.
+  $logins = [ordered]@{ initial = 'sk_acceptance_first'; rotated = 'sk_acceptance_rotated' }
+  foreach ($step in $logins.Keys) {
+    $key = $logins[$step]
     $key | & $exe auth login --env staging --output json | Out-Null
     Assert ($LASTEXITCODE -eq 0) "step 8: auth login works ($label)"
     $dir = Join-Path $configHome 'purchasely'
@@ -230,7 +234,7 @@ function Test-Credentials($configHome, $label) {
     Assert (-not (Get-ChildItem -LiteralPath $dir -Filter '*.tmp' -Force)) "step 8: no .tmp file is left ($label)"
     # The hash of the file is compared and never printed: the second login must change the stored credential.
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
-    Assert ($hash -ne $stored) "step 8: the stored credential changed with the login of $key ($label)"
+    Assert ($hash -ne $stored) "step 8: the stored credential changed with the $step login ($label)"
     $stored = $hash
   }
 }
@@ -257,9 +261,13 @@ Assert ((Install $root9) -eq 0) 'step 9: the install repairs an empty pointer'
 Assert ((Pointer $root9) -eq $new) 'step 9: the pointer is written again'
 # A release folder without its install.ps1 is expanded again from the verified zip.
 Remove-Item -LiteralPath "$root9\releases\$new\install.ps1"
+Set-Content -LiteralPath "$root9\releases\$new\keep.txt" -Value 'keep'
 Assert ((Install $root9) -eq 0) 'step 9: the install repairs a release without install.ps1'
 Assert (Test-Path "$root9\releases\$new\install.ps1") 'step 9: install.ps1 is back in the release'
+Assert (Test-Path "$root9\releases\$new\keep.txt") 'step 9: the release folder was not deleted, only the missing file was copied'
 # A root that depends on a current directory is refused before anything is written.
 Assert ((Install 'C:relative-root') -ne 0) 'step 9: a drive-relative root is refused'
 Assert (-not (Test-Path 'C:relative-root')) 'step 9: nothing was made for it'
 Write-Host 'acceptance passed'
+# A negative test above leaves its code in $LASTEXITCODE, and the step takes that code as its own.
+exit 0

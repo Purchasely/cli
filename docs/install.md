@@ -104,18 +104,20 @@ The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pac
 <root>\install.lock                    held by a running install
 ```
 
-The launcher reads the pointer and validates it (`[0-9][0-9A-Za-z.-]*`, three reads 20 ms apart). It starts `releases\<version>\purchasely.exe` with the same arguments and `PURCHASELY_MANAGED_INSTALL_ROOT`. It exits with the code of the child. An upgrade replaces only the pointer, so a running version is never touched. A stop at any point leaves a runnable install.
+The launcher reads the pointer and validates it (`[0-9][0-9A-Za-z.-]*`, three reads 20 ms apart). It starts `releases\<version>\purchasely.exe` with the same arguments and `PURCHASELY_MANAGED_INSTALL_ROOT`. It exits with the code of the child. An upgrade replaces only the pointer, so a running version is never touched. A stop at any point leaves a runnable install, except during the repair of a damaged release folder (step 4).
 
 The install does these steps in order:
 
 1. Take `install.lock` (wait up to 60 seconds). The OS frees it when the process dies.
 2. Delete `releases\.<version>.partial` folders and `bin\purchasely.new.exe`. Restore `bin\purchasely.exe` from `bin\purchasely.old.exe` when it is missing.
 3. Download the zip and `SHA256SUMS`. Stop on a mismatch.
-4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`. A release folder that lacks `purchasely.exe`, `purchasely-launcher.exe` or `install.ps1` is expanded again from the verified zip.
+4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`. A release folder that lacks `purchasely.exe`, `purchasely-launcher.exe` or `install.ps1` is not deleted. The missing files are copied into it from the verified zip.
 5. Replace the launcher only when its hash differs. Copy it to `bin\purchasely.new.exe`, check its hash, then replace `bin\purchasely.exe` in one step. The old file becomes `purchasely.old.exe`. If Windows refuses (the launcher is in use), the old launcher stays.
-6. Write `previous-version` (the version that was active), then write `current-version.tmp` and replace `current-version` with it.
+6. Write `current-version.tmp` and replace `current-version` with it. Only then write `previous-version` (the version that was active).
 7. Keep this version, the active one, the version in `previous-version` and `-Keep`. Delete every other folder `releases\<version>` that holds `purchasely.exe`. Leave all other folders. A release whose `purchasely.exe` is in use is left for the next install.
 8. Add `<root>\bin` to the end of the user `PATH` and of the process `PATH` once (a fresh install only, not `-UpgradeOnly`).
+
+The `releases` folder under the install root belongs to the installer. Do not keep other files there.
 
 The test hook `PURCHASELY_INSTALL_TEST_EXIT=after_stage` (after step 4, before the rename) or `after_switch` (after step 6) makes the script exit with 99 there.
 

@@ -167,14 +167,14 @@ $SiteHost = ''
         # (4) Expand next to the release, smoke the exe, then rename: a release folder is always complete.
         $partial = Join-Path $releases ".$ver.partial"
         Expand-Archive -LiteralPath $zip -DestinationPath $partial
-        $got = (& (Join-Path $partial 'purchasely.exe') --version 2>$null | Out-String).Trim()
+        $got = (& (Join-Path $partial 'purchasely.exe') --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $got -ne $ver) {
           Fail "smoke test failed: expected version $ver. Nothing was switched."
         }
         Stop-ForTest 'after_stage'
         Move-Item -LiteralPath $partial -Destination $rel
       } else {
-        $got = (& (Join-Path $rel 'purchasely.exe') --version 2>$null | Out-String).Trim()
+        $got = (& (Join-Path $rel 'purchasely.exe') --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $got -ne $ver) {
           Fail "smoke test failed: expected version $ver. Nothing was switched."
         }
@@ -198,10 +198,11 @@ $SiteHost = ''
         }
       }
 
-      # (6) The pointer: one atomic step decides the version.
+      # (6) The pointer: one atomic step decides the version. PowerShell turns $null into '' for a string
+      # argument, and Replace refuses an empty backup path: [NullString]::Value is the real null.
       $tmp = "$pointer.tmp"
       [IO.File]::WriteAllText($tmp, "$ver`n", (New-Object Text.UTF8Encoding $false))
-      if (Test-Path -LiteralPath $pointer) { [IO.File]::Replace($tmp, $pointer, $null) } else { [IO.File]::Move($tmp, $pointer) }
+      if (Test-Path -LiteralPath $pointer) { [IO.File]::Replace($tmp, $pointer, [NullString]::Value) } else { [IO.File]::Move($tmp, $pointer) }
       Stop-ForTest 'after_switch'
 
       # (7) Keep this version, the previous one and -Keep. Delete the others, unless one is in use:

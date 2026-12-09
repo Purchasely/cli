@@ -145,6 +145,7 @@ New-Item -ItemType Directory -Path $root6 | Out-Null
 $lock = [IO.File]::Open("$root6\install.lock", 'OpenOrCreate', 'ReadWrite', 'None')
 try {
   $second = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "$fixture\install.ps1", '-Root', $root6 -PassThru -WindowStyle Hidden
+  $null = $second.Handle # a cached handle keeps ExitCode readable after the exit
   Start-Sleep -Seconds 5
   Assert (-not $second.HasExited) 'step 6: the second install waits while the lock is held'
   Assert (-not (Test-Path "$root6\current-version")) 'step 6: it changed nothing yet'

@@ -182,8 +182,14 @@ pub fn build_file(
                 }
                 _ => Vec::new(),
             };
+            // No App Store row in this country: the file would lack the product.
+            if rows.is_empty() {
+                affected.push(project(plan, "unavailable"));
+                unavailable.push(vendor);
+                continue;
+            }
             let offer_of = |r: &&Value| text(get(r, "promo_offer_vendor_id"));
-            // A plan with only promotional rows is left out. A plan with no row at all is exit 9 (above).
+            // A plan with only promotional rows is left out.
             let Some(base) = rows.iter().find(|r| offer_of(r).is_none()) else {
                 skipped.push(vendor);
                 continue;
@@ -776,6 +782,16 @@ mod tests {
     }
 
     #[test]
+    fn no_row_for_the_country_exits_9_and_is_not_skipped() {
+        let products = joined(
+            vec![plan("coins", "CONSUMABLE", "", 0, "com.x.coins", "[]")],
+            ready(vec![apple("coins", 0.99, None, None)]),
+        );
+        let e = exit_of(build_file(&products, "FR", "FRA"));
+        assert_eq!(e.exit, EXIT::PARTIAL);
+    }
+
+    #[test]
     fn promo_without_price_is_skipped_with_a_warning() {
         let promos = r#"[{"vendor_id":"welcome","appstore_offer_id":"promoOfferTest"}]"#;
         let products = joined(
@@ -838,7 +854,9 @@ mod tests {
     fn settings_follow_the_xcode_fixture() {
         let products = joined(
             vec![plan("coins", "CONSUMABLE", "", 0, "com.x.coins", "[]")],
-            ready(vec![apple("coins", 0.99, None, None)]),
+            ready(vec![v(
+                r#"{"plan_vendor_id":"coins","platform":"APPLE_APP_STORE","country":"FR","currency":"EUR","price":0.99,"intro_price":null,"intro_period":null,"promo_offer_vendor_id":null}"#,
+            )]),
         );
         let built = build_file(&products, "FR", "FRA").unwrap();
         let settings = get(&built.file, "settings");

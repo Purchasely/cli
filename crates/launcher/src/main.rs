@@ -2,11 +2,12 @@
 //! and runs `{root}\\releases\\{v}\\purchasely.exe` with the same arguments. An upgrade replaces only the
 //! pointer, so a running release is never touched. Off Windows it does nothing.
 
-/// The version in the text of a pointer file: `[0-9A-Za-z.-]+`, around any white space.
+/// The version in the text of a pointer file: `[0-9][0-9A-Za-z.-]*` (the grammar of install.ps1), around any
+/// white space. A first digit refuses `.` and `..`, which would leave the releases folder.
 #[cfg(any(windows, test))]
 fn valid_version(text: &str) -> Option<&str> {
     let version = text.trim();
-    (!version.is_empty()
+    (version.starts_with(|c: char| c.is_ascii_digit())
         && version
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
@@ -90,6 +91,9 @@ mod tests {
             "a\\b",
             "\u{feff}1.2.3",
             "1.2.3\n4",
+            ".",
+            "..",
+            "-1.2.3",
         ] {
             assert_eq!(valid_version(bad), None, "{bad:?}");
         }

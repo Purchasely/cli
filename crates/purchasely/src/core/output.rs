@@ -255,7 +255,7 @@ pub struct EmitOptions {
 pub fn emit(d: &Deps, value: &Value, opts: &EmitOptions) -> Result<(), super::errors::CliError> {
     emit_linked(d, value, opts, None)
 }
-/// `emit`, then `Console: <url>` on stdout when the table was printed. JSON output never carries the line.
+/// `emit`, then `Console: <url>` on stdout after a table. JSON output never carries the line.
 pub fn emit_linked(
     d: &Deps,
     value: &Value,

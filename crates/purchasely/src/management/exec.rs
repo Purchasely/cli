@@ -103,16 +103,14 @@ pub fn execute(
         e
     })?;
     let ctx = context(rt, &g)?;
-    // A dry run and a plan changed nothing: their output is no item.
+    // A dry run and a plan change nothing: their output is no item.
     let console = meta
         .console
         .as_ref()
         .filter(|_| !g.dry_run && g.plan.is_none())
         .and_then(|c| {
-            let id = c.id.clone().or_else(|| match &value {
-                Value::Object(_) => get(&value, "id").and_then(Value::as_str),
-                _ => None,
-            });
+            // The public id of the response wins over the path id, which can be an alias.
+            let id = item_id(&value).or_else(|| c.id.clone());
             crate::commands::open::console_url(&ctx.env, &c.app, &c.resource, id.as_deref())
         });
     output::emit_linked(
@@ -130,6 +128,18 @@ pub fn execute(
         console.as_deref(),
     )?;
     Ok(())
+}
+
+/// The id of the item in a response, also when the API wraps it: `{"placement":{"id":"plc_1"}}`.
+fn item_id(value: &Value) -> Option<String> {
+    let id = |v: &Value| match v {
+        Value::Object(_) => get(v, "id").and_then(Value::as_str),
+        _ => None,
+    };
+    id(value).or_else(|| match value {
+        Value::Object(fields) if fields.len() == 1 => id(&fields[0].1),
+        _ => None,
+    })
 }
 
 pub(crate) fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliError> {

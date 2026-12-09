@@ -377,7 +377,12 @@ mod tests {
                 ("output", "table"),
                 ("data", r#"{"name":"Home"}"#),
             ],
-            ("/placements", 201, r#"{"id":"plc_new","name":"Home"}"#),
+            // The API wraps a created item.
+            (
+                "/placements",
+                201,
+                r#"{"placement":{"id":"plc_new","name":"Home"}}"#,
+            ),
         );
         assert!(
             out.ends_with(
@@ -405,6 +410,51 @@ mod tests {
     }
 
     #[test]
+    fn the_public_id_of_the_response_wins_over_an_alias_in_the_path() {
+        let out = run_with_answer(
+            "products",
+            "update",
+            &[
+                ("app", "app_1"),
+                ("env", "prod"),
+                ("id", "premium"),
+                ("output", "table"),
+                ("data", r#"{"name":"Premium"}"#),
+            ],
+            (
+                "/products/premium",
+                200,
+                r#"{"id":"prod_1","name":"Premium"}"#,
+            ),
+        );
+        assert!(
+            out.ends_with("Console: https://console.purchasely.io/app_1/products-plans/prod_1\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_dry_run_prints_no_line() {
+        let (mut rt, urls, _, out) =
+            runtime_with(&[("PWD", "/nonexistent-purchasely-dir")], None, vec![]);
+        let flags = [
+            ("app", "app_1"),
+            ("env", "prod"),
+            ("output", "table"),
+            ("dry-run", "true"),
+            ("data", r#"{"name":"Home"}"#),
+        ];
+        let mut p = parsed(&flags);
+        for (k, _) in flags {
+            p.option_sources.insert(k.into(), "cli");
+        }
+        run_op(&mut rt, &command("placements", "create"), &p).unwrap();
+        assert!(urls.borrow().is_empty());
+        let out = out.borrow().concat();
+        assert!(!out.contains("Console:"), "{out}");
+    }
+
+    #[test]
     fn a_resource_with_no_console_section_prints_no_line() {
         let out = run_with_answer(
             "fonts",
@@ -424,7 +474,7 @@ mod tests {
             ("/placements/plc_1", 200, r#"{"id":"plc_1","name":"Home"}"#),
         );
         assert!(!out.contains("Console:"), "{out}");
-        assert!(out.trim_start().starts_with('{'), "{out}");
+        assert_eq!(out, "{\n  \"id\": \"plc_1\",\n  \"name\": \"Home\"\n}\n");
     }
 
     #[test]

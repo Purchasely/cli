@@ -489,7 +489,9 @@ mod tests {
                     for i in 0..25 {
                         // A holder that crashed: it took the lock and left it with a dead pid.
                         let mut o = fs::OpenOptions::new();
-                        if (i + t) % 5 == 0
+                        // Windows has no pid lock file: a lock left by a crash is freed by the OS.
+                        if cfg!(unix)
+                            && (i + t) % 5 == 0
                             && let Ok(mut f) =
                                 o.write(true).create_new(true).open(dir.join("t.lock"))
                         {

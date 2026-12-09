@@ -3,14 +3,13 @@ use super::{
     deps::Deps,
     json::{self, Value},
 };
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 use std::{
     fs,
-    io::{self, Read, Write},
-    path::{Path, PathBuf},
-    time::Duration,
+    io::{self, Write},
+    path::PathBuf,
 };
+#[cfg(unix)]
+use std::{io::Read, os::unix::fs::MetadataExt, path::Path, time::Duration};
 pub struct StateStore<'a> {
     d: &'a Deps,
     dir: PathBuf,
@@ -57,6 +56,7 @@ impl<'a> StateStore<'a> {
     /// Removes the lock when it is stale: the pid is dead or, without a pid, the file is older
     /// than 10 s. An OS lock on the file lets one process at a time take it over, and the inode
     /// check keeps the unlink away from a fresh lock that another process put at the same path.
+    #[cfg(unix)]
     fn remove_stale(&self, lock: &Path) -> bool {
         let Ok(mut fd) = fs::File::open(lock) else {
             return false;
@@ -78,12 +78,8 @@ impl<'a> StateStore<'a> {
         } else {
             !self.d.host.pid_alive(pid)
         };
-        // shortcut: on Windows a fresh lock at the same path can be removed after a stale pid; upgrade with file_index when it is stable
-        #[cfg(unix)]
         let same_file =
             fs::metadata(lock).is_ok_and(|now| (now.dev(), now.ino()) == (meta.dev(), meta.ino()));
-        #[cfg(windows)]
-        let same_file = true;
         stale && same_file && fs::remove_file(lock).is_ok()
     }
     pub fn with_lock<T>(&self, f: impl FnMut() -> T) -> Result<T, String> {
@@ -97,10 +93,40 @@ impl<'a> StateStore<'a> {
     ) -> Result<T, String> {
         let lock = self.path("lock");
         let start = self.d.host.wall_now();
+        // Windows: an OS lock (LockFileEx) on a lock file that stays. The handle holds it through the
+        // critical section, and its close frees it, also when the process dies: no stale lock to remove.
+        #[cfg(windows)]
+        {
+            let fd = fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .open(&lock)
+                .map_err(|e| e.to_string())?;
+            loop {
+                match fd.try_lock() {
+                    Ok(()) => break,
+                    Err(fs::TryLockError::WouldBlock) => {
+                        if self.d.host.wall_now() - start > timeout_ms {
+                            return Err("state lock timeout".into());
+                        }
+                        self.d.host.sleep(10)
+                    }
+                    Err(fs::TryLockError::Error(e)) => return Err(e.to_string()),
+                }
+            }
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&mut f));
+            drop(fd);
+            match result {
+                Ok(x) => Ok(x),
+                Err(p) => std::panic::resume_unwind(p),
+            }
+        }
+        #[cfg(unix)]
         loop {
             let mut o = fs::OpenOptions::new();
             o.write(true).create_new(true);
-            #[cfg(unix)]
             {
                 use std::os::unix::fs::OpenOptionsExt;
                 o.mode(0o600);
@@ -134,7 +160,7 @@ impl<'a> StateStore<'a> {
 mod tests {
     use super::*;
     use crate::core::deps::*;
-    use std::{collections::BTreeMap, path::PathBuf, process::Command};
+    use std::{collections::BTreeMap, path::PathBuf, process::Command, time::Duration};
     struct H;
     impl Host for H {
         fn fetch(&self, _: Request) -> Result<Response, NetError> {
@@ -289,6 +315,7 @@ mod tests {
     }
     /// state-lock.test.ts "live owner is not stolen": an old lock of a live pid stays; a dead pid and an
     /// old empty lock are taken over.
+    #[cfg(unix)]
     #[test]
     fn a_live_owner_is_not_stolen() {
         let d = tempfile_dir();
@@ -324,6 +351,7 @@ mod tests {
         assert!(!lock.exists());
         let _ = fs::remove_dir_all(d);
     }
+    #[cfg(unix)]
     #[test]
     fn lock_file_is_exclusive_and_released() {
         let d = tempfile_dir();
@@ -333,6 +361,7 @@ mod tests {
         assert!(!d.join("t.lock").exists());
         let _ = fs::remove_dir_all(d);
     }
+    #[cfg(unix)]
     #[test]
     fn timeout_minus_one_tries_once_and_a_long_timeout_waits() {
         let d = tempfile_dir();
@@ -356,6 +385,7 @@ mod tests {
         );
         let _ = fs::remove_dir_all(d);
     }
+    #[cfg(unix)]
     #[test]
     fn stale_takeover_keeps_a_lock_created_meanwhile() {
         let d = tempfile_dir();
@@ -376,6 +406,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&lock).unwrap(), RIVAL.to_string());
         let _ = fs::remove_dir_all(d);
     }
+    #[cfg(unix)]
     #[test]
     fn stale_takeover_waits_for_a_takeover_in_progress() {
         let d = tempfile_dir();
@@ -392,6 +423,7 @@ mod tests {
         assert_eq!(fs::read_to_string(&lock).unwrap(), DEAD.to_string());
         let _ = fs::remove_dir_all(d);
     }
+    #[cfg(unix)]
     #[test]
     fn stale_lock_that_cannot_be_removed_times_out() {
         let d = tempfile_dir();
@@ -410,6 +442,35 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(5)),
             Ok(Err("state lock timeout".into()))
         );
+        let _ = fs::remove_dir_all(d);
+    }
+    /// Run by the `windows-check` CI job. The lock is an OS lock on a file that stays: a file left by a
+    /// dead process does not block, a held lock does, and the close of its handle frees it.
+    #[cfg(windows)]
+    #[test]
+    fn windows_lock_is_an_os_lock_on_a_file_that_stays() {
+        let d = tempfile_dir();
+        let lock = d.join("t.lock");
+        let dep = deps_with(d.clone(), Box::new(Fake::default()));
+        let store = StateStore::new(&dep, "t");
+        assert_eq!(store.with_lock(|| 7), Ok(7));
+        assert!(lock.exists(), "the lock file stays");
+        fs::write(&lock, DEAD.to_string()).unwrap();
+        assert_eq!(store.with_lock_timeout(-1, || 8), Ok(8));
+        let holder = fs::OpenOptions::new().write(true).open(&lock).unwrap();
+        holder.try_lock().unwrap();
+        assert_eq!(
+            store.with_lock_timeout(-1, || 9),
+            Err("state lock timeout".into())
+        );
+        assert_eq!(dep.host.wall_now(), 0, "-1 must not sleep");
+        assert_eq!(
+            store.with_lock_timeout(150, || 9),
+            Err("state lock timeout".into())
+        );
+        assert!(dep.host.wall_now() > 150);
+        drop(holder);
+        assert_eq!(store.with_lock_timeout(-1, || 10), Ok(10));
         let _ = fs::remove_dir_all(d);
     }
     #[test]

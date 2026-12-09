@@ -84,12 +84,12 @@ Config `~/.config/purchasely`, state `~/.local/state/purchasely`, cache `~/.cach
 - First run `purchasely doctor`. It checks the install, the version, the key, the Management API and the AI plugin, and never prints the key. Send its output to support.
 - `command not found`: open a new terminal. With fish, add `~/.local/bin` to PATH by hand.
 - `only the latest version ... is published`: do not pass `--version`.
-- `<name> exists but is incomplete`: remove that release directory and run again.
+- `<name> exists but is incomplete`: remove that release directory and run again. (On Windows, `install.ps1` expands the release again by itself.)
 - An old npm copy comes first on PATH: uninstall it (`npm uninstall -g @purchasely/cli`).
 
 ## Windows
 
-The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pack-release.sh` to the public host, as `HOST=` is in `install.sh`. It runs in Windows PowerShell 5.1 and in PowerShell 7, on 64-bit Windows, and the file is ASCII only.
+The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pack-release.sh` to the public host, as `HOST=` is in `install.sh`. It runs in Windows PowerShell 5.1 and in PowerShell 7, on 64-bit Windows. The file is ASCII only. It has no `param` block: it reads the arguments from `$args`, so `irm | iex` does not change the variables of your session.
 
 - Bootstrap: `irm https://cli.purchasely.io/install.ps1 | iex`. With a root: `& ([scriptblock]::Create((irm https://cli.purchasely.io/install.ps1))) -Root 'D:\tools\purchasely'`.
 - Arguments: `-Version`, `-Keep`, `-Root`, `-Log`, `-UpgradeOnly`, as for `install.sh`. `PURCHASELY_INSTALL_ROOT` also sets the root. The default root is `%LOCALAPPDATA%\purchasely\install`.
@@ -99,28 +99,30 @@ The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pac
 ```
 <root>\bin\purchasely.exe              the launcher (a copy of purchasely-launcher.exe)
 <root>\current-version                 the pointer: the active version
+<root>\previous-version                the version that was active before: kept as a rollback
 <root>\releases\<version>\            purchasely.exe, purchasely-launcher.exe, install.ps1
 <root>\install.lock                    held by a running install
 ```
 
-The launcher reads the pointer, validates it (`[0-9A-Za-z.-]+`, three reads 20 ms apart), starts `releases\<version>\purchasely.exe` with the same arguments and `PURCHASELY_MANAGED_INSTALL_ROOT`, and exits with the code of the child. An upgrade replaces only the pointer, so a running version is never touched, and a stop at any point leaves a runnable install.
+The launcher reads the pointer and validates it (`[0-9][0-9A-Za-z.-]*`, three reads 20 ms apart). It starts `releases\<version>\purchasely.exe` with the same arguments and `PURCHASELY_MANAGED_INSTALL_ROOT`. It exits with the code of the child. An upgrade replaces only the pointer, so a running version is never touched. A stop at any point leaves a runnable install.
 
 The install does these steps in order:
 
 1. Take `install.lock` (wait up to 60 seconds). The OS frees it when the process dies.
-2. Delete `releases\.*.partial`. Restore `bin\purchasely.exe` from `bin\purchasely.old.exe` when it is missing.
+2. Delete `releases\.<version>.partial` folders and `bin\purchasely.new.exe`. Restore `bin\purchasely.exe` from `bin\purchasely.old.exe` when it is missing.
 3. Download the zip and `SHA256SUMS`. Stop on a mismatch.
-4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`.
-5. Replace the launcher only when its hash differs (rename to `purchasely.old.exe`, then copy).
-6. Write `current-version.tmp`, then replace `current-version` with it.
-7. Keep this version, the previous one and `-Keep`. Delete the other releases. A release whose `purchasely.exe` is in use is left for the next install.
-8. Add `<root>\bin` to the user `PATH` once (a fresh install only, not `-UpgradeOnly`).
+4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`. A release folder that lacks `purchasely.exe`, `purchasely-launcher.exe` or `install.ps1` is expanded again from the verified zip.
+5. Replace the launcher only when its hash differs. Copy it to `bin\purchasely.new.exe`, check its hash, then replace `bin\purchasely.exe` in one step. The old file becomes `purchasely.old.exe`. If Windows refuses (the launcher is in use), the old launcher stays.
+6. Write `previous-version` (the version that was active), then write `current-version.tmp` and replace `current-version` with it.
+7. Keep this version, the active one, the version in `previous-version` and `-Keep`. Delete every other folder `releases\<version>` that holds `purchasely.exe`. Leave all other folders. A release whose `purchasely.exe` is in use is left for the next install.
+8. Add `<root>\bin` to the end of the user `PATH` and of the process `PATH` once (a fresh install only, not `-UpgradeOnly`).
 
 The test hook `PURCHASELY_INSTALL_TEST_EXIT=after_stage` (after step 4, before the rename) or `after_switch` (after step 6) makes the script exit with 99 there.
 
 `purchasely update` on Windows finds the root from the environment or from the path of the exe (`<root>\releases\<version>\purchasely.exe` with `<root>\current-version`). It waits for `powershell -NoProfile -ExecutionPolicy Bypass -File <root>\releases\<current>\install.ps1 -Version .. -Keep .. -Root .. -UpgradeOnly`. The old `purchasely.exe` stays the running image during the install.
 
-In Windows PowerShell 5.1, a native command loses the double quotes inside an argument: pass a JSON body as `--data @body.json`. PowerShell 7.3 and later (`$PSNativeCommandArgumentPassing = 'Standard'`) and `cmd` pass it unchanged.
+In Windows PowerShell 5.1, a native command loses the double quotes inside an argument. Pass a JSON body from a file, with the quotes: `--data '@body.json'`. In PowerShell, `@body.json` without quotes is a splatting error.
+
+PowerShell 7.3 and later (`$PSNativeCommandArgumentPassing = 'Standard'`) pass the quotes unchanged. In `cmd`, write each inner quote as `\"` and each quote of a string value as `\\\"`, as in `--data "{\"name\":\"a b\",\"q\":\"\\\"x\\\"\"}"`.
 
 Config and state are in `%APPDATA%\purchasely` and the cache in `%LOCALAPPDATA%\purchasely`, unless `XDG_*` is set.
-

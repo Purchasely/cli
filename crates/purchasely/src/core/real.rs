@@ -106,6 +106,8 @@ mod echo {
     };
     pub type Saved = u32;
 
+    /// `None`: the echo is still on. Stdin is not a console (a pipe, an MSYS or Cygwin pty), or the
+    /// console refused the new mode.
     pub fn off() -> Option<Saved> {
         // SAFETY: the handle is the process stdin; a non-console stdin fails GetConsoleMode and is left alone.
         unsafe {
@@ -114,8 +116,7 @@ mod echo {
             if GetConsoleMode(handle, &mut mode) == 0 {
                 return None;
             }
-            SetConsoleMode(handle, mode & !ENABLE_ECHO_INPUT);
-            Some(mode)
+            (SetConsoleMode(handle, mode & !ENABLE_ECHO_INPUT) != 0).then_some(mode)
         }
     }
 
@@ -205,9 +206,17 @@ impl Host for RealHost {
     }
 
     fn prompt(&self, question: &str, hidden: bool) -> String {
+        // The echo goes off before the question shows, so no typed key is ever echoed.
+        let echo = hidden.then(echo::off).flatten();
+        if cfg!(windows) && hidden && echo.is_none() {
+            let _ = writeln!(
+                io::stderr(),
+                "This terminal cannot hide what you type. Pipe the key on stdin instead."
+            );
+            return String::new();
+        }
         let _ = io::stderr().write_all(question.as_bytes());
         let _ = io::stderr().flush();
-        let echo = hidden.then(echo::off).flatten();
         let mut answer = String::new();
         let _ = io::stdin().read_line(&mut answer);
         if let Some(echo) = echo {
@@ -506,5 +515,54 @@ mod tests {
             ),
             Err(ExecError::Other(_))
         ));
+    }
+
+    /// Run by the `windows-check` CI job: a hidden prompt without a console (here a pipe, as under an
+    /// MSYS pty) reads nothing and says to pipe the key, so the key is never shown.
+    #[cfg(windows)]
+    #[test]
+    fn windows_hidden_prompt_without_a_console_reads_nothing() {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "core::real::tests::hidden_prompt_child",
+                "--nocapture",
+            ])
+            .env("HIDDEN_PROMPT_CHILD", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"pk_secret\n")
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        let (stdout, stderr) = (
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr),
+        );
+        assert!(out.status.success(), "{stdout}{stderr}");
+        assert!(stdout.contains("answer=[]"), "{stdout}");
+        assert!(!stdout.contains("pk_secret") && !stderr.contains("pk_secret"));
+        assert!(stderr.contains("Pipe the key on stdin"), "{stderr}");
+        assert!(
+            !stderr.contains("Key: "),
+            "no prompt before the echo is off: {stderr}"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn hidden_prompt_child() {
+        if std::env::var_os("HIDDEN_PROMPT_CHILD").is_none() {
+            return;
+        }
+        let answer = RealHost::new(BTreeMap::new()).prompt("Key: ", true);
+        println!("answer=[{answer}]");
     }
 }

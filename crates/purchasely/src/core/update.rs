@@ -205,10 +205,16 @@ pub fn notice_line(d: &Deps, kind: InstallKind, latest: &str) -> String {
                 .and_then(|ext| ext.npm_update)
                 .map(str::to_owned)
                 .unwrap_or_else(|| {
-                    format!(
-                        "curl -fsSL {}/install.sh | sh",
-                        d.host_url.trim_end_matches('/')
-                    )
+                    if d.platform == "windows" {
+                        // shortcut: no Windows installer before CLI-A2; then give the install.ps1 command.
+                        "download the Windows zip from https://github.com/Purchasely/cli/releases"
+                            .into()
+                    } else {
+                        format!(
+                            "curl -fsSL {}/install.sh | sh",
+                            d.host_url.trim_end_matches('/')
+                        )
+                    }
                 })
         ),
         InstallKind::Managed => String::new(),
@@ -1033,6 +1039,13 @@ mod tests {
             d.ext = (name == "acme").then(acme);
             assert_eq!(notice_line(&d, kind, "10.0.0"), line);
         }
+        // Windows has no `sh`: the notice points to the release zip until install.ps1 ships.
+        let mut d = crate::commands::ai::tests::test_deps();
+        d.platform = "windows";
+        assert_eq!(
+            notice_line(&d, InstallKind::Npm, "10.0.0"),
+            "purchasely 10.0.0 is available: download the Windows zip from https://github.com/Purchasely/cli/releases"
+        );
     }
 
     #[test]

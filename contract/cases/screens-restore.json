@@ -1,0 +1,95 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "screens",
+            "restore",
+            "pres_1",
+            "--app",
+            "app_1",
+            "--env",
+            "staging"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; screens restore; script)",
+                "X-Request-Id": "5f5d970a-2d94-4e4e-9d46-2b4685e05531"
+              },
+              "method": "POST",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"screen\":{\"id\":\"pres_1\",\"name\":\"Home\",\"vendor_id\":\"home\",\"status\":\"draft\"}}"
+              },
+              "url": "https://api-staging.purchasely.io/management/v1/applications/app_1/screens/pres_1/screen_versions/restore_previous?fields[]=id&fields[]=name&fields[]=vendor_id&fields[]=status"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=staging surface=management identity=- key=…T123\n",
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a313730303030303030373030302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/staging-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":1700000007000,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2273746167696e67222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22504f5354222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f73637265656e732f7b73637265656e5f69647d2f73637265656e5f76657273696f6e732f726573746f72655f70726576696f7573222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2263376361653532642d323439612d343738392d613933662d303561313132343465333432227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"staging\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"POST\",\"path\":\"/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/restore_previous\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"screen\": {\n    \"id\": \"pres_1\",\n    \"name\": \"Home\",\n    \"vendor_id\": \"home\",\n    \"status\": \"draft\"\n  }\n}\n",
+          "pid": 56042,
+          "pid_probes": [],
+          "platform": "darwin",
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "screens_restore::restore_previous > posts restore_previous with the projection and prints the draft"
+    }
+  ]
+}

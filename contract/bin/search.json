@@ -59,6 +59,21 @@
       "source": "bless",
       "stdin": "",
       "test": "search::doctor"
+    },
+    {
+      "argv": [
+        "search",
+        "restore the previous screen version without a version ID",
+        "--limit",
+        "3"
+      ],
+      "code": 0,
+      "env": {},
+      "err": "purchasely env=prod surface=management identity=- key=-\n",
+      "out": "[\n  {\n    \"command\": \"purchasely screens restore pres_xxx --app app_xxx --env staging --dry-run\",\n    \"summary\": \"Restore the previous screen version as its draft, without a version ID (the previous published version)\",\n    \"method\": \"POST\",\n    \"path\": \"/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/restore_previous\",\n    \"scope\": \"experiences.screens:restore\"\n  },\n  {\n    \"command\": \"purchasely screen-versions restore --app app_xxx --screen-id <screen-id> --id <id> --env prod\",\n    \"summary\": \"Restore a screen version\",\n    \"method\": \"POST\",\n    \"path\": \"/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/{id}/restore\",\n    \"scope\": \"experiences.screens:restore\"\n  },\n  {\n    \"command\": \"purchasely screen-versions list --app app_xxx --screen-id <screen-id>\",\n    \"summary\": \"List screen versions\",\n    \"method\": \"GET\",\n    \"path\": \"/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions\",\n    \"scope\": \"experiences.screens:view\"\n  }\n]\n",
+      "source": "bless",
+      "stdin": "",
+      "test": "search::restore without a version id ranks screens restore first"
     }
   ]
 }

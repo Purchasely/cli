@@ -6460,6 +6460,7 @@ Commands:
   ai-edit [options] <screen_id>         Edit the draft of a screen with AI
   copy [options]                        Copy a screen from screenshots with AI
   generation-status [options] <run_id>  Read a run of screens generate, ai-edit or copy
+  restore [options] <screen_id>         Restore an earlier version of a screen as its draft
   list [options]                        List screens
   create [options]                      Create a screen
   get [options]                         Get a screen
@@ -6909,6 +6910,43 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Example:
   purchasely screens publish --app app_xxx --id <id> --env prod
+```
+
+### `purchasely screens restore`
+
+```text
+Usage: purchasely screens restore [options] <screen_id>
+
+Restore an earlier version of a screen as its draft
+
+Arguments:
+  screen_id          screen public id
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  --version <id>     screen version public id. Without it: the most recent published version that
+                     differs from the live one
+  --plan <file>      record the write in this plan file, send nothing. A person reads it, then runs
+                     `apply <file>`
+  -h, --help         display help for command
+
+The result is a draft: the published screen does not change. Run `screens publish` to publish the draft.
+Required scope: experiences.screens:restore.
+A write needs --env prod or --env staging, also with --dry-run. --app is required.
+
+Example:
+  purchasely screens restore pres_xxx --app app_xxx --env staging --dry-run
 ```
 
 ### `purchasely screens update-draft`

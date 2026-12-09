@@ -67,6 +67,7 @@ jobs:
           subject-path: |
             out/purchasely-*
             out/install.sh
+            out/install.ps1
       - name: Publish immutable release assets
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,7 +81,7 @@ jobs:
           if [ "$VERSION" = 0.9.0 ]; then
             assets=(out/purchasely-0.9.0.tgz out/SHA256SUMS)
           else
-            assets=(out/purchasely-"$VERSION"-darwin-arm64.tar.gz out/purchasely-"$VERSION"-darwin-x64.tar.gz out/purchasely-"$VERSION"-linux-arm64.tar.gz out/purchasely-"$VERSION"-linux-x64.tar.gz out/SHA256SUMS)
+            assets=(out/purchasely-"$VERSION"-darwin-arm64.tar.gz out/purchasely-"$VERSION"-darwin-x64.tar.gz out/purchasely-"$VERSION"-linux-arm64.tar.gz out/purchasely-"$VERSION"-linux-x64.tar.gz out/purchasely-"$VERSION"-windows-x64.zip out/install.ps1 out/SHA256SUMS)
           fi
           expected=$(for a in "${assets[@]}"; do basename "$a"; done | LC_ALL=C sort)
           # An older version and a prerelease must not take the "Latest" mark.
@@ -168,7 +169,11 @@ jobs:
           test -n "$name"
           gh release download "v$VERSION" -D out --clobber
           (cd out && sha256sum -c SHA256SUMS)
-          jq -c --arg h "$(sha256sum "out/$name" | cut -d' ' -f1)" '.sha256 = $h' out/latest.json > "$RUNNER_TEMP/latest.json"
+          # The Windows zip is rebuilt on a rerun too: latest.json names the hash of the published one.
+          win=$(jq -r '.windows_x64.name // empty' out/latest.json)
+          winhash=
+          if [ -n "$win" ]; then winhash=$(sha256sum "out/$win" | cut -d' ' -f1); fi
+          jq -c --arg h "$(sha256sum "out/$name" | cut -d' ' -f1)" --arg w "$winhash" '.sha256 = $h | if $w != "" then .windows_x64.sha256 = $w else . end' out/latest.json > "$RUNNER_TEMP/latest.json"
           mv "$RUNNER_TEMP/latest.json" out/latest.json
       # Node runs wrangler, the Pages deploy tool, here only. The CLI itself needs no Node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

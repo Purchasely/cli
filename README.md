@@ -7,6 +7,7 @@ The `purchasely` command line tool for the Purchasely Management API. It reads a
 ```bash
 curl -fsSL https://cli.purchasely.io/install.sh | sh
 ```
+On 64-bit Windows, in PowerShell: `irm https://cli.purchasely.io/install.ps1 | iex`. With an install folder: `& ([scriptblock]::Create((irm https://cli.purchasely.io/install.ps1))) -Root 'D:\tools\purchasely'`. See docs/install.md.
 
 The native installer needs `curl`, `tar`, `gzip` and a SHA-256 utility. It puts the program in `~/.local/share/purchasely/install` and links `purchasely` into a bin directory that is already on your `PATH` (`~/.local/bin` or `~/bin`). If there is none, it creates `~/.local/bin` and adds one line to the profile of your login shell. It never uses sudo. Open a new terminal if the command is not found.
 

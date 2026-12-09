@@ -206,8 +206,7 @@ pub fn notice_line(d: &Deps, kind: InstallKind, latest: &str) -> String {
                 .map(str::to_owned)
                 .unwrap_or_else(|| {
                     if d.platform == "windows" {
-                        // shortcut: no Windows installer before CLI-A2; then give the install.ps1 command.
-                        "cargo install --git https://github.com/Purchasely/cli purchasely".into()
+                        format!("irm {}/install.ps1 | iex", d.host_url.trim_end_matches('/'))
                     } else {
                         format!(
                             "curl -fsSL {}/install.sh | sh",
@@ -297,6 +296,8 @@ fn run_installer_windows(
             &args,
             ExecOpts {
                 timeout_ms: 600_000,
+                // From PowerShell 7, the inherited module path hides the 5.1 modules (Get-FileHash).
+                env_remove: &["PSModulePath"],
                 ..ExecOpts::default()
             },
         )
@@ -608,19 +609,19 @@ mod tests {
         })
     }
 
-    type Execs = Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
+    type Execs = Arc<std::sync::Mutex<Vec<(String, Vec<String>, &'static [&'static str])>>>;
 
-    /// Records every foreground `exec` as (program, args).
+    /// Records every foreground `exec` as (program, args, removed variables).
     struct Recording(Execs);
     impl Host for Recording {
         fn fetch(&self, r: Request) -> Result<Response, NetError> {
             UpdateHost(Arc::default()).fetch(r)
         }
-        fn exec(&self, file: &str, args: &[String], _: ExecOpts) -> Result<ExecResult, ExecError> {
+        fn exec(&self, file: &str, args: &[String], o: ExecOpts) -> Result<ExecResult, ExecError> {
             self.0
                 .lock()
                 .unwrap()
-                .push((file.to_owned(), args.to_vec()));
+                .push((file.to_owned(), args.to_vec(), o.env_remove));
             Ok(ExecResult::default())
         }
         fn prompt(&self, _: &str, _: bool) -> String {
@@ -768,6 +769,8 @@ mod tests {
                 "C:\\state\\update.log",
             ]
         );
+        // Windows PowerShell 5.1 started from PowerShell 7 must not get the module path of 7 (no Get-FileHash).
+        assert_eq!(calls[0].2, ["PSModulePath"]);
         // A drive root: one separator before `releases`, and the root as found.
         run_installer(&rt.d, "D:\\", "1.0.0", None).unwrap();
         let calls = execs.lock().unwrap().clone();
@@ -1043,12 +1046,13 @@ mod tests {
             d.ext = (name == "acme").then(acme);
             assert_eq!(notice_line(&d, kind, "10.0.0"), line);
         }
-        // Windows has no `sh`: the notice gives the source build until install.ps1 ships.
+        // Windows has no `sh`: the notice gives the install.ps1 command.
         let mut d = crate::commands::ai::tests::test_deps();
         d.platform = "windows";
+        d.host_url = "https://cli.example.test".into();
         assert_eq!(
             notice_line(&d, InstallKind::Npm, "10.0.0"),
-            "purchasely 10.0.0 is available: cargo install --git https://github.com/Purchasely/cli purchasely"
+            "purchasely 10.0.0 is available: irm https://cli.example.test/install.ps1 | iex"
         );
     }
 

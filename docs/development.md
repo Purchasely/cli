@@ -9,7 +9,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test -p purchasely <module>::tests
 ```
 
-The binary is `target/debug/purchasely`. The release build of the four targets is in `.github/workflows/build.yml`; `scripts/pack-release.sh` packs the archives (see [release.md](release.md)). The version is in `crates/purchasely/Cargo.toml`.
+The binary is `target/debug/purchasely`. The release build of the five targets is in `.github/workflows/build.yml`; `scripts/pack-release.sh` packs the archives (see [release.md](release.md)). The version is in `crates/purchasely/Cargo.toml`.
 
 ## Layout
 

@@ -37,6 +37,11 @@ jobs:
             triple: aarch64-unknown-linux-musl
             arch: aarch64
             runner: ubuntu-latest
+          - target: windows-x64
+            triple: x86_64-pc-windows-msvc
+            arch: x86-64
+            runner: windows-latest
+            ext: .exe
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,11 +58,14 @@ jobs:
         run: |
           if [[ '${{ matrix.target }}' == linux-* ]]; then
             cargo zigbuild --release -p purchasely --bin purchasely --target '${{ matrix.triple }}'
+          elif [[ '${{ matrix.target }}' == windows-* ]]; then
+            cargo build --release -p purchasely -p purchasely-launcher --target '${{ matrix.triple }}'
           else
             cargo build --release -p purchasely --bin purchasely --target '${{ matrix.triple }}'
           fi
           mkdir -p "out/${{ matrix.target }}"
-          cp "target/${{ matrix.triple }}/release/purchasely" "out/${{ matrix.target }}/purchasely"
+          cp "target/${{ matrix.triple }}/release/purchasely${{ matrix.ext }}" "out/${{ matrix.target }}/purchasely${{ matrix.ext }}"
+          if [[ '${{ matrix.target }}' == windows-* ]]; then cp "target/${{ matrix.triple }}/release/purchasely-launcher.exe" "out/${{ matrix.target }}/"; fi
       - name: Sign and verify macOS binary
         if: startsWith(matrix.target, 'darwin-')
         shell: bash
@@ -66,14 +74,17 @@ jobs:
           if [[ '${{ matrix.target }}' == darwin-x64 ]]; then codesign -s - -f "out/${{ matrix.target }}/purchasely"; fi
           codesign -v "out/${{ matrix.target }}/purchasely"
       - name: Check binary architecture
-        run: file "out/${{ matrix.target }}/purchasely" | grep -F '${{ matrix.arch }}'
+        shell: bash
+        run: |
+          file "out/${{ matrix.target }}/purchasely${{ matrix.ext }}" | grep -F '${{ matrix.arch }}'
+          if [[ '${{ matrix.target }}' == windows-* ]]; then file "out/${{ matrix.target }}/purchasely-launcher.exe" | grep -F '${{ matrix.arch }}'; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binary-${{ matrix.target }}
-          path: out/${{ matrix.target }}/purchasely
+          path: out/${{ matrix.target }}/*
           if-no-files-found: error
 
-  # Builds and tests the Windows code of the CLI. The release matrix has no Windows entry until CLI-A2.
+  # Builds and tests the Windows code of the CLI. The release exes come from the matrix above.
   windows-check:
     runs-on: windows-latest
     steps:
@@ -101,6 +112,9 @@ jobs:
             runner: ubuntu-latest
           - target: linux-arm64
             runner: ubuntu-24.04-arm
+          - target: windows-x64
+            runner: windows-latest
+            ext: .exe
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -115,8 +129,8 @@ jobs:
           if [[ '${{ matrix.target }}' == darwin-x64 ]] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
             echo 'Rosetta unavailable; skipping darwin-x64 runtime smoke'
           else
-            chmod +x out/purchasely
-            actual=$(PURCHASELY_DISABLE_AUTOUPDATE=1 ./out/purchasely --version)
+            chmod +x out/purchasely${{ matrix.ext }}
+            actual=$(PURCHASELY_DISABLE_AUTOUPDATE=1 ./out/purchasely${{ matrix.ext }} --version)
             echo "$actual"
             test -n "$actual"
             if [ -n "$VERSION" ]; then test "$actual" = "$VERSION"; fi
@@ -131,7 +145,7 @@ jobs:
         with:
           toolchain: 1.99.1
           targets: x86_64-unknown-linux-musl
-      - run: sudo apt-get update && sudo apt-get install -y mandoc
+      - run: sudo apt-get update && sudo apt-get install -y mandoc zip
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: binary-*
@@ -146,6 +160,8 @@ jobs:
             mkdir -p "target/release-bins/$target"
             cp "out/bins/binary-$target/purchasely" "target/release-bins/$target/purchasely"
           done
+          mkdir -p target/release-bins/windows-x64
+          cp out/bins/binary-windows-x64/purchasely.exe out/bins/binary-windows-x64/purchasely-launcher.exe target/release-bins/windows-x64/
       # Artifacts lose the executable bit. The linux-x64 binary also generates the reference.
       - name: Make the binaries executable
         run: chmod +x target/release-bins/*/purchasely
@@ -226,3 +242,30 @@ jobs:
           name: legacy-bridge
           path: out/bridge/purchasely-0.9.0.tgz
           if-no-files-found: error
+
+  # Installs the packed Windows zip from a local file:// folder and checks the install behaviors of install.ps1.
+  # The old image is a build of this source with a lower version and a local host: no release has a Windows zip yet.
+  windows-acceptance:
+    needs: pack
+    if: inputs.version != '0.9.0'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.99.1
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: out
+      - name: Build the exe of the old image
+        shell: bash
+        run: |
+          sed -i 's/^version = "[^"]*"/version = "0.1.0"/' crates/purchasely/Cargo.toml
+          sed -i 's|"https://cli.purchasely.io"|"http://127.0.0.1:8765"|' crates/purchasely/src/main.rs
+          cargo build --release -p purchasely --bin purchasely
+          cp target/release/purchasely.exe "$RUNNER_TEMP/old-purchasely.exe"
+      - name: Run the acceptance steps
+        shell: pwsh
+        run: ./scripts/windows-acceptance.ps1 -Out out -OldExe "$env:RUNNER_TEMP/old-purchasely.exe"

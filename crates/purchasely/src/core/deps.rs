@@ -47,6 +47,8 @@ pub struct ExecOpts {
     pub timeout_ms: u64,
     /// Resolves at once with code 0, stdio ignored, new session (A23).
     pub detach: bool,
+    /// Variables removed from the environment of the child.
+    pub env_remove: &'static [&'static str],
 }
 
 /// TS `ExecResult` (`types.ts:64`).

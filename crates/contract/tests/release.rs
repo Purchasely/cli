@@ -34,6 +34,11 @@ impl Sandbox {
                 "#!/bin/sh\nif [ \"$1\" = reference ]; then case \"$3\" in html) echo '<html>reference</html>' ;; man) echo '.TH PURCHASELY 1' ;; esac; else echo 0.9.0; fi\n",
             );
         }
+        let windows = bins.join("windows-x64");
+        fs::create_dir_all(&windows).unwrap();
+        for name in ["purchasely.exe", "purchasely-launcher.exe"] {
+            fs::write(windows.join(name), format!("MZ fake {name}")).unwrap();
+        }
         Self(path)
     }
 
@@ -56,6 +61,19 @@ fn executable(path: &Path, body: &str) {
     let mut permissions = fs::metadata(path).unwrap().permissions();
     permissions.set_mode(0o755);
     fs::set_permissions(path, permissions).unwrap();
+}
+
+fn sha256(path: &Path) -> String {
+    let o = Command::new("shasum")
+        .args(["-a", "256"])
+        .arg(path)
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&o.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
 fn repo() -> PathBuf {
@@ -150,6 +168,69 @@ fn bridge_tgz_accepted_by_old_installer() {
     assert_eq!(String::from_utf8_lossy(&version.stdout).trim(), VERSION);
 }
 
+/// The Windows zip is flat (the launcher and the updater expect `releases\{v}\purchasely.exe` and
+/// `install.ps1` at the top), is listed in SHA256SUMS, and latest.json names it in a new key while
+/// the `sha256` of the top level keeps naming SHA256SUMS.
+#[test]
+fn windows_zip_is_in_sha256sums_and_latest_json() {
+    let sandbox = Sandbox::new();
+    let out = sandbox.path("out");
+    let result = sandbox.pack(&["--version", "1.0.0", out.to_str().unwrap()]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let name = "purchasely-1.0.0-windows-x64.zip";
+    let zip = out.join(name);
+    assert!(zip.is_file(), "missing {name}");
+    let listing = Command::new("unzip").arg("-Z1").arg(&zip).output().unwrap();
+    let mut files: Vec<_> = String::from_utf8_lossy(&listing.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            "LICENSE",
+            "install.ps1",
+            "purchasely-launcher.exe",
+            "purchasely.exe"
+        ]
+    );
+    // The installer of the zip knows its host, as the one of the tarballs does; the same file is on Pages.
+    let inside = Command::new("unzip")
+        .args(["-p"])
+        .arg(&zip)
+        .arg("install.ps1")
+        .output()
+        .unwrap();
+    let inside = String::from_utf8_lossy(&inside.stdout);
+    assert!(
+        inside.contains("$SiteHost = 'https://cli.purchasely.io'"),
+        "{inside}"
+    );
+    assert_eq!(fs::read_to_string(out.join("install.ps1")).unwrap(), inside);
+    assert!(
+        fs::read_to_string(out.join("_headers"))
+            .unwrap()
+            .contains("/install.ps1\n  Cache-Control: no-cache")
+    );
+    let sums = fs::read_to_string(out.join("SHA256SUMS")).unwrap();
+    let line = sums
+        .lines()
+        .find(|l| l.ends_with(&format!("  {name}")))
+        .unwrap_or_else(|| panic!("{name} is not in SHA256SUMS: {sums}"));
+    assert_eq!(line.split_whitespace().next().unwrap(), sha256(&zip));
+    let latest: serde_json::Value =
+        serde_json::from_slice(&fs::read(out.join("latest.json")).unwrap()).unwrap();
+    assert_eq!(latest["windows_x64"]["name"], name);
+    assert_eq!(latest["windows_x64"]["sha256"], sha256(&zip));
+    assert_eq!(latest["sha256"], sha256(&out.join("SHA256SUMS")));
+    assert_eq!(latest["version"], "1.0.0");
+}
+
 #[test]
 fn latest_json_window() {
     // Release metadata is rendered by the release packer from the bridge window input.
@@ -189,6 +270,17 @@ fn latest_json_window() {
         serde_json::from_slice(&fs::read(sandbox.path("window/latest.json")).unwrap()).unwrap();
     assert_eq!(latest["version"], VERSION);
     assert_eq!(latest["native"], "1.0.0");
+    // The Windows zip is the one of the native version, not of the bridge.
+    let zip = sandbox.path("window/purchasely-1.0.0-windows-x64.zip");
+    assert_eq!(
+        latest["windows_x64"]["name"],
+        "purchasely-1.0.0-windows-x64.zip"
+    );
+    assert_eq!(latest["windows_x64"]["sha256"], sha256(&zip));
+    // The bridge has no Windows build.
+    let bridge_latest: serde_json::Value =
+        serde_json::from_slice(&fs::read(bridge.join("latest.json")).unwrap()).unwrap();
+    assert!(bridge_latest.get("windows_x64").is_none());
     let second = Command::new("sh")
         .arg(repo().join("scripts/pack-release.sh"))
         .args([
@@ -217,6 +309,10 @@ fn latest_json_window() {
         serde_json::from_slice(&fs::read(sandbox.path("second/latest.json")).unwrap()).unwrap();
     assert_eq!(latest_second["version"], VERSION);
     assert_eq!(latest_second["native"], "1.0.1");
+    assert_eq!(
+        latest_second["windows_x64"]["name"],
+        "purchasely-1.0.1-windows-x64.zip"
+    );
     let third = Command::new("sh")
         .arg(repo().join("scripts/pack-release.sh"))
         .args([
@@ -242,6 +338,14 @@ fn latest_json_window() {
         serde_json::from_slice(&fs::read(sandbox.path("third/latest.json")).unwrap()).unwrap();
     assert_eq!(latest_third["version"], "1.0.2");
     assert!(latest_third.get("native").is_none());
+    assert_eq!(
+        latest_third["windows_x64"]["name"],
+        "purchasely-1.0.2-windows-x64.zip"
+    );
+    assert_eq!(
+        latest_third["windows_x64"]["sha256"],
+        sha256(&sandbox.path("third/purchasely-1.0.2-windows-x64.zip"))
+    );
     let sums = sandbox.path("window/SHA256SUMS");
     let formula = Command::new("sh")
         .arg(repo().join("scripts/update-formula.sh"))
@@ -958,7 +1062,8 @@ fn run_release_step(sandbox: &Sandbox, step: &str, state: &Path, env: &[(&str, &
     command.output().unwrap()
 }
 
-/// The out/ of a native build of `version`: four archives with `tag` in their bytes and their SHA256SUMS.
+/// The out/ of a native build of `version`: four archives, the Windows zip and install.ps1 with `tag` in
+/// their bytes, and their SHA256SUMS.
 fn native_out(dir: &Path, version: &str, tag: &str) {
     fs::create_dir_all(dir).unwrap();
     for target in TARGETS {
@@ -968,7 +1073,13 @@ fn native_out(dir: &Path, version: &str, tag: &str) {
         )
         .unwrap();
     }
-    write_sums(dir, "purchasely-*.tar.gz");
+    fs::write(
+        dir.join(format!("purchasely-{version}-windows-x64.zip")),
+        format!("{tag} windows"),
+    )
+    .unwrap();
+    fs::write(dir.join("install.ps1"), format!("{tag} install.ps1")).unwrap();
+    write_sums(dir, "purchasely-*.tar.gz purchasely-*.zip install.ps1");
 }
 
 fn publish(sandbox: &Sandbox, state: &Path, version: &str, count: &str, promote: &str) -> Output {
@@ -1097,9 +1208,15 @@ fn publish_rerun_of_a_window_release_checks_the_bridge_from_its_tag() {
     let bridge_release = state.join("releases/v0.9.0");
     fs::create_dir_all(&release).unwrap();
     fs::create_dir_all(&bridge_release).unwrap();
-    // The release holds what the workflow attaches: the four archives and SHA256SUMS.
-    for target in TARGETS {
-        let name = format!("purchasely-1.0.1-{target}.tar.gz");
+    // The release holds what the workflow attaches: the four archives, the Windows zip, install.ps1 and SHA256SUMS.
+    for name in TARGETS
+        .map(|target| format!("purchasely-1.0.1-{target}.tar.gz"))
+        .into_iter()
+        .chain([
+            "purchasely-1.0.1-windows-x64.zip".to_owned(),
+            "install.ps1".to_owned(),
+        ])
+    {
         fs::copy(window.join(&name), release.join(&name)).unwrap();
     }
     fs::copy(window.join("SHA256SUMS"), release.join("SHA256SUMS")).unwrap();
@@ -1304,23 +1421,14 @@ fn pages_snapshot_uses_the_published_release_assets() {
     native_out(&release, "1.0.4", "published");
     let out = state.join("work/out");
     native_out(&out, "1.0.4", "rebuilt");
-    let hash = |path: &Path| {
-        let o = Command::new("shasum")
-            .args(["-a", "256"])
-            .arg(path)
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&o.stdout)
-            .split_whitespace()
-            .next()
-            .unwrap()
-            .to_owned()
-    };
+    let hash = sha256;
+    let zip = "purchasely-1.0.4-windows-x64.zip";
     fs::write(
         out.join("latest.json"),
         format!(
-            r#"{{"version":"1.0.4","sha256":"{}"}}"#,
-            hash(&out.join("SHA256SUMS"))
+            r#"{{"version":"1.0.4","sha256":"{}","windows_x64":{{"name":"{zip}","sha256":"{}"}}}}"#,
+            hash(&out.join("SHA256SUMS")),
+            hash(&out.join(zip))
         ),
     )
     .unwrap();
@@ -1349,11 +1457,13 @@ fn pages_snapshot_uses_the_published_release_assets() {
         fs::read(out.join("SHA256SUMS")).unwrap(),
         fs::read(release.join("SHA256SUMS")).unwrap()
     );
+    // Both hashes name the published bytes, not the rebuilt ones.
     assert_eq!(
         fs::read_to_string(out.join("latest.json")).unwrap().trim(),
         format!(
-            r#"{{"version":"1.0.4","sha256":"{}"}}"#,
-            hash(&release.join("SHA256SUMS"))
+            r#"{{"version":"1.0.4","sha256":"{}","windows_x64":{{"name":"{zip}","sha256":"{}"}}}}"#,
+            hash(&release.join("SHA256SUMS")),
+            hash(&release.join(zip))
         )
     );
     assert_eq!(

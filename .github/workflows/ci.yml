@@ -22,9 +22,9 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # The man page lint test needs mandoc; macOS ships it in /usr/bin.
+      # The man page lint test needs mandoc, and the Windows zip test zip and unzip; macOS ships them in /usr/bin.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y mandoc
+        run: sudo apt-get update && sudo apt-get install -y mandoc zip unzip
       # The binary contract suite runs target/debug/purchasely: build it first.
       - run: cargo build -p purchasely --bins
       # release::bridge_tgz_accepted_by_old_installer runs the frozen installer of the Node CLI (before the bridge),

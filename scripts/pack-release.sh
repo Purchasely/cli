@@ -89,23 +89,39 @@ else
     (cd "$target_work" && COPYFILE_DISABLE=1 tar -czf "$out/purchasely-$version-$target.tar.gz" "purchasely-$version")
     rm -rf "$target_work"
   done
+  # The Windows zip is flat: the updater and the launcher expect releases\{v}\purchasely.exe and install.ps1 at its top.
+  # install.ps1 gets the host like install.sh, and the same file is served on Pages.
+  sed "s|^[\$]SiteHost = ''\$|\$SiteHost = '$(sed -n 's/^HOST=//p' packaging/site.env)'|" install.ps1 >"$out/install.ps1"
+  win="$work/windows-x64"
+  mkdir -p "$win"
+  for f in purchasely.exe purchasely-launcher.exe; do
+    [ -f "$P12B_BIN_DIR/windows-x64/$f" ] || { echo "missing $P12B_BIN_DIR/windows-x64/$f" >&2; exit 1; }
+    cp "$P12B_BIN_DIR/windows-x64/$f" "$win/$f"
+  done
+  cp LICENSE "$out/install.ps1" "$win/"
+  zip="purchasely-$version-windows-x64.zip"
+  (cd "$win" && zip -q -X "$out/$zip" LICENSE install.ps1 purchasely-launcher.exe purchasely.exe)
+  winhex=$($sum "$out/$zip" | awk '{print $1}')
   if [ "$count" -gt 0 ] && [ "$count" -le "$bridge_releases" ]; then
     [ -n "$native" ] || native=$version
     bridge_ver=$(sed -n 's/^BRIDGE_VERSION=//p' packaging/bridge.env)
     bridge_archive="$work/purchasely-$bridge_ver.tgz"
     [ -f "$bridge_archive" ] || cp "${P12B_BRIDGE_ARCHIVE:-$PWD/purchasely-$bridge_ver.tgz}" "$bridge_archive"
     cp "$bridge_archive" "$out/"
-    (cd "$out" && $sum purchasely-"$version"-*.tar.gz "purchasely-$bridge_ver.tgz" >SHA256SUMS)
+    (cd "$out" && $sum purchasely-"$version"-*.tar.gz "$zip" install.ps1 "purchasely-$bridge_ver.tgz" >SHA256SUMS)
     hex=$(awk -v f="purchasely-$bridge_ver.tgz" '$2==f {print $1}' "$out/SHA256SUMS")
-    printf '{"version":"%s","sha256":"%s","native":"%s"}\n' "$bridge_ver" "$hex" "$native" >"$out/latest.json"
+    printf '{"version":"%s","sha256":"%s","native":"%s","windows_x64":{"name":"%s","sha256":"%s"}}\n' "$bridge_ver" "$hex" "$native" "$zip" "$winhex" >"$out/latest.json"
   else
-    (cd "$out" && $sum purchasely-"$version"-*.tar.gz >SHA256SUMS)
-    hex=$("$sum" "$out/SHA256SUMS" | awk '{print $1}')
-    printf '{"version":"%s","sha256":"%s"}\n' "$version" "$hex" >"$out/latest.json"
+    (cd "$out" && $sum purchasely-"$version"-*.tar.gz "$zip" install.ps1 >SHA256SUMS)
+    hex=$($sum "$out/SHA256SUMS" | awk '{print $1}')
+    printf '{"version":"%s","sha256":"%s","windows_x64":{"name":"%s","sha256":"%s"}}\n' "$version" "$hex" "$zip" "$winhex" >"$out/latest.json"
   fi
 fi
 cat >"$out/_headers" <<'HEADERS'
 /install.sh
+  Cache-Control: no-cache
+  Content-Type: text/plain; charset=utf-8
+/install.ps1
   Cache-Control: no-cache
   Content-Type: text/plain; charset=utf-8
 /latest.json

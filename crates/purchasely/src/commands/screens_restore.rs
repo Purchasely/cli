@@ -23,10 +23,10 @@ const SCOPE: &str = "experiences.screens:restore";
 pub fn register(program: &mut Command, rt: &mut Runtime) {
     rt.taken.insert("screens restore".into());
     rt.search_index.push(runtime::SearchEntry {
-        command: format!("{} screens restore <screen_id> --app app_xxx", rt.d.name),
+        command: format!("{} screens restore pres_xxx --app app_xxx --env staging --dry-run", rt.d.name),
         resource: "screens".into(),
         action: "restore".into(),
-        summary: "Restore an earlier version of a screen as its draft".into(),
+        summary: "Restore the previous screen version as its draft, without a version ID (the previous published version)".into(),
         description: "Restore a previous version of a screen. The result is a draft: the published screen does not change".into(),
         method: "POST".into(),
         path: "/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/restore_previous".into(),

@@ -253,6 +253,15 @@ pub struct EmitOptions {
 }
 /// TS lets `writeFileSync` throw: a file that cannot be written is an error, never a silent exit 0.
 pub fn emit(d: &Deps, value: &Value, opts: &EmitOptions) -> Result<(), super::errors::CliError> {
+    emit_linked(d, value, opts, None)
+}
+/// `emit`, then `Console: <url>` on stdout when the table was printed. JSON output never carries the line.
+pub fn emit_linked(
+    d: &Deps,
+    value: &Value,
+    opts: &EmitOptions,
+    console: Option<&str>,
+) -> Result<(), super::errors::CliError> {
     if opts.table
         && let Some(t) = to_table_value(
             value,
@@ -261,6 +270,9 @@ pub fn emit(d: &Deps, value: &Value, opts: &EmitOptions) -> Result<(), super::er
         )
     {
         d.host.stdout(&format!("{t}\n"));
+        if let Some(url) = console {
+            d.host.stdout(&format!("Console: {url}\n"));
+        }
         return Ok(());
     }
     let text = format!(

@@ -51,6 +51,16 @@ impl Globals {
 pub struct Meta {
     pub columns: Option<Vec<String>>,
     pub not_found: Option<String>,
+    /// The Console page of the item, for a show, create or update with a known app.
+    pub console: Option<ConsoleLink>,
+}
+
+/// What `execute` needs to print `Console: <url>`. The id of a create comes from the response.
+#[derive(Clone, Debug)]
+pub struct ConsoleLink {
+    pub resource: String,
+    pub app: String,
+    pub id: Option<String>,
 }
 
 /// Execute a read through the normal HTTP path or the local demo fixture.
@@ -93,7 +103,19 @@ pub fn execute(
         e
     })?;
     let ctx = context(rt, &g)?;
-    output::emit(
+    // A dry run and a plan changed nothing: their output is no item.
+    let console = meta
+        .console
+        .as_ref()
+        .filter(|_| !g.dry_run && g.plan.is_none())
+        .and_then(|c| {
+            let id = c.id.clone().or_else(|| match &value {
+                Value::Object(_) => get(&value, "id").and_then(Value::as_str),
+                _ => None,
+            });
+            crate::commands::open::console_url(&ctx.env, &c.app, &c.resource, id.as_deref())
+        });
+    output::emit_linked(
         &rt.d,
         &value,
         &EmitOptions {
@@ -105,6 +127,7 @@ pub fn execute(
             columns: meta.columns,
             width: rt.d.columns.unwrap_or(120) as usize,
         },
+        console.as_deref(),
     )?;
     Ok(())
 }

@@ -35,7 +35,7 @@ fn paywall_host(env: &str) -> &'static str {
     }
 }
 
-fn sha1_hex(text: &str) -> String {
+pub(super) fn sha1_hex(text: &str) -> String {
     Sha1::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))

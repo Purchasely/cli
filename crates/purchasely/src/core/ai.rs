@@ -79,7 +79,7 @@ pub fn latest_tag(d: &Deps) -> Result<String, CliError> {
 }
 pub fn detect(d: &Deps, agent: &str) -> bool {
     if agent == "cursor" {
-        return home(d).join(".cursor").is_dir();
+        return home(d).is_some_and(|h| h.join(".cursor").is_dir());
     }
     d.host
         .exec(
@@ -349,18 +349,21 @@ fn marker(path: &Path) -> Option<String> {
         .ok()
         .map(|s| s.trim().to_owned())
 }
-/// HOME, else the home of the account (the user profile on Windows), as for the data directories.
-fn home(d: &Deps) -> PathBuf {
+/// HOME. On Windows, which has none, the user profile, as for the data directories. On Unix an unset
+/// HOME gives nothing, as it always did.
+fn home(d: &Deps) -> Option<PathBuf> {
     d.env
         .get("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(crate::run::account_home)
+        .or_else(|| cfg!(windows).then(crate::run::account_home))
 }
 fn cursor_target(d: &Deps) -> PathBuf {
-    home(d).join(".cursor/plugins/local/purchasely")
+    home(d)
+        .unwrap_or_default()
+        .join(".cursor/plugins/local/purchasely")
 }
 fn opencode_root(d: &Deps) -> PathBuf {
-    home(d).join(".config/opencode")
+    home(d).unwrap_or_default().join(".config/opencode")
 }
 fn targets(d: &Deps, agent: &str) -> Vec<PathBuf> {
     if agent == "cursor" {
@@ -1318,8 +1321,8 @@ mod tests {
     use crate::core::deps::*;
     use std::{collections::BTreeMap, process::Command};
 
-    /// Without HOME (the usual case on Windows), detection and targets use the home of the account,
-    /// never the working directory.
+    /// Windows has no HOME: targets use the home of the account, never the working directory.
+    #[cfg(windows)]
     #[test]
     fn no_home_uses_the_account_home() {
         let mut d = crate::commands::ai::tests::test_deps();
@@ -1330,6 +1333,20 @@ mod tests {
             cursor_target(&d),
             account.join(".cursor/plugins/local/purchasely")
         );
+    }
+
+    /// Unix with HOME unset keeps the old behavior: relative targets, and no Cursor detection.
+    #[cfg(unix)]
+    #[test]
+    fn no_home_on_unix_keeps_the_relative_targets() {
+        let mut d = crate::commands::ai::tests::test_deps();
+        d.env.remove("HOME");
+        assert_eq!(opencode_root(&d), Path::new(".config/opencode"));
+        assert_eq!(
+            cursor_target(&d),
+            Path::new(".cursor/plugins/local/purchasely")
+        );
+        assert!(!detect(&d, "cursor"));
     }
 
     /// A path as a JSON string: a Windows path has backslashes to escape.

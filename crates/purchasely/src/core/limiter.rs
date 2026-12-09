@@ -151,11 +151,16 @@ impl<'a> Limiter<'a> {
                 let v = self.store.read("limiter", fresh());
                 let now = self.d.host.now();
                 let mut s = slots(&v);
+                let before = s.len();
                 s.retain(|x| {
                     now - x.at < STALE_SLOT_MS
                         && (x.pid == self.d.pid || self.d.host.pid_alive(x.pid))
                 });
                 if s.len() >= MAX_IN_FLIGHT {
+                    // A full poll that prunes nothing writes nothing: the lock stays free for the slots.
+                    if s.len() == before {
+                        return Ok(false);
+                    }
                     self.store
                         .write(
                             "limiter",
@@ -594,6 +599,30 @@ mod tests {
             Ok(()),
             "the lock is free"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    /// A full poll that frees no slot writes nothing: 50 waiters on a slow disk (Windows) starved the lock.
+    #[test]
+    fn a_full_poll_that_frees_no_slot_writes_nothing() {
+        let dir = temp("full-poll");
+        let d = deps_in(&dir, Box::new(Clock(Arc::new(AtomicI64::new(1_000_000)))));
+        let store = StateStore::new(&d, "k");
+        let live = (0..4)
+            .map(|i| Slot {
+                id: format!("x{i}"),
+                pid: d.pid,
+                at: 1_000_000,
+            })
+            .collect::<Vec<_>>();
+        store.write("limiter", &value(0, 0, &live)).unwrap();
+        // A folder at the temp path makes any state write fail.
+        std::fs::create_dir(dir.join(format!("k.limiter.{}.tmp", d.pid))).unwrap();
+        let e = Limiter::new(&d, &store)
+            .until(Some(1_000_000))
+            .acquire(5.0, false)
+            .err()
+            .unwrap();
+        assert_eq!(e, DEADLINE);
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]

@@ -324,7 +324,9 @@ pub(crate) mod win {
         Ok(())
     }
 
-    /// Moves `from` over `to` and returns when the move is on disk. The file keeps its ACL.
+    /// Moves `from` over `to` and returns when the move is on disk. The file keeps its ACL. When a reader
+    /// (another CLI) holds `to` open, MoveFileExW is denied: std's rename then retries with a POSIX-semantics
+    /// rename (FileRenameInfoEx), which replaces an open file but does not wait for the disk.
     pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
         // SAFETY: both paths are nul-terminated and outlive the call.
         let moved = unsafe {
@@ -335,7 +337,7 @@ pub(crate) mod win {
             )
         };
         if moved == 0 {
-            return Err(io::Error::last_os_error());
+            return fs::rename(from, to);
         }
         Ok(())
     }

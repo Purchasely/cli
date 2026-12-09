@@ -97,11 +97,15 @@ impl<'a> StateStore<'a> {
         // critical section, and its close frees it, also when the process dies: no stale lock to remove.
         #[cfg(windows)]
         {
+            use std::os::windows::fs::OpenOptionsExt;
+            // No FILE_SHARE_DELETE: while the lock is held, a cleanup cannot rename the file away and
+            // let a second CLI lock a fresh one. 3 = FILE_SHARE_READ | FILE_SHARE_WRITE.
             let fd = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .create(true)
                 .truncate(false)
+                .share_mode(3)
                 .open(&lock)
                 .map_err(|e| e.to_string())?;
             loop {
@@ -471,6 +475,21 @@ mod tests {
         assert!(dep.host.wall_now() > 150);
         drop(holder);
         assert_eq!(store.with_lock_timeout(-1, || 10), Ok(10));
+        let _ = fs::remove_dir_all(d);
+    }
+    /// Run by the `windows-check` CI job. A held lock file cannot be renamed away.
+    #[cfg(windows)]
+    #[test]
+    fn windows_lock_file_cannot_be_renamed_while_held() {
+        let d = tempfile_dir();
+        let dep = deps_with(d.clone(), Box::new(Fake::default()));
+        let store = StateStore::new(&dep, "t");
+        let lock = d.join("t.lock");
+        let moved = store
+            .with_lock(|| fs::rename(&lock, d.join("t.moved")))
+            .unwrap();
+        assert!(moved.is_err(), "a held lock file must not be renamed");
+        assert!(lock.exists());
         let _ = fs::remove_dir_all(d);
     }
     #[test]

@@ -11,6 +11,10 @@
 # The file is ASCII only: Windows PowerShell 5.1 reads a file without a BOM in the ANSI code page.
 # A failure is a throw, never an exit: an exit would close the shell of a person who ran `irm | iex`.
 # Only the test hook PURCHASELY_INSTALL_TEST_EXIT exits (with 99).
+# The outer block sets the error preference before the binding of the inner one: a binding error (for example
+# `-Keep -UpgradeOnly`) is then a terminating error and `-File` exits with 1, not 0. The preference is local to it.
+& {
+$ErrorActionPreference = 'Stop'
 & {
 param(
   [string]$Version = '',
@@ -124,7 +128,8 @@ $SiteHost = ''
     $launcher = Join-Path $bin 'purchasely.exe'
     $launcherOld = Join-Path $bin 'purchasely.old.exe'
     $launcherNew = Join-Path $bin 'purchasely.new.exe'
-    $previousFile = Join-Path $Root 'previous-version'
+    # An earlier build wrote a previous-version file. It is not used any more: it is deleted when it is found.
+    Remove-Item -LiteralPath (Join-Path $Root 'previous-version') -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $releases, $bin | Out-Null
 
     # (1) The lock: the OS frees it if this process dies. Wait up to 60 seconds for another install.
@@ -166,7 +171,6 @@ $SiteHost = ''
 
       # An empty or damaged pointer is no version: the install goes on and writes a good one.
       $prev = Read-Version $pointer
-      $rollback = Read-Version $previousFile
       $rel = Join-Path $releases $ver
       if ($UpgradeOnly -and $prev -and -not (Test-Newer $ver $prev)) {
         Say "purchasely $prev is up to date"
@@ -200,10 +204,14 @@ $SiteHost = ''
         Stop-ForTest 'after_stage'
         if (Test-Path -LiteralPath $rel) {
           # An incomplete folder of this version may be the active one: it is never deleted. Only the files
-          # that it lacks are copied from the verified stage, one by one.
+          # that it lacks are copied from the verified stage. Each goes to <name>.tmp first and is then moved
+          # to its name, so a stop never leaves a half-copied file under a real name.
           foreach ($file in Get-ChildItem -LiteralPath $partial -File) {
             $target = Join-Path $rel $file.Name
-            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { Copy-Item -LiteralPath $file.FullName -Destination $target }
+            if (-not (Test-Path -LiteralPath $target -PathType Leaf)) {
+              Copy-Item -LiteralPath $file.FullName -Destination "$target.tmp" -Force
+              Move-Item -LiteralPath "$target.tmp" -Destination $target -Force
+            }
           }
           Remove-Item -LiteralPath $partial -Recurse -Force
           $got = (& (Join-Path $rel 'purchasely.exe') --version | Out-String).Trim()
@@ -245,23 +253,22 @@ $SiteHost = ''
         }
       }
 
-      # (6) The pointer: one atomic step decides the version. The previous version is written only after
-      # that step worked, so a failed switch never replaces the rollback of the install. A rerun that finds
-      # the new version as the current one keeps the rollback by name.
+      # (6) The pointer: one atomic step decides the version.
       Write-Atomic $pointer "$ver`n"
-      if ($prev -and $prev -ne $ver) {
-        Write-Atomic $previousFile "$prev`n"
-        $rollback = $prev
-      }
       Stop-ForTest 'after_switch'
 
-      # (7) Keep this version, the current one, the rollback and -Keep. Delete a release of this installer
-      # (a version name that holds purchasely.exe) and leave every other folder. The exe goes first, and a
-      # release whose exe cannot be deleted (in use) is left for the next install.
-      Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object {
+      # (7) Keep this version, -Keep and the newest other release (the rollback). Delete the older releases of
+      # this installer (a version name that holds purchasely.exe) and leave every other folder. The exe goes
+      # first, and a release whose exe cannot be deleted (in use) is left for the next install.
+      $owned = @(Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object {
         $_.Name -match $VersionPattern -and (Test-Path -LiteralPath (Join-Path $_.FullName 'purchasely.exe'))
-      } | ForEach-Object {
-        if (@($ver, $prev, $rollback, $Keep) -contains $_.Name) { return }
+      })
+      $newest = ''
+      foreach ($dir in $owned) {
+        if ($dir.Name -ne $ver -and (-not $newest -or (Test-Newer $dir.Name $newest))) { $newest = $dir.Name }
+      }
+      $owned | ForEach-Object {
+        if (@($ver, $newest, $Keep) -contains $_.Name) { return }
         try {
           Remove-Item -LiteralPath (Join-Path $_.FullName 'purchasely.exe') -Force
         } catch { return }
@@ -281,4 +288,5 @@ $SiteHost = ''
     $env:PURCHASELY_DISABLE_AUTOUPDATE = $oldAutoUpdate
     if ($lockStream) { $lockStream.Dispose() }
   }
+} @args
 } @args

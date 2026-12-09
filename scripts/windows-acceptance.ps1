@@ -175,20 +175,22 @@ Assert (-not (Test-Path "$root4\releases\.$new.partial")) 'step 4: the next inst
 Assert (Test-Path "$root4\releases\.notes.partial\marker") 'step 4: a folder that is not a partial of a version is left'
 Assert ((Launcher $root4) -eq $new) 'step 4: the new version runs'
 
-# --- 5. A stop after the switch keeps the rollback, and the prune leaves what it does not own (behaviors 6, 7) ---
+# --- 5. A stop after the switch keeps the newest other release; the prune leaves what it does not own (6, 7) ---
 $root5 = "$work\r5"
 New-OldImage $root5
 New-Item -ItemType Directory -Path "$root5\releases\0.0.1", "$root5\releases\notes", "$root5\releases\7.7.7-data" | Out-Null
 Copy-Item $OldExe "$root5\releases\0.0.1\purchasely.exe"
 Set-Content -LiteralPath "$root5\releases\notes\marker" -Value 'keep'
 Set-Content -LiteralPath "$root5\releases\7.7.7-data\marker" -Value 'keep'
+# A previous-version file of an earlier build names an older release: it is ignored and deleted.
+Set-Content -LiteralPath "$root5\previous-version" -Value '0.0.1'
 Assert ((Install $root5 'after_switch') -eq 99) 'step 5: the hook stops the install with 99'
 Assert ((Launcher $root5) -eq $new) 'step 5: the new version runs'
-Assert ((Get-Content -Raw -LiteralPath "$root5\previous-version").Trim() -eq $oldVersion) 'step 5: the previous version is written before the switch'
 Assert (Test-Path "$root5\releases\0.0.1") 'step 5: the prune did not run yet'
 Assert ((Install $root5) -eq 0) 'step 5: the next install completes'
-Assert (Test-Path "$root5\releases\$oldVersion\purchasely.exe") 'step 5: the rerun keeps the previous release (rollback)'
+Assert (Test-Path "$root5\releases\$oldVersion\purchasely.exe") 'step 5: the rerun keeps the newest other release (rollback)'
 Assert (-not (Test-Path "$root5\releases\0.0.1")) 'step 5: the rerun deletes an older third release'
+Assert (-not (Test-Path "$root5\previous-version")) 'step 5: a previous-version file is deleted'
 Assert ((Test-Path "$root5\releases\notes\marker") -and (Test-Path "$root5\releases\7.7.7-data\marker")) 'step 5: a folder without a version exe is not deleted'
 
 # --- 6. A second install waits for the lock (behavior 1) ------------------------------------------------
@@ -265,9 +267,24 @@ Set-Content -LiteralPath "$root9\releases\$new\keep.txt" -Value 'keep'
 Assert ((Install $root9) -eq 0) 'step 9: the install repairs a release without install.ps1'
 Assert (Test-Path "$root9\releases\$new\install.ps1") 'step 9: install.ps1 is back in the release'
 Assert (Test-Path "$root9\releases\$new\keep.txt") 'step 9: the release folder was not deleted, only the missing file was copied'
+# A binding error is a failure: -Keep takes a value, so -Keep -UpgradeOnly is refused with a nonzero exit.
+$env:PURCHASELY_INSTALL_TEST_EXIT = ''
+& pwsh -NoProfile -File "$fixture\install.ps1" -Root "$work\r9b" -Keep -UpgradeOnly 2>$null | Out-Null
+Assert ($LASTEXITCODE -ne 0) 'step 9: a binding error exits with a nonzero code'
+Assert (-not (Test-Path "$work\r9b")) 'step 9: nothing was made for it'
 # A root that depends on a current directory is refused before anything is written.
 Assert ((Install 'C:relative-root') -ne 0) 'step 9: a drive-relative root is refused'
 Assert (-not (Test-Path 'C:relative-root')) 'step 9: nothing was made for it'
+
+# --- 10. A fresh bootstrap through Windows PowerShell 5.1 (behaviors 4, 5, 8) --------------------------------
+$root10 = "$work\r10"
+$env:PURCHASELY_INSTALL_ROOT = $root10
+& powershell -NoProfile -Command "Get-Content -Raw -LiteralPath '$fixture\install.ps1' | Invoke-Expression" | Out-Host
+$code10 = $LASTEXITCODE
+Remove-Item Env:PURCHASELY_INSTALL_ROOT
+Assert ($code10 -eq 0) 'step 10: the bootstrap in Windows PowerShell 5.1 succeeds'
+Assert ((Pointer $root10) -eq $new -and (Launcher $root10) -eq $new) 'step 10: the launcher runs the new version'
+Assert (@(Get-UserPathEntries | Where-Object { $_.TrimEnd('\') -ieq "$root10\bin" }).Count -eq 1) 'step 10: the user PATH has one entry for the root'
 Write-Host 'acceptance passed'
 # A negative test above leaves its code in $LASTEXITCODE, and the step takes that code as its own.
 exit 0

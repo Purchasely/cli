@@ -25,14 +25,26 @@ impl Default for RealHost {
 /// The environment as Node `process.env` gives it: an invalid UTF-8 byte becomes U+FFFD. `std::env::vars`
 /// panics on such an entry, with its value in the message.
 pub fn process_env() -> BTreeMap<String, String> {
-    std::env::vars_os()
-        .map(|(k, v)| {
-            (
-                k.to_string_lossy().into_owned(),
-                v.to_string_lossy().into_owned(),
-            )
-        })
-        .collect()
+    env_map(std::env::vars_os(), cfg!(windows))
+}
+
+/// Windows names are case-insensitive: the keys are upper-cased, and every lookup uses upper case.
+fn env_map(
+    vars: impl Iterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
+    windows: bool,
+) -> BTreeMap<String, String> {
+    vars.map(|(k, v)| {
+        let k = k.to_string_lossy();
+        (
+            if windows {
+                k.to_uppercase()
+            } else {
+                k.into_owned()
+            },
+            v.to_string_lossy().into_owned(),
+        )
+    })
+    .collect()
 }
 
 impl RealHost {
@@ -327,6 +339,25 @@ mod tests {
         );
         assert!(start.elapsed() < std::time::Duration::from_secs(5));
     }
+    /// Windows names are case-insensitive: `xdg_config_home` is XDG_CONFIG_HOME there, not on unix.
+    #[test]
+    fn windows_env_keys_are_upper_case() {
+        let vars = || {
+            [("xdg_config_home", "/x"), ("Path", "/p")]
+                .map(|(k, v)| (k.into(), v.into()))
+                .into_iter()
+        };
+        let windows = env_map(vars(), true);
+        assert_eq!(
+            windows.get("XDG_CONFIG_HOME").map(String::as_str),
+            Some("/x")
+        );
+        assert_eq!(windows.get("PATH").map(String::as_str), Some("/p"));
+        let unix = env_map(vars(), false);
+        assert_eq!(unix.get("xdg_config_home").map(String::as_str), Some("/x"));
+        assert_eq!(unix.get("XDG_CONFIG_HOME"), None);
+    }
+
     #[test]
     fn net_error_carries_the_node_cause_code() {
         assert_eq!(

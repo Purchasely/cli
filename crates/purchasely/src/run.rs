@@ -385,7 +385,7 @@ fn data_dirs(
     ]
 }
 
-/// The terminal width: the console (TIOCGWINSZ, or the Windows console window), else `COLUMNS`.
+/// The terminal width: the console (TIOCGWINSZ, or the Windows console window), else `COLUMNS` on Windows.
 fn terminal_columns(env: &BTreeMap<String, String>) -> Option<u16> {
     #[cfg(unix)]
     let size = {
@@ -396,8 +396,18 @@ fn terminal_columns(env: &BTreeMap<String, String>) -> Option<u16> {
     };
     #[cfg(windows)]
     let size = crate::games::term::console_size().map(|(cols, _)| cols as u16);
-    size.filter(|columns| *columns > 0).or_else(|| {
+    pick_columns(size, env, cfg!(windows))
+}
+
+/// The console width, else `COLUMNS` on Windows only: off a console, unix keeps its default width.
+fn pick_columns(
+    console: Option<u16>,
+    env: &BTreeMap<String, String>,
+    windows: bool,
+) -> Option<u16> {
+    console.filter(|columns| *columns > 0).or_else(|| {
         env.get("COLUMNS")
+            .filter(|_| windows)
             .and_then(|v| v.trim().parse().ok())
             .filter(|columns| *columns > 0)
     })
@@ -463,6 +473,22 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    /// The console width wins. Without a console, only Windows reads `COLUMNS`: a unix pipe keeps the
+    /// default width, as before the Windows port.
+    #[test]
+    fn width_comes_from_the_console_else_columns_on_windows_only() {
+        let env = env_of(&[("COLUMNS", "40")]);
+        assert_eq!(pick_columns(Some(90), &env, false), Some(90));
+        assert_eq!(pick_columns(Some(90), &env, true), Some(90));
+        assert_eq!(pick_columns(None, &env, false), None);
+        assert_eq!(pick_columns(Some(0), &env, false), None);
+        assert_eq!(pick_columns(None, &env, true), Some(40));
+        assert_eq!(pick_columns(Some(0), &env, true), Some(40));
+        assert_eq!(pick_columns(None, &env_of(&[("COLUMNS", "0")]), true), None);
+        assert_eq!(pick_columns(None, &env_of(&[("COLUMNS", "x")]), true), None);
+        assert_eq!(pick_columns(None, &BTreeMap::new(), true), None);
     }
 
     #[test]

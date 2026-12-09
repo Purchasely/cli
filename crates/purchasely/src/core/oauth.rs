@@ -780,14 +780,25 @@ mod tests {
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "LOGIN_FAILED"));
     }
 
+    /// The store of a rival process that holds the lock of `prod` for real. Its pid is 0: the fake
+    /// host calls every pid dead, and a lock without a pid is live while its file is fresh.
+    fn rival_lock<'a>(rival: &'a mut Deps, d: &Deps) -> StateStore<'a> {
+        rival.state_dir = d.state_dir.clone();
+        rival.pid = 0;
+        StateStore::new(rival, "oauth-prod")
+    }
+
     #[test]
     fn no_refresh_while_another_process_holds_the_lock() {
+        // The rival comes first: building a testkit runtime wipes its temp root.
+        let mut rival = runtime_with(&[], None, vec![]).0;
         let (rt, urls, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &tokens(NOW + 60_000)).unwrap();
         std::fs::create_dir_all(&rt.d.state_dir).unwrap();
-        // An empty, fresh lock file is a live lock: only a dead pid or an old file is stale.
-        std::fs::write(rt.d.state_dir.join("oauth-prod.lock"), "").unwrap();
-        let e = access_token(&rt, "prod").unwrap_err();
+        let e = rival_lock(&mut rival.d, &rt.d)
+            .with_lock(|| access_token(&rt, "prod"))
+            .unwrap()
+            .unwrap_err();
         assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
         assert!(urls.borrow().is_empty(), "{:?}", urls.borrow());
     }
@@ -1057,11 +1068,14 @@ mod tests {
 
     #[test]
     fn logout_waits_for_a_refresh_in_flight() {
+        let mut rival = runtime_with(&[], None, vec![]).0;
         let (rt, _, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &tokens(NOW)).unwrap();
         std::fs::create_dir_all(&rt.d.state_dir).unwrap();
-        std::fs::write(rt.d.state_dir.join("oauth-prod.lock"), "").unwrap();
-        let e = remove(&rt.d, "prod").unwrap_err();
+        let e = rival_lock(&mut rival.d, &rt.d)
+            .with_lock(|| remove(&rt.d, "prod"))
+            .unwrap()
+            .unwrap_err();
         assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
         assert!(load(&rt.d, "prod").is_some());
     }
@@ -1292,6 +1306,8 @@ mod tests {
         let url = "https://auth.example.test/authorize?a=1&b=two&state=x";
         let (program, args) = open_command("windows", url);
         assert_eq!(program, "rundll32");
+        // Exactly two arguments, written out here: the handler, then the whole address.
+        assert_eq!(args, ["url.dll,FileProtocolHandler", url]);
         let exe = std::env::current_exe().unwrap();
         let argv = [
             "--exact".to_owned(),
@@ -1312,7 +1328,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
-        let expected = format!("argv={:?}", args);
+        let expected = format!("argv={:?}", ["url.dll,FileProtocolHandler", url]);
         assert!(out.stdout.contains(&expected), "{}", out.stdout);
     }
 

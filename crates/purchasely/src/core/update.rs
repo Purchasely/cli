@@ -830,8 +830,13 @@ mod tests {
         let mut rt = brew_runtime(&dir, Arc::default());
         rt.d.host = Box::new(Held(std::sync::atomic::AtomicI64::new(DAY_MS * 3)));
         std::fs::create_dir_all(dir.join("state")).unwrap();
-        std::fs::write(dir.join("state/update.purchasely.lock"), "424242").unwrap();
-        let e = run_update(&mut rt, false, &Default::default()).unwrap_err();
+        // A rival that holds the lock for real: pid 0 is live while the lock file is fresh.
+        let mut rival = brew_runtime(&dir, Arc::default());
+        rival.d.pid = 0;
+        let e = StateStore::new(&rival.d, "update.purchasely")
+            .with_lock(|| run_update(&mut rt, false, &Default::default()))
+            .unwrap()
+            .unwrap_err();
         assert_eq!(
             (e.code.as_str(), e.messages.clone()),
             ("INTERNAL_ERROR", vec!["state lock timeout".to_owned()])

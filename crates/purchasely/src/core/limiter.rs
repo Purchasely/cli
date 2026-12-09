@@ -589,7 +589,11 @@ mod tests {
         std::fs::remove_file(dir.join("k.limiter.json")).unwrap();
         std::fs::create_dir(dir.join("k.limiter.json")).unwrap();
         assert!(permit.release().is_err());
-        assert!(!dir.join("k.lock").exists());
+        assert_eq!(
+            store.with_lock_timeout(-1, || ()),
+            Ok(()),
+            "the lock is free"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]

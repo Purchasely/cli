@@ -695,6 +695,32 @@ mod tests {
         assert_eq!(pick("4").0, None);
         assert_eq!(pick("x").0, None);
     }
+    /// Run by the `windows-check` CI job: with no host adapter, `choose` itself shows the numbered list,
+    /// with clean lines, and reads the answer through the prompt that it is given.
+    #[cfg(windows)]
+    #[test]
+    fn windows_choose_without_an_adapter_reads_a_number() {
+        let lines = ["alpha\nline".to_owned(), "beta".to_owned()];
+        let mut said = String::new();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let chosen = choose(
+            &lines,
+            "Apps",
+            "choose",
+            None,
+            &mut |s| said.push_str(s),
+            &|q| {
+                asked.borrow_mut().push(q.to_owned());
+                "2".to_owned()
+            },
+        );
+        assert_eq!(chosen, Some(1));
+        assert!(
+            said.contains("1. alpha line") && said.contains("2. beta"),
+            "{said}"
+        );
+        assert_eq!(asked.borrow().len(), 1);
+    }
     /// term.ts `clean`: `s.replace(/[\x00-\x1f\x7f-\x9f]+/g, " ")`.
     #[test]
     fn clean_turns_each_run_of_control_characters_into_one_space() {

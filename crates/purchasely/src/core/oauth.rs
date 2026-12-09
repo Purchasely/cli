@@ -1282,4 +1282,47 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&target).unwrap(), body);
     }
+
+    /// Run by the `windows-check` CI job: the real host gives the browser program the address as one
+    /// argument, `&` included. The test binary stands in for `rundll32` and prints what it gets.
+    #[cfg(windows)]
+    #[test]
+    fn windows_browser_gets_the_address_with_an_ampersand_as_one_argument() {
+        use crate::core::deps::{ExecOpts, Host};
+        let url = "https://auth.example.test/authorize?a=1&b=two&state=x";
+        let (program, args) = open_command("windows", url);
+        assert_eq!(program, "rundll32");
+        let exe = std::env::current_exe().unwrap();
+        let argv = [
+            "--exact".to_owned(),
+            "core::oauth::tests::browser_argv_child".to_owned(),
+            "--nocapture".to_owned(),
+        ]
+        .into_iter()
+        .chain(args.clone())
+        .collect::<Vec<_>>();
+        let out = crate::core::real::RealHost::new(BTreeMap::new())
+            .exec(
+                &exe.to_string_lossy(),
+                &argv,
+                ExecOpts {
+                    timeout_ms: 60_000,
+                    ..ExecOpts::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+        let expected = format!("argv={:?}", args);
+        assert!(out.stdout.contains(&expected), "{}", out.stdout);
+    }
+
+    /// The child of the test above: it prints its arguments after the test filters.
+    #[cfg(windows)]
+    #[test]
+    fn browser_argv_child() {
+        let args: Vec<String> = std::env::args().skip(4).collect();
+        if args.first().map(String::as_str) == Some("url.dll,FileProtocolHandler") {
+            println!("argv={args:?}");
+        }
+    }
 }

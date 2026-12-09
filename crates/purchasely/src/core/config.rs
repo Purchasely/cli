@@ -31,18 +31,34 @@ fn resolve_target(file: &Path) -> io::Result<PathBuf> {
     }
 }
 /// Creates a CLI directory (mode 0700, also for an existing one). Only the CLI's own directories.
-/// On Windows the directory keeps the ACL of its parent; each secret file has its own owner-only ACL.
 fn own_dir(dir: &Path) -> io::Result<()> {
+    create_private_dir(dir)?;
+    // Windows uses a directory that exists as it is; each secret file has its own owner-only ACL.
+    #[cfg(unix)]
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+/// Creates a directory, and the missing ones above it, that only the user can open: mode 0700, or on
+/// Windows an owner-only ACL that its new files inherit. A directory that exists is left as it is.
+pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
-            .create(dir)?;
-        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            .create(dir)
     }
     #[cfg(windows)]
-    fs::create_dir_all(dir)
+    {
+        if dir.is_dir() {
+            return Ok(());
+        }
+        fs::create_dir_all(dir.parent().unwrap_or(Path::new("")))?;
+        match win::create_owner_only_dir(dir) {
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+            result => result,
+        }
+    }
 }
 /// Writes the JSON at `file` itself (a symlink there is replaced, never followed), in a 0700 directory.
 pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()> {
@@ -111,8 +127,8 @@ fn seal(f: &fs::File) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn seal(_: &fs::File) -> io::Result<()> {
-    Ok(())
+fn seal(f: &fs::File) -> io::Result<()> {
+    win::require_persistent_acls(f)
 }
 
 #[cfg(windows)]
@@ -136,12 +152,15 @@ pub(crate) mod win {
     use std::{
         ffi::OsStr,
         fs, io,
-        os::windows::{ffi::OsStrExt, io::FromRawHandle},
+        os::windows::{
+            ffi::OsStrExt,
+            io::{AsRawHandle, FromRawHandle},
+        },
         path::Path,
         ptr,
     };
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE, LocalFree},
+        Foundation::{CloseHandle, GENERIC_WRITE, INVALID_HANDLE_VALUE, LocalFree, PSID},
         Security::{
             Authorization::{
                 ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -150,19 +169,37 @@ pub(crate) mod win {
             GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
         },
         Storage::FileSystem::{
-            CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
-            FILE_SHARE_WRITE, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+            CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, GetVolumeInformationByHandleW,
+            MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
         },
         System::Threading::{GetCurrentProcess, OpenProcessToken},
     };
+    /// In `Win32_System_SystemServices`, a feature that this crate does not enable.
+    const FILE_PERSISTENT_ACLS: u32 = 8;
 
     fn wide(text: &OsStr) -> Vec<u16> {
         text.encode_wide().chain(Some(0)).collect()
     }
 
-    /// The SID of the current user as a string such as `S-1-5-21-...`.
-    fn current_user_sid() -> io::Result<String> {
-        // SAFETY: each pointer below is valid for its call; the token and the SID string are freed here.
+    /// A SID as a string such as `S-1-5-21-...`.
+    pub fn sid_string(sid: PSID) -> io::Result<String> {
+        // SAFETY: `sid` is a valid SID; the string is freed after the copy.
+        unsafe {
+            let mut text = ptr::null_mut();
+            if ConvertSidToStringSidW(sid, &mut text) == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let len = (0..).take_while(|&i| *text.add(i) != 0).count();
+            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+            LocalFree(text.cast());
+            Ok(sid)
+        }
+    }
+
+    /// The SID of the current user as a string.
+    pub fn current_user_sid() -> io::Result<String> {
+        // SAFETY: each pointer below is valid for its call; the token is closed here.
         unsafe {
             let mut token = 0;
             if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
@@ -183,30 +220,26 @@ pub(crate) mod win {
                 {
                     return Err(io::Error::last_os_error());
                 }
-                let sid = (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid;
-                let mut text = ptr::null_mut();
-                if ConvertSidToStringSidW(sid, &mut text) == 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                let len = (0..).take_while(|&i| *text.add(i) != 0).count();
-                let sid = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
-                LocalFree(text.cast());
-                Ok(sid)
+                sid_string((*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid)
             })();
             CloseHandle(token);
             result
         }
     }
 
-    /// Creates a new file that only the current user can open: a protected ACL (`D:P`, no inherited entry)
-    /// with one entry for the user, given to `CreateFileW` so it holds from the first byte.
-    pub fn create_owner_only_new(path: &Path) -> io::Result<fs::File> {
-        let sddl = wide(OsStr::new(&format!("D:P(A;;FA;;;{})", current_user_sid()?)));
-        // SAFETY: the descriptor from the SDDL string is freed after the call; the handle moves into a File.
+    /// Calls `create` with a protected ACL (`D:P`, no inherited entry) that has one entry, the current
+    /// user. `inherit` passes the entry on to the files and folders of a new folder.
+    fn with_owner_only<T>(
+        inherit: bool,
+        create: impl FnOnce(&SECURITY_ATTRIBUTES) -> io::Result<T>,
+    ) -> io::Result<T> {
+        let flags = if inherit { "OICI" } else { "" };
+        let sddl = format!("D:P(A;{flags};FA;;;{})", current_user_sid()?);
+        // SAFETY: the descriptor from the SDDL string lives until the LocalFree after `create`.
         unsafe {
             let mut descriptor = ptr::null_mut();
             if ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                sddl.as_ptr(),
+                wide(OsStr::new(&sddl)).as_ptr(),
                 SDDL_REVISION_1,
                 &mut descriptor,
                 ptr::null_mut(),
@@ -214,27 +247,76 @@ pub(crate) mod win {
             {
                 return Err(io::Error::last_os_error());
             }
-            let attributes = SECURITY_ATTRIBUTES {
+            let result = create(&SECURITY_ATTRIBUTES {
                 nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
                 lpSecurityDescriptor: descriptor,
                 bInheritHandle: 0,
-            };
-            let handle = CreateFileW(
-                wide(path.as_os_str()).as_ptr(),
-                GENERIC_WRITE,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                &attributes,
-                CREATE_NEW,
-                FILE_ATTRIBUTE_NORMAL,
-                0,
-            );
-            let error = io::Error::last_os_error();
+            });
             LocalFree(descriptor);
-            if handle == INVALID_HANDLE_VALUE {
-                return Err(error);
-            }
-            Ok(fs::File::from_raw_handle(handle as _))
+            result
         }
+    }
+
+    /// Creates a new file that only the current user can open: the ACL is given to `CreateFileW`, so it
+    /// holds from the first byte.
+    pub fn create_owner_only_new(path: &Path) -> io::Result<fs::File> {
+        with_owner_only(false, |attributes| {
+            // SAFETY: the path is nul-terminated; the handle moves into a File.
+            let handle = unsafe {
+                CreateFileW(
+                    wide(path.as_os_str()).as_ptr(),
+                    GENERIC_WRITE,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    attributes,
+                    CREATE_NEW,
+                    FILE_ATTRIBUTE_NORMAL,
+                    0,
+                )
+            };
+            if handle == INVALID_HANDLE_VALUE {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(unsafe { fs::File::from_raw_handle(handle as _) })
+        })
+    }
+
+    /// Creates a folder that only the current user can open. Its new files and folders inherit the entry.
+    pub fn create_owner_only_dir(path: &Path) -> io::Result<()> {
+        with_owner_only(true, |attributes| {
+            // SAFETY: the path is nul-terminated and outlives the call.
+            if unsafe { CreateDirectoryW(wide(path.as_os_str()).as_ptr(), attributes) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        })
+    }
+
+    /// Refuses a volume that keeps no ACL (FAT, exFAT): there an owner-only file is open to all.
+    pub fn require_persistent_acls(f: &fs::File) -> io::Result<()> {
+        let mut flags = 0;
+        // SAFETY: the handle is open; only the flags are asked for.
+        let ok = unsafe {
+            GetVolumeInformationByHandleW(
+                f.as_raw_handle() as _,
+                ptr::null_mut(),
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &mut flags,
+                ptr::null_mut(),
+                0,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if flags & FILE_PERSISTENT_ACLS == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "this volume keeps no access control list (for example FAT), so the file cannot be owner-only. Set XDG_CONFIG_HOME to a folder on an NTFS volume.",
+            ));
+        }
+        Ok(())
     }
 
     /// Moves `from` over `to` and returns when the move is on disk. The file keeps its ACL.
@@ -299,13 +381,10 @@ mod tests {
     use super::*;
     #[test]
     fn config_file_names() {
+        assert_eq!(config_path("/tmp/x"), Path::new("/tmp/x/config.json"));
         assert_eq!(
-            config_path("/tmp/x").to_string_lossy(),
-            "/tmp/x/config.json"
-        );
-        assert_eq!(
-            credentials_path("/tmp/x").to_string_lossy(),
-            "/tmp/x/credentials.json"
+            credentials_path("/tmp/x"),
+            Path::new("/tmp/x/credentials.json")
         );
     }
 
@@ -404,39 +483,95 @@ mod tests {
         }
     }
 
-    /// Run by the `windows-check` CI job: the ACL of a new secret file has one entry, the current user,
-    /// and no inherited entry, also in a folder that others can read.
+    /// The one ACL entry of a file or folder: (SID, access mask, ACE flags), and whether the ACL is
+    /// protected from the entries of its parent.
+    #[cfg(windows)]
+    fn only_ace(path: &Path) -> (String, u32, u8, bool) {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::{
+            Foundation::LocalFree,
+            Security::{
+                ACCESS_ALLOWED_ACE, ACL, Authorization::GetNamedSecurityInfoW,
+                Authorization::SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, GetAce,
+                GetSecurityDescriptorControl, SE_DACL_PROTECTED,
+            },
+        };
+        let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        // SAFETY: the out pointers are valid; the descriptor that owns the ACL is freed at the end.
+        unsafe {
+            let (mut dacl, mut descriptor) = (std::ptr::null_mut::<ACL>(), std::ptr::null_mut());
+            let rc = GetNamedSecurityInfoW(
+                name.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut dacl,
+                std::ptr::null_mut(),
+                &mut descriptor,
+            );
+            assert_eq!(rc, 0, "GetNamedSecurityInfoW {}", path.display());
+            assert_eq!((*dacl).AceCount, 1, "one entry on {}", path.display());
+            let (mut control, mut revision) = (0u16, 0u32);
+            assert_ne!(
+                GetSecurityDescriptorControl(descriptor, &mut control, &mut revision),
+                0
+            );
+            let mut ace = std::ptr::null_mut();
+            assert_ne!(GetAce(dacl, 0, &mut ace), 0);
+            let ace = ace.cast::<ACCESS_ALLOWED_ACE>();
+            let sid = win::sid_string(std::ptr::addr_of_mut!((*ace).SidStart).cast()).unwrap();
+            let entry = (
+                sid,
+                (*ace).Mask,
+                (*ace).Header.AceFlags,
+                control & SE_DACL_PROTECTED != 0,
+            );
+            LocalFree(descriptor);
+            entry
+        }
+    }
+
+    /// Run by the `windows-check` CI job. In a folder that everyone can change, the temp file and the
+    /// final file have one ACL entry, the current user with full access, and no entry of the parent.
+    /// A folder that the CLI creates gets the same entry, passed on to its files.
     #[cfg(windows)]
     #[test]
     fn windows_temp_file_is_owner_only_from_creation() {
         use std::io::Write;
+        use windows_sys::Win32::{
+            Security::{CONTAINER_INHERIT_ACE, OBJECT_INHERIT_ACE},
+            Storage::FileSystem::FILE_ALL_ACCESS,
+        };
         let dir = std::env::temp_dir().join(format!("secret-acl-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
+        let granted = std::process::Command::new("icacls")
+            .arg(&dir)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)F"])
+            .output()
+            .unwrap();
+        assert!(granted.status.success(), "{granted:?}");
+        let user = win::current_user_sid().unwrap();
         let path = dir.join("secret.tmp");
         let mut f = win::create_owner_only_new(&path).unwrap();
         f.write_all(b"secret").unwrap();
         drop(f);
-        let out = std::process::Command::new("icacls")
-            .arg(&path)
-            .output()
-            .unwrap();
-        let text = String::from_utf8_lossy(&out.stdout).into_owned();
-        let user = std::env::var("USERNAME").unwrap().to_lowercase();
-        assert_eq!(text.matches(":(").count(), 1, "one ACL entry: {text}");
-        assert!(
-            text.to_lowercase().contains(&user),
-            "the user owns it: {text}"
-        );
-        assert!(!text.contains("(I)"), "no inherited entry: {text}");
-        assert!(
-            !text.contains("Everyone") && !text.contains("BUILTIN"),
-            "{text}"
-        );
+        assert_eq!(only_ace(&path), (user.clone(), FILE_ALL_ACCESS, 0, true));
         // A second create at the same path is refused: no planted file is reused.
         assert_eq!(
             win::create_owner_only_new(&path).unwrap_err().kind(),
             io::ErrorKind::AlreadyExists
+        );
+        let file = credentials_path(&dir);
+        write_secret_json(&file, &Value::Object(vec![])).unwrap();
+        assert_eq!(only_ace(&file), (user.clone(), FILE_ALL_ACCESS, 0, true));
+        let own = dir.join("new").join("purchasely");
+        write_secret_json(credentials_path(&own), &Value::Object(vec![])).unwrap();
+        let inherit = (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) as u8;
+        assert_eq!(
+            only_ace(&own),
+            (user.clone(), FILE_ALL_ACCESS, inherit, true)
         );
         let _ = fs::remove_dir_all(dir);
     }

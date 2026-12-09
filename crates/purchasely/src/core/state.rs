@@ -23,11 +23,7 @@ impl<'a> StateStore<'a> {
     /// A store (and its lock) in another directory: the lock of a file sits next to that file.
     pub fn in_dir(d: &'a Deps, dir: PathBuf, key: impl Into<String>) -> Self {
         // TS `mkdirSync(stateDir, { recursive: true, mode: 0o700 })`: the mode applies to a new dir only.
-        let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        let _ = builder.create(&dir);
+        let _ = super::config::create_private_dir(&dir);
         Self {
             d,
             dir,

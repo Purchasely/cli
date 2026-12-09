@@ -113,8 +113,10 @@ The install does these steps in order:
 4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`. A release folder that lacks `purchasely.exe`, `purchasely-launcher.exe` or `install.ps1` is not deleted. Each missing file is copied into it from the verified zip as `<name>.tmp`, then renamed.
 5. Replace the launcher only when its hash differs. Copy it to `bin\purchasely.new.exe`, check its hash, then replace `bin\purchasely.exe` in one step. The old file becomes `purchasely.old.exe`. If Windows refuses (the launcher is in use), the old launcher stays.
 6. Write `current-version.tmp` and replace `current-version` with it.
-7. Keep this version, `-Keep` and the newest other release (the rollback). Delete every older folder `releases\<version>` that holds `purchasely.exe`. Leave all other folders. A release whose `purchasely.exe` is in use is left for the next install. A `previous-version` file of an earlier build is ignored and deleted.
+7. Keep this version, `-Keep` and the newest other release. Delete every older folder `releases\<version>` that holds `purchasely.exe`. Leave all other folders. A release whose `purchasely.exe` is in use is left for the next install. A `previous-version` file of an earlier build is ignored and deleted.
 8. Add `<root>\bin` to the end of the user `PATH` and of the process `PATH` once (a fresh install only, not `-UpgradeOnly`).
+
+The installer installs only the latest version, as `install.sh` does. To go back to the kept release by hand, write its version into `<root>\current-version`. The next `purchasely update` installs the latest version again.
 
 The `releases` folder under the install root belongs to the installer. Do not keep other files there.
 

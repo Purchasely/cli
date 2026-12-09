@@ -33,6 +33,9 @@ fn is_text_file_busy(_: &std::io::Error) -> bool {
 pub fn run(file: &str, args: &[String], mut opts: ExecOpts) -> Result<ExecResult, ExecError> {
     let mut c = Command::new(file);
     c.args(args);
+    for name in opts.env_remove {
+        c.env_remove(name);
+    }
     if let Some(cwd) = opts.cwd {
         c.current_dir(cwd);
     }

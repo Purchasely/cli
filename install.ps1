@@ -257,7 +257,7 @@ $SiteHost = ''
       Write-Atomic $pointer "$ver`n"
       Stop-ForTest 'after_switch'
 
-      # (7) Keep this version, -Keep and the newest other release (the rollback). Delete the older releases of
+      # (7) Keep this version, -Keep and the newest other release (a manual rollback edits the pointer). Delete the older releases of
       # this installer (a version name that holds purchasely.exe) and leave every other folder. The exe goes
       # first, and a release whose exe cannot be deleted (in use) is left for the next install.
       $owned = @(Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object {

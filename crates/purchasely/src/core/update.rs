@@ -296,6 +296,8 @@ fn run_installer_windows(
             &args,
             ExecOpts {
                 timeout_ms: 600_000,
+                // From PowerShell 7, the inherited module path hides the 5.1 modules (Get-FileHash).
+                env_remove: &["PSModulePath"],
                 ..ExecOpts::default()
             },
         )
@@ -607,19 +609,19 @@ mod tests {
         })
     }
 
-    type Execs = Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
+    type Execs = Arc<std::sync::Mutex<Vec<(String, Vec<String>, &'static [&'static str])>>>;
 
-    /// Records every foreground `exec` as (program, args).
+    /// Records every foreground `exec` as (program, args, removed variables).
     struct Recording(Execs);
     impl Host for Recording {
         fn fetch(&self, r: Request) -> Result<Response, NetError> {
             UpdateHost(Arc::default()).fetch(r)
         }
-        fn exec(&self, file: &str, args: &[String], _: ExecOpts) -> Result<ExecResult, ExecError> {
+        fn exec(&self, file: &str, args: &[String], o: ExecOpts) -> Result<ExecResult, ExecError> {
             self.0
                 .lock()
                 .unwrap()
-                .push((file.to_owned(), args.to_vec()));
+                .push((file.to_owned(), args.to_vec(), o.env_remove));
             Ok(ExecResult::default())
         }
         fn prompt(&self, _: &str, _: bool) -> String {
@@ -767,6 +769,8 @@ mod tests {
                 "C:\\state\\update.log",
             ]
         );
+        // Windows PowerShell 5.1 started from PowerShell 7 must not get the module path of 7 (no Get-FileHash).
+        assert_eq!(calls[0].2, ["PSModulePath"]);
         // A drive root: one separator before `releases`, and the root as found.
         run_installer(&rt.d, "D:\\", "1.0.0", None).unwrap();
         let calls = execs.lock().unwrap().clone();

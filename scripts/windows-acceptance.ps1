@@ -191,6 +191,9 @@ Assert ((Install $root5) -eq 0) 'step 5: the next install completes'
 Assert (Test-Path "$root5\releases\$oldVersion\purchasely.exe") 'step 5: the rerun keeps the newest other release (rollback)'
 Assert (-not (Test-Path "$root5\releases\0.0.1")) 'step 5: the rerun deletes an older third release'
 Assert (-not (Test-Path "$root5\previous-version")) 'step 5: a previous-version file is deleted'
+# A manual rollback: the pointer names the kept release, and the launcher runs it.
+[IO.File]::WriteAllText("$root5\current-version", "$oldVersion`n")
+Assert ((Launcher $root5) -eq $oldVersion) 'step 5: writing the kept version into the pointer rolls back'
 Assert ((Test-Path "$root5\releases\notes\marker") -and (Test-Path "$root5\releases\7.7.7-data\marker")) 'step 5: a folder without a version exe is not deleted'
 
 # --- 6. A second install waits for the lock (behavior 1) ------------------------------------------------

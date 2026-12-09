@@ -1,25 +1,35 @@
 # Guardrails
 
+## Files of the CLI
+
+The CLI keeps its files in three directories. A set XDG variable wins on every platform. Without it, the default depends on the platform:
+
+| Directory | Contents | macOS and Linux | Windows |
+|---|---|---|---|
+| Config | `config.json`, `credentials.json` | `$XDG_CONFIG_HOME/purchasely`, else `~/.config/purchasely` | `%XDG_CONFIG_HOME%\purchasely`, else `%APPDATA%\purchasely` |
+| State | usage log, limiter and breaker state | `$XDG_STATE_HOME/purchasely`, else `~/.local/state/purchasely` | `%XDG_STATE_HOME%\purchasely`, else `%APPDATA%\purchasely` |
+| Cache | large outputs, cached client data | `$XDG_CACHE_HOME/purchasely`, else `~/.cache/purchasely` | `%XDG_CACHE_HOME%\purchasely`, else `%LOCALAPPDATA%\purchasely` |
+
 ## Rate limits
 
 The Management API allows 60 requests per minute per key and 10 writes per minute. The CLI stays under these limits.
 
 - **Limiter.** A token bucket shared by all CLI processes of your user, per env and key. The default is 0.8 requests per second and the hard cap is 1. Writes are spaced by 7 s. At most 4 requests are in flight. `--rate <n>` lowers the rate. A value above the cap exits 2, unless you add `--i-asked-backend`.
 - **Circuit breaker.** On a 429 the CLI reads `Retry-After`, then `X-RateLimit-Reset`, then waits 60 s. Every process waits. The rate halves (down to 1/8) and recovers after 10 minutes without a 429. The request that got the 429 is retried once. After 20 rejections in 5 minutes the CLI stops with exit 7.
-- **Usage log.** One line per request in `$XDG_STATE_HOME/purchasely/usage.jsonl` (default `~/.local/state/purchasely`), kept 24 hours. No key, no query value. `purchasely usage` shows the requests of the last hour, the rejections, and the limiter and breaker state.
+- **Usage log.** One line per request in `usage.jsonl` of the state directory (see [Files of the CLI](#files-of-the-cli)), kept 24 hours. No key, no query value. `purchasely usage` shows the requests of the last hour, the rejections, and the limiter and breaker state.
 
 ## Writes
 
 - `--env prod|staging` is mandatory on every write, also with `--dry-run`. Reads default to `prod` (or `PURCHASELY_ENV`).
 - Every run prints one header line on stderr: `purchasely env=prod surface=management identity=- key=…a1b2`.
 - `--reason "<why>"` goes to the server in the `User-Agent`: `purchasely-cli/<version> (-; <reason>; <command>; <runner>)`. The command is its name only (`placements list`), never the values you pass. The runner is `agent:<name>` when an AI agent runs it (`claude-code`, `codex`, `gemini-cli` or `cursor`, from the variable that the agent sets), `ci` (`CI` is set), `tty` (a terminal) or `script`. The CLI never sends an email.
-- **Write allow-list.** List the apps that a write may change, per env, in `~/.config/purchasely/config.json`. A write to another app, or a write with no app, exits 10, also with `--dry-run`. An env with no list has no limit. An empty list refuses every write. Use it to keep an agent on a test app:
+- **Write allow-list.** List the apps that a write may change, per env, in `config.json` of the config directory (see [Files of the CLI](#files-of-the-cli)). A write to another app, or a write with no app, exits 10, also with `--dry-run`. An env with no list has no limit. An empty list refuses every write. Use it to keep an agent on a test app:
 
   ```json
   { "write_allowlist": { "prod": ["app_test"] } }
   ```
 
-- **Read-only mode.** Set `PURCHASELY_READ_ONLY=1`, or put `"read_only": true` in `~/.config/purchasely/config.json`. The CLI then refuses every write before it sends it (exit 10). Reads and `--dry-run` still work. Use it for a script or an agent that only reads.
+- **Read-only mode.** Set `PURCHASELY_READ_ONLY=1`, or put `"read_only": true` in `config.json` of the config directory. The CLI then refuses every write before it sends it (exit 10). Reads and `--dry-run` still work. Use it for a script or an agent that only reads.
 
 ## Demo mode
 

@@ -123,7 +123,7 @@ pub fn commands(name: &str) -> (Command, Command) {
         "The name of the game. Without a name, a menu shows the games",
     );
     let after_help = format!(
-        "\nGames: {}.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive terminal. It uses no key and sends no request.\nExample:\n  {name} games snake\n",
+        "\nGames: {}.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive Unix terminal (macOS or Linux). It uses no key and sends no request.\nExample:\n  {name} games snake\n",
         GAMES.join(", ")
     );
     let action = |label: &'static str| {

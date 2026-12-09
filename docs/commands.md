@@ -4928,7 +4928,7 @@ Options:
 
 Games: 2048, invaders, minesweeper, pong, snake, tetris.
 Keys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.
-It needs an interactive terminal. It uses no key and sends no request.
+It needs an interactive Unix terminal (macOS or Linux). It uses no key and sends no request.
 Example:
   purchasely games snake
 ```

@@ -1,6 +1,6 @@
 //! Credential precedence, surface definitions, hashing, and macOS Security CLI adapter.
 use super::{
-    config::{credentials_path, read_json, write_secret_json},
+    config::{credentials_path, write_secret_json},
     deps::{Deps, Keychain, KeychainError},
     json::Value,
 };
@@ -101,8 +101,17 @@ pub struct Credential {
     pub key: String,
 }
 type Creds = HashMap<String, HashMap<String, String>>;
+/// The read of a lookup. Unix follows a link (a dotfiles repo). Windows refuses a link or another reparse
+/// point, as the refresh check and the mutations do: a lookup never finds a credential that cannot be saved.
 fn read_creds(path: std::path::PathBuf) -> Creds {
-    creds_from(read_json(path, Value::Object(vec![])))
+    #[cfg(unix)]
+    {
+        creds_from(super::config::read_json(path, Value::Object(vec![])))
+    }
+    #[cfg(windows)]
+    {
+        read_creds_nofollow(&path).unwrap_or_default()
+    }
 }
 fn creds_from(v: Value) -> Creds {
     let mut out = Creds::new();
@@ -124,38 +133,53 @@ fn creds_from(v: Value) -> Creds {
 fn read_creds_nofollow(path: &std::path::Path) -> Result<Creds, String> {
     use std::io::Read;
     #[cfg(unix)]
-    use std::os::unix::fs::OpenOptionsExt;
-    #[cfg(windows)]
-    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    #[cfg(windows)]
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    #[cfg(windows)]
-    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    let mut text = String::new();
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    options.custom_flags(libc::O_NOFOLLOW);
-    // Windows: open the link itself, not its target, then refuse it by the attribute of the handle.
-    #[cfg(windows)]
-    options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    match options.open(path) {
-        #[cfg(windows)]
-        Ok(f)
-            if f.metadata()
-                .is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0) =>
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        match std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)
         {
-            return Err(format!("{}: is a symbolic link", path.display()));
+            Ok(f) => Some(f),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
         }
-        Ok(mut f) => f
-            .read_to_string(&mut text)
-            .map_err(|e| format!("{}: {e}", path.display()))?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Creds::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
     };
+    #[cfg(windows)]
+    let file = open_no_reparse(path)?;
+    let Some(mut f) = file else {
+        return Ok(Creds::new());
+    };
+    let mut text = String::new();
+    f.read_to_string(&mut text)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(creds_from(
         super::json::parse(&text).unwrap_or(Value::Object(vec![])),
     ))
+}
+/// Windows: opens the file itself, never the target of a link or of another reparse point, and refuses a
+/// reparse point by the attribute of the handle. A metadata error fails the check. `None`: no file.
+#[cfg(windows)]
+fn open_no_reparse(path: &std::path::Path) -> Result<Option<std::fs::File>, String> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let f = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+    {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    let meta = f
+        .metadata()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(link_refused(path));
+    }
+    Ok(Some(f))
 }
 fn creds_value(c: &Creds) -> Value {
     Value::Object(
@@ -244,13 +268,23 @@ pub fn check_file_writable(d: &Deps) -> Result<(), String> {
     refuse_link(&credentials_path(&d.config_dir))
 }
 fn refuse_link(path: &std::path::Path) -> Result<(), String> {
-    if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        return Err(format!(
-            "{} is a symbolic link; the CLI does not write credentials through a link. Replace it with a regular file or use the keychain.",
-            path.display()
-        ));
+    #[cfg(unix)]
+    {
+        if std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
+            return Err(link_refused(path));
+        }
+        Ok(())
     }
-    Ok(())
+    #[cfg(windows)]
+    {
+        open_no_reparse(path).map(drop)
+    }
+}
+fn link_refused(path: &std::path::Path) -> String {
+    format!(
+        "{} is a symbolic link; the CLI does not write credentials through a link. Replace it with a regular file or use the keychain.",
+        path.display()
+    )
 }
 /// Every writer of the credentials file (both envs, the key and the browser login) reads, changes and
 /// writes it under one lock next to the file in the config dir: two writers never lose each other's entry.
@@ -680,6 +714,22 @@ mod tests {
         std::os::windows::fs::symlink_file(&regular, &link).unwrap();
         let error = read_creds_nofollow(&link).unwrap_err();
         assert!(error.contains("is a symbolic link"), "{error}");
+        // The lookup, the refresh check and both mutations refuse the same link.
+        let config = dir.join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::os::windows::fs::symlink_file(&regular, credentials_path(&config)).unwrap();
+        let deps = d(config, None);
+        assert_eq!(
+            stored_credential(&deps, "prod", "management").map(|c| c.key),
+            None
+        );
+        for error in [
+            check_file_writable(&deps).unwrap_err(),
+            store_credential(&deps, "prod", "oauth", "secret").unwrap_err(),
+            remove_credential(&deps, "prod", "management").unwrap_err(),
+        ] {
+            assert!(error.contains("is a symbolic link"), "{error}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

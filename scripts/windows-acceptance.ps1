@@ -15,6 +15,11 @@ function Assert($ok, $message) {
 }
 function Pointer($root) { (Get-Content -Raw -LiteralPath "$root\current-version").Trim() }
 function Launcher($root) { (& "$root\bin\purchasely.exe" --version | Out-String).Trim() }
+# The raw entries of the user PATH (no %VAR% expansion), as the installer reads them.
+function Get-UserPathEntries {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+  try { return @(([string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')) -split ';' | Where-Object { $_ }) } finally { $key.Dispose() }
+}
 
 $Out = (Resolve-Path $Out).Path
 $OldExe = (Resolve-Path $OldExe).Path
@@ -44,9 +49,11 @@ $zip = "$fixture\purchasely-$new-windows-x64.zip"
 Expand-Archive -LiteralPath $zip -DestinationPath "$work\zip"
 
 # Runs install.ps1 of a fixture in a child process and returns its exit code. $hook is the test hook.
-function Install($root, $hook = '', $dir = $fixture) {
+function Install($root, $hook = '', $dir = $fixture, $version = '') {
   $env:PURCHASELY_INSTALL_TEST_EXIT = $hook
-  & pwsh -NoProfile -File "$dir\install.ps1" -Root $root | Out-Host
+  $extra = @()
+  if ($version) { $extra = '-Version', $version }
+  & pwsh -NoProfile -File "$dir\install.ps1" -Root $root @extra | Out-Host
   $code = $LASTEXITCODE
   $env:PURCHASELY_INSTALL_TEST_EXIT = ''
   return $code
@@ -64,10 +71,37 @@ function New-OldImage($root) {
 
 # --- 1. Install (behaviors 3, 4, 5, 6, 8) -------------------------------------------------------------
 $root = Join-Path $env:SystemDrive 'ci root\purchasely'
+$pathBefore = Get-UserPathEntries
 & ([scriptblock]::Create((Get-Content -Raw -LiteralPath "$fixture\install.ps1"))) -Root $root
 Assert ((Pointer $root) -eq $new) "step 1: the pointer names $new, with a space in the root"
 Assert ((Launcher $root) -eq $new) 'step 1: the launcher prints the version'
 Assert ((Get-Command purchasely).Source -eq "$root\bin\purchasely.exe") 'step 1: purchasely is on PATH'
+# The second bootstrap is the documented `irm | iex`: the text runs in the scope of the caller and must leave the
+# variables of that scope alone. A script block is that scope here: PowerShell names are not case sensitive,
+# so $Root there would shadow the $root of this script.
+$kept = & {
+  param($installRoot, $text)
+  $Version = 'caller-version'
+  $Root = 'caller-root'
+  $Keep = 'caller-keep'
+  $Log = 'caller-log'
+  $env:PURCHASELY_INSTALL_ROOT = $installRoot
+  Invoke-Expression $text
+  Remove-Item Env:PURCHASELY_INSTALL_ROOT
+  return ($Version -eq 'caller-version' -and $Root -eq 'caller-root' -and $Keep -eq 'caller-keep' -and $Log -eq 'caller-log')
+} $root (Get-Content -Raw -LiteralPath "$fixture\install.ps1")
+Assert (@($kept)[-1] -eq $true) 'step 1: the piped bootstrap leaves the variables of the caller'
+$pathAfter = Get-UserPathEntries
+$binEntry = "$root\bin"
+Assert (@($pathAfter | Where-Object { $_.TrimEnd('\') -ieq $binEntry }).Count -eq 1) 'step 1: the user PATH has one entry for the bin folder after two bootstraps'
+Assert (@($pathBefore | Where-Object { $pathAfter -contains $_ }).Count -eq $pathBefore.Count) 'step 1: the entries that were on the user PATH are kept'
+Assert ($pathAfter[-1] -ieq $binEntry) 'step 1: the bin folder is at the end of the user PATH, as in the process PATH'
+Assert (@($env:Path -split ';')[-1] -ieq $binEntry) 'step 1: the process PATH has the bin folder at the end'
+# A known nonzero exit code of the child passes through the launcher (a usage error is 2).
+& "$root\releases\$new\purchasely.exe" no-such-command 2>$null | Out-Null
+$directCode = $LASTEXITCODE
+& "$root\bin\purchasely.exe" no-such-command 2>$null | Out-Null
+Assert ($directCode -ne 0 -and $LASTEXITCODE -eq $directCode) "step 1: the launcher exits with the code of the child ($directCode)"
 
 # --- 2. The same argv from each shell reaches the child (the launcher re-quotes) ------------------------
 $env:PURCHASELY_API_KEY = 'k_fake_acceptance'
@@ -108,7 +142,14 @@ try {
   $env:PURCHASELY_MANAGED_INSTALL_ROOT = ''
   & "$root3\releases\$oldVersion\purchasely.exe" update | Out-Host
   Assert ($LASTEXITCODE -eq 0) 'step 3: update exits 0'
-  Assert ((Pointer $root3) -eq $new) 'step 3: the pointer is the new version'
+  if ($new -match '^\d+\.\d+\.\d+$') {
+    Assert ((Pointer $root3) -eq $new) 'step 3: the pointer is the new version'
+  } else {
+    # The updater takes a stable x.y.z only: a prerelease is skipped, and an explicit -Version installs it.
+    Assert ((Pointer $root3) -eq $oldVersion) "step 3: update skips the prerelease $new"
+    Assert ((Install $root3 '' $fixture $new) -eq 0) "step 3: install.ps1 -Version installs the prerelease $new"
+    Assert ((Pointer $root3) -eq $new) 'step 3: the pointer is the prerelease'
+  }
   Assert ((Launcher $root3) -eq $new) 'step 3: the launcher runs the new version'
   Assert (Test-Path "$root3\releases\$oldVersion\purchasely.exe") 'step 3: the old release is kept'
   Assert (Test-Path "$root3\releases\0.0.1\purchasely.exe") 'step 3: a release in use is not deleted'
@@ -123,21 +164,31 @@ try {
 # --- 4. A stop after the stage (behaviors 2, 4) ---------------------------------------------------------
 $root4 = "$work\r4"
 New-OldImage $root4
+New-Item -ItemType Directory -Force -Path "$root4\releases\.notes.partial" | Out-Null
+Set-Content -LiteralPath "$root4\releases\.notes.partial\marker" -Value 'keep'
 Assert ((Install $root4 'after_stage') -eq 99) 'step 4: the hook stops the install with 99'
 Assert ((Launcher $root4) -eq $oldVersion) 'step 4: the old version still runs'
 Assert (Test-Path "$root4\releases\.$new.partial") 'step 4: a partial folder is left'
 Assert ((Install $root4) -eq 0) 'step 4: the next install completes'
 Assert (-not (Test-Path "$root4\releases\.$new.partial")) 'step 4: the next install deletes the partial folder'
+Assert (Test-Path "$root4\releases\.notes.partial\marker") 'step 4: a folder that is not a partial of a version is left'
 Assert ((Launcher $root4) -eq $new) 'step 4: the new version runs'
 
-# --- 5. A stop after the switch (behaviors 6, 7) --------------------------------------------------------
+# --- 5. A stop after the switch keeps the rollback, and the prune leaves what it does not own (behaviors 6, 7) ---
 $root5 = "$work\r5"
 New-OldImage $root5
+New-Item -ItemType Directory -Path "$root5\releases\0.0.1", "$root5\releases\notes", "$root5\releases\7.7.7-data" | Out-Null
+Copy-Item $OldExe "$root5\releases\0.0.1\purchasely.exe"
+Set-Content -LiteralPath "$root5\releases\notes\marker" -Value 'keep'
+Set-Content -LiteralPath "$root5\releases\7.7.7-data\marker" -Value 'keep'
 Assert ((Install $root5 'after_switch') -eq 99) 'step 5: the hook stops the install with 99'
 Assert ((Launcher $root5) -eq $new) 'step 5: the new version runs'
-Assert (Test-Path "$root5\releases\$oldVersion") 'step 5: the prune did not run yet'
+Assert ((Get-Content -Raw -LiteralPath "$root5\previous-version").Trim() -eq $oldVersion) 'step 5: the previous version is written before the switch'
+Assert (Test-Path "$root5\releases\0.0.1") 'step 5: the prune did not run yet'
 Assert ((Install $root5) -eq 0) 'step 5: the next install completes'
-Assert (-not (Test-Path "$root5\releases\$oldVersion")) 'step 5: the next install cleans up'
+Assert (Test-Path "$root5\releases\$oldVersion\purchasely.exe") 'step 5: the rerun keeps the previous release (rollback)'
+Assert (-not (Test-Path "$root5\releases\0.0.1")) 'step 5: the rerun deletes an older third release'
+Assert ((Test-Path "$root5\releases\notes\marker") -and (Test-Path "$root5\releases\7.7.7-data\marker")) 'step 5: a folder without a version exe is not deleted'
 
 # --- 6. A second install waits for the lock (behavior 1) ------------------------------------------------
 $root6 = "$work\r6"
@@ -166,6 +217,7 @@ Assert (-not (Test-Path "$root7\releases\$new")) 'step 7: no release folder was 
 # --- 8. The credentials file is owner only, with and without a permissive XDG_CONFIG_HOME ----------------
 $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 function Test-Credentials($configHome, $label) {
+  $stored = ''
   foreach ($key in 'sk_acceptance_first', 'sk_acceptance_rotated') {
     $key | & $exe auth login --env staging --output json | Out-Null
     Assert ($LASTEXITCODE -eq 0) "step 8: auth login works ($label)"
@@ -176,13 +228,38 @@ function Test-Credentials($configHome, $label) {
     $access = @((Get-Acl -LiteralPath $file.FullName).Access)
     Assert ($access.Count -eq 1 -and $access[0].IdentityReference.Value -eq $me) "step 8: only the owner can open the file ($label)"
     Assert (-not (Get-ChildItem -LiteralPath $dir -Filter '*.tmp' -Force)) "step 8: no .tmp file is left ($label)"
+    # The hash of the file is compared and never printed: the second login must change the stored credential.
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
+    Assert ($hash -ne $stored) "step 8: the stored credential changed with the login of $key ($label)"
+    $stored = $hash
   }
 }
 Test-Credentials $env:APPDATA 'default folder'
 $shared = "$work\shared-config"
 New-Item -ItemType Directory -Path $shared | Out-Null
 icacls $shared /grant 'Everyone:(OI)(CI)R' | Out-Null
+Assert ($LASTEXITCODE -eq 0) 'step 8: the grant to Everyone on the parent folder worked'
+Assert (@((Get-Acl -LiteralPath $shared).Access | Where-Object { $_.IdentityReference.Value -like '*Everyone' -and $_.AccessControlType -eq 'Allow' }).Count -ge 1) 'step 8: the parent folder is readable by Everyone'
 $env:XDG_CONFIG_HOME = $shared
 Test-Credentials $shared 'XDG_CONFIG_HOME readable by Everyone'
 Remove-Item Env:XDG_CONFIG_HOME
+# --- 9. A changed launcher is replaced by one step, and the repair cases (behaviors 4, 5, 6) -------------
+$root9 = "$work\r9"
+New-OldImage $root9
+[IO.File]::WriteAllBytes("$root9\bin\purchasely.exe", [byte[]]([IO.File]::ReadAllBytes("$work\zip\purchasely-launcher.exe") + [byte]0))
+Assert ((Install $root9) -eq 0) 'step 9: the install with a different launcher succeeds'
+Assert ((Get-FileHash "$root9\bin\purchasely.exe").Hash -eq (Get-FileHash "$work\zip\purchasely-launcher.exe").Hash) 'step 9: the launcher is the one of the release'
+Assert (-not (Test-Path "$root9\bin\purchasely.new.exe") -and -not (Test-Path "$root9\bin\purchasely.old.exe")) 'step 9: no staged or backup launcher is left'
+Assert ((Launcher $root9) -eq $new) 'step 9: the launcher runs the new version'
+# An empty pointer is no version: the install repairs it.
+New-Item -ItemType File -Force -Path "$root9\current-version" | Out-Null
+Assert ((Install $root9) -eq 0) 'step 9: the install repairs an empty pointer'
+Assert ((Pointer $root9) -eq $new) 'step 9: the pointer is written again'
+# A release folder without its install.ps1 is expanded again from the verified zip.
+Remove-Item -LiteralPath "$root9\releases\$new\install.ps1"
+Assert ((Install $root9) -eq 0) 'step 9: the install repairs a release without install.ps1'
+Assert (Test-Path "$root9\releases\$new\install.ps1") 'step 9: install.ps1 is back in the release'
+# A root that depends on a current directory is refused before anything is written.
+Assert ((Install 'C:relative-root') -ne 0) 'step 9: a drive-relative root is refused'
+Assert (-not (Test-Path 'C:relative-root')) 'step 9: nothing was made for it'
 Write-Host 'acceptance passed'

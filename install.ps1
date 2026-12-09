@@ -3,29 +3,46 @@
 # With a root: & ([scriptblock]::Create((irm https://cli.purchasely.io/install.ps1))) -Root 'D:\tools\purchasely'
 # Also used by `purchasely update`: -Version, -Keep, -Root, -UpgradeOnly and -Log, as install.sh does.
 # $SiteHost below is set by pack-release.sh: the public host of the release files.
+# The file has no param block and no variable outside the script block: under `irm | iex` the text runs in
+# the scope of the caller, and a param block or a variable there would reset the variables of that person.
+# The arguments are read from $args (the same -Name value form) inside the script block.
 # Layout under the root: bin\purchasely.exe (the launcher), current-version (the pointer),
 # releases\{version}\ (one folder for each version), install.lock.
 # The file is ASCII only: Windows PowerShell 5.1 reads a file without a BOM in the ANSI code page.
 # A failure is a throw, never an exit: an exit would close the shell of a person who ran `irm | iex`.
 # Only the test hook PURCHASELY_INSTALL_TEST_EXIT exits (with 99).
-param(
-  [string]$Version = '',
-  [string]$Keep = '',
-  [string]$Root = '',
-  [string]$Log = '',
-  [switch]$UpgradeOnly
-)
-$SiteHost = ''
-
 & {
-  param($Version, $Keep, $Root, $Log, $UpgradeOnly, $SiteHost)
+param($Opts)
+$SiteHost = ''
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
+
+  $Version = ''
+  $Keep = ''
+  $Root = ''
+  $Log = ''
+  $UpgradeOnly = $false
 
   function Say($message) {
     if ($Log) { Add-Content -LiteralPath $Log -Value $message } else { Write-Host $message }
   }
   function Fail($message) { throw "purchasely install: $message" }
+
+  $words = @($Opts)
+  for ($i = 0; $i -lt $words.Count; $i++) {
+    $flag = [string]$words[$i]
+    if ($flag -match '^-(Version|Keep|Root|Log)$') {
+      if ($i + 1 -ge $words.Count) { Fail "missing value for $flag" }
+      Set-Variable -Name $Matches[1] -Value ([string]$words[++$i])
+    } elseif ($flag -eq '-UpgradeOnly') {
+      $UpgradeOnly = $true
+    } else {
+      Fail "unknown argument: $flag"
+    }
+  }
+
+  # The version grammar of the installer and the launcher: a digit first, so `.` and `..` are no version.
+  $VersionPattern = '^[0-9][0-9A-Za-z.-]*$'
 
   # The order of install.sh: numeric parts, then a release above its pre-releases, then the tags as strings.
   function Test-Newer($a, $b) {
@@ -62,8 +79,25 @@ $SiteHost = ''
 
   function Get-FileSha256($path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash }
 
+  # One atomic step for a small file. PowerShell turns $null into '' for a string argument, and Replace
+  # refuses an empty backup path: [NullString]::Value is the real null.
+  function Write-Atomic($path, $text) {
+    $tmp = "$path.tmp"
+    [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding $false))
+    if (Test-Path -LiteralPath $path) { [IO.File]::Replace($tmp, $path, [NullString]::Value) } else { [IO.File]::Move($tmp, $path) }
+  }
+
+  # The content of a pointer-like file when it holds a version, else ''. A missing or empty file is ''.
+  function Read-Version($path) {
+    if (-not (Test-Path -LiteralPath $path)) { return '' }
+    $text = ([IO.File]::ReadAllText($path)).Trim()
+    if ($text -match $VersionPattern) { return $text }
+    return ''
+  }
+
   function Add-UserPath($bin) {
-    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    # CreateSubKey opens the key, and makes it for a profile that has none.
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
     try {
       # Read without expanding, and write back as REG_EXPAND_SZ: a %VAR% entry of the person stays a %VAR%.
       $current = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
@@ -79,7 +113,8 @@ $SiteHost = ''
       $key.Dispose()
     }
     if (-not (@($env:Path -split ';') | Where-Object { $_.TrimEnd('\') -ieq $bin.TrimEnd('\') })) {
-      $env:Path = "$bin;$env:Path"
+      # The same place as in the user PATH (the end): a new terminal and this one resolve the same command.
+      $env:Path = (@($env:Path -split ';' | Where-Object { $_ }) + $bin) -join ';'
     }
   }
 
@@ -92,13 +127,17 @@ $SiteHost = ''
 
     if (-not $Root) { $Root = $env:PURCHASELY_INSTALL_ROOT }
     if (-not $Root) { $Root = Join-Path $env:LOCALAPPDATA 'purchasely\install' }
-    if (-not [IO.Path]::IsPathRooted($Root)) { Fail "the install root must be an absolute path: $Root" }
-    $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    # IsPathRooted accepts `D:tools` and `\tools`, which depend on a current directory: a drive or a UNC path only.
+    if ($Root -notmatch '^([A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)') { Fail "the install root must be a full path (X:\... or \\server\share\...): $Root" }
+    $Root = [IO.Path]::GetFullPath($Root)
+    if ($Root.Length -gt 3) { $Root = $Root.TrimEnd('\') }
     $releases = Join-Path $Root 'releases'
     $bin = Join-Path $Root 'bin'
     $pointer = Join-Path $Root 'current-version'
     $launcher = Join-Path $bin 'purchasely.exe'
     $launcherOld = Join-Path $bin 'purchasely.old.exe'
+    $launcherNew = Join-Path $bin 'purchasely.new.exe'
+    $previousFile = Join-Path $Root 'previous-version'
     New-Item -ItemType Directory -Force -Path $releases, $bin | Out-Null
 
     # (1) The lock: the OS frees it if this process dies. Wait up to 60 seconds for another install.
@@ -113,10 +152,11 @@ $SiteHost = ''
       }
     }
 
-    # (2) Repair what a stopped install can leave.
-    Get-ChildItem -LiteralPath $releases -Directory -Force -Filter '.*.partial' | ForEach-Object {
+    # (2) Repair what a stopped install can leave. Only a folder of this installer is deleted: `.{version}.partial`.
+    Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object { $_.Name -match '^\.[0-9][0-9A-Za-z.-]*\.partial$' } | ForEach-Object {
       Remove-Item -LiteralPath $_.FullName -Recurse -Force
     }
+    Remove-Item -LiteralPath $launcherNew -Force -ErrorAction SilentlyContinue
     if (-not (Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $launcherOld)) {
       Move-Item -LiteralPath $launcherOld -Destination $launcher
     }
@@ -130,26 +170,25 @@ $SiteHost = ''
       $latest = if ($latestJson.native) { [string]$latestJson.native } else { [string]$latestJson.version }
       $latest = $latest.TrimStart('v')
       $ver = if ($Version) { $Version.TrimStart('v') } else { $latest }
-      if ($ver -notmatch '^[0-9][0-9A-Za-z.-]*$') { Fail "invalid version: '$ver'" }
+      if ($ver -notmatch $VersionPattern) { Fail "invalid version: '$ver'" }
       if ($ver -ne $latest) { Fail "only the latest version ($latest) is published on $SiteHost" }
       $zipName = "purchasely-$ver-windows-x64.zip"
       if (-not $latestJson.windows_x64 -or $latestJson.windows_x64.name -ne $zipName) {
         Fail "no Windows build of $ver is published on $SiteHost"
       }
 
-      $prev = ''
-      if (Test-Path -LiteralPath $pointer) {
-        $prev = (Get-Content -Raw -LiteralPath $pointer).Trim()
-        if ($prev -notmatch '^[0-9A-Za-z.-]+$') { $prev = '' }
-      }
+      # An empty or damaged pointer is no version: the install goes on and writes a good one.
+      $prev = Read-Version $pointer
+      $rollback = Read-Version $previousFile
       $rel = Join-Path $releases $ver
       if ($UpgradeOnly -and $prev -and -not (Test-Newer $ver $prev)) {
         Say "purchasely $prev is up to date"
         return
       }
-      $present = Test-Path -LiteralPath (Join-Path $rel 'purchasely.exe')
-      if (-not $present -and (Test-Path -LiteralPath $rel)) {
-        Fail "$rel exists but is incomplete. Remove it, then run this again."
+      # A release folder is reused only when it holds every file of the zip that is used later.
+      $present = $true
+      foreach ($name in 'purchasely.exe', 'install.ps1', 'purchasely-launcher.exe') {
+        if (-not (Test-Path -LiteralPath (Join-Path $rel $name))) { $present = $false }
       }
 
       $env:PURCHASELY_DISABLE_AUTOUPDATE = '1'
@@ -172,6 +211,10 @@ $SiteHost = ''
           Fail "smoke test failed: expected version $ver. Nothing was switched."
         }
         Stop-ForTest 'after_stage'
+        if (Test-Path -LiteralPath $rel) {
+          # An incomplete folder of this version: it is replaced by the verified files.
+          try { Remove-Item -LiteralPath $rel -Recurse -Force } catch { Fail "$rel is incomplete and cannot be replaced ($($_.Exception.Message))" }
+        }
         Move-Item -LiteralPath $partial -Destination $rel
       } else {
         $got = (& (Join-Path $rel 'purchasely.exe') --version | Out-String).Trim()
@@ -180,38 +223,49 @@ $SiteHost = ''
         }
       }
 
-      # (5) The launcher: replaced only when its hash differs. A running exe can be renamed, not deleted.
+      # (5) The launcher: copied beside the live one and checked, then put in place in one step, so bin\purchasely.exe
+      # is never missing. A running exe can be renamed, not deleted: if Replace is refused, the live one stays.
       $newLauncher = Join-Path $rel 'purchasely-launcher.exe'
-      if (-not (Test-Path -LiteralPath $launcher)) {
-        Copy-Item -LiteralPath $newLauncher -Destination $launcher
-      } elseif ((Get-FileSha256 $launcher) -ne (Get-FileSha256 $newLauncher)) {
+      $newHash = Get-FileSha256 $newLauncher
+      if (-not (Test-Path -LiteralPath $launcher) -or (Get-FileSha256 $launcher) -ne $newHash) {
+        Copy-Item -LiteralPath $newLauncher -Destination $launcherNew -Force
+        if ((Get-FileSha256 $launcherNew) -ne $newHash) {
+          Remove-Item -LiteralPath $launcherNew -Force -ErrorAction SilentlyContinue
+          Fail 'the launcher copy does not match its source. Nothing was switched.'
+        }
         try {
-          if (Test-Path -LiteralPath $launcherOld) { Remove-Item -LiteralPath $launcherOld -Force }
-          Move-Item -LiteralPath $launcher -Destination $launcherOld
-          Copy-Item -LiteralPath $newLauncher -Destination $launcher
-          Remove-Item -LiteralPath $launcherOld -Force -ErrorAction SilentlyContinue
-        } catch {
-          if (-not (Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath $launcherOld)) {
-            Move-Item -LiteralPath $launcherOld -Destination $launcher
+          if (Test-Path -LiteralPath $launcher) {
+            # The live launcher becomes .old.exe, the backup that the repair step restores.
+            [IO.File]::Replace($launcherNew, $launcher, $launcherOld)
+            Remove-Item -LiteralPath $launcherOld -Force -ErrorAction SilentlyContinue
+          } else {
+            [IO.File]::Move($launcherNew, $launcher)
           }
+        } catch {
+          Remove-Item -LiteralPath $launcherNew -Force -ErrorAction SilentlyContinue
+          if (-not (Test-Path -LiteralPath $launcher)) { Fail "the launcher cannot be put in place ($($_.Exception.Message))" }
           Say 'warning: the launcher is in use and was not replaced'
         }
       }
 
-      # (6) The pointer: one atomic step decides the version. PowerShell turns $null into '' for a string
-      # argument, and Replace refuses an empty backup path: [NullString]::Value is the real null.
-      $tmp = "$pointer.tmp"
-      [IO.File]::WriteAllText($tmp, "$ver`n", (New-Object Text.UTF8Encoding $false))
-      if (Test-Path -LiteralPath $pointer) { [IO.File]::Replace($tmp, $pointer, [NullString]::Value) } else { [IO.File]::Move($tmp, $pointer) }
+      # (6) The previous version is written first and kept by name, so a rerun that finds the new version
+      # as the current one still keeps the rollback. Then the pointer: one atomic step decides the version.
+      if ($prev -and $prev -ne $ver) {
+        Write-Atomic $previousFile "$prev`n"
+        $rollback = $prev
+      }
+      Write-Atomic $pointer "$ver`n"
       Stop-ForTest 'after_switch'
 
-      # (7) Keep this version, the previous one and -Keep. Delete the others, unless one is in use:
-      # the exe goes first, and a release whose exe cannot be deleted is left for the next install.
-      Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object { $_.Name -notlike '.*' } | ForEach-Object {
-        if (@($ver, $prev, $Keep) -contains $_.Name) { return }
+      # (7) Keep this version, the current one, the rollback and -Keep. Delete a release of this installer
+      # (a version name that holds purchasely.exe) and leave every other folder. The exe goes first, and a
+      # release whose exe cannot be deleted (in use) is left for the next install.
+      Get-ChildItem -LiteralPath $releases -Directory -Force | Where-Object {
+        $_.Name -match $VersionPattern -and (Test-Path -LiteralPath (Join-Path $_.FullName 'purchasely.exe'))
+      } | ForEach-Object {
+        if (@($ver, $prev, $rollback, $Keep) -contains $_.Name) { return }
         try {
-          $exe = Join-Path $_.FullName 'purchasely.exe'
-          if (Test-Path -LiteralPath $exe) { Remove-Item -LiteralPath $exe -Force }
+          Remove-Item -LiteralPath (Join-Path $_.FullName 'purchasely.exe') -Force
         } catch { return }
         Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
       }
@@ -229,4 +283,4 @@ $SiteHost = ''
     $env:PURCHASELY_DISABLE_AUTOUPDATE = $oldAutoUpdate
     if ($lockStream) { $lockStream.Dispose() }
   }
-} $Version $Keep $Root $Log $UpgradeOnly $SiteHost
+} $args

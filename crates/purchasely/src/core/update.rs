@@ -206,8 +206,7 @@ pub fn notice_line(d: &Deps, kind: InstallKind, latest: &str) -> String {
                 .map(str::to_owned)
                 .unwrap_or_else(|| {
                     if d.platform == "windows" {
-                        // shortcut: no Windows installer before CLI-A2; then give the install.ps1 command.
-                        "cargo install --git https://github.com/Purchasely/cli purchasely".into()
+                        format!("irm {}/install.ps1 | iex", d.host_url.trim_end_matches('/'))
                     } else {
                         format!(
                             "curl -fsSL {}/install.sh | sh",
@@ -1043,12 +1042,13 @@ mod tests {
             d.ext = (name == "acme").then(acme);
             assert_eq!(notice_line(&d, kind, "10.0.0"), line);
         }
-        // Windows has no `sh`: the notice gives the source build until install.ps1 ships.
+        // Windows has no `sh`: the notice gives the install.ps1 command.
         let mut d = crate::commands::ai::tests::test_deps();
         d.platform = "windows";
+        d.host_url = "https://cli.example.test".into();
         assert_eq!(
             notice_line(&d, InstallKind::Npm, "10.0.0"),
-            "purchasely 10.0.0 is available: cargo install --git https://github.com/Purchasely/cli purchasely"
+            "purchasely 10.0.0 is available: irm https://cli.example.test/install.ps1 | iex"
         );
     }
 

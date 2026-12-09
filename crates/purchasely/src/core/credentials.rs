@@ -122,13 +122,31 @@ fn creds_from(v: Value) -> Creds {
 /// `read_creds` for a mutation: the open refuses a link (O_NOFOLLOW), so a link put there after the check
 /// fails the mutation instead of being read through. A missing file is an empty map.
 fn read_creds_nofollow(path: &std::path::Path) -> Result<Creds, String> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    use std::io::Read;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(windows)]
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    #[cfg(windows)]
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    #[cfg(windows)]
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     let mut text = String::new();
-    match std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path)
-    {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    options.custom_flags(libc::O_NOFOLLOW);
+    // Windows: open the link itself, not its target, then refuse it by the attribute of the handle.
+    #[cfg(windows)]
+    options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    match options.open(path) {
+        #[cfg(windows)]
+        Ok(f)
+            if f.metadata()
+                .is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0) =>
+        {
+            return Err(format!("{}: is a symbolic link", path.display()));
+        }
         Ok(mut f) => f
             .read_to_string(&mut text)
             .map_err(|e| format!("{}: {e}", path.display()))?,
@@ -416,6 +434,7 @@ mod tests {
             columns: None,
         }
     }
+    #[cfg(unix)]
     #[test]
     fn keychain_via_fake_security() {
         let root = std::env::temp_dir().join(format!("fake-security-{}", std::process::id()));
@@ -576,6 +595,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_credentials_file_is_never_written_or_removed() {
         let root = std::env::temp_dir().join(format!("credential-link-{}", std::process::id()));
@@ -612,6 +632,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    #[cfg(unix)]
     #[test]
     fn the_mutation_read_does_not_follow_a_link() {
         let dir = std::env::temp_dir().join(format!("credential-nofollow-{}", std::process::id()));
@@ -634,6 +655,31 @@ mod tests {
             read_creds_nofollow(&link).is_err(),
             "a link must fail the read"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Run by the `windows-check` CI job: a link (a reparse point) fails the read of a mutation.
+    #[cfg(windows)]
+    #[test]
+    fn windows_refuses_a_reparse_point() {
+        let dir = std::env::temp_dir().join(format!("credential-reparse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let regular = dir.join("regular.json");
+        std::fs::write(&regular, r#"{"prod":{"management":"k"}}"#).unwrap();
+        assert_eq!(
+            read_creds_nofollow(&regular).unwrap()["prod"]["management"],
+            "k"
+        );
+        assert!(
+            read_creds_nofollow(&dir.join("missing.json"))
+                .unwrap()
+                .is_empty()
+        );
+        let link = dir.join("link.json");
+        std::os::windows::fs::symlink_file(&regular, &link).unwrap();
+        let error = read_creds_nofollow(&link).unwrap_err();
+        assert!(error.contains("is a symbolic link"), "{error}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

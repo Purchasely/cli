@@ -79,10 +79,7 @@ pub fn latest_tag(d: &Deps) -> Result<String, CliError> {
 }
 pub fn detect(d: &Deps, agent: &str) -> bool {
     if agent == "cursor" {
-        return d
-            .env
-            .get("HOME")
-            .is_some_and(|h| std::path::Path::new(h).join(".cursor").is_dir());
+        return home(d).is_some_and(|h| h.join(".cursor").is_dir());
     }
     d.host
         .exec(
@@ -352,19 +349,21 @@ fn marker(path: &Path) -> Option<String> {
         .ok()
         .map(|s| s.trim().to_owned())
 }
-fn cursor_target(d: &Deps) -> PathBuf {
+/// HOME. On Windows, which has none, the user profile, as for the data directories. On Unix an unset
+/// HOME gives nothing, as it always did.
+fn home(d: &Deps) -> Option<PathBuf> {
     d.env
         .get("HOME")
         .map(PathBuf::from)
+        .or_else(|| cfg!(windows).then(crate::run::account_home))
+}
+fn cursor_target(d: &Deps) -> PathBuf {
+    home(d)
         .unwrap_or_default()
         .join(".cursor/plugins/local/purchasely")
 }
 fn opencode_root(d: &Deps) -> PathBuf {
-    d.env
-        .get("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_default()
-        .join(".config/opencode")
+    home(d).unwrap_or_default().join(".config/opencode")
 }
 fn targets(d: &Deps, agent: &str) -> Vec<PathBuf> {
     if agent == "cursor" {
@@ -425,6 +424,7 @@ fn release_payload(d: &Deps, raw_tag: &str) -> Result<(PathBuf, PathBuf), CliErr
                 .map(|b| ALNUM[*b as usize % ALNUM.len()] as char)
                 .collect();
             let dir = cache.join(format!("release-{name}"));
+            #[cfg_attr(not(unix), allow(unused_mut))]
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -1320,6 +1320,39 @@ mod tests {
     use super::*;
     use crate::core::deps::*;
     use std::{collections::BTreeMap, process::Command};
+
+    /// Windows has no HOME: targets use the home of the account, never the working directory.
+    #[cfg(windows)]
+    #[test]
+    fn no_home_uses_the_account_home() {
+        let mut d = crate::commands::ai::tests::test_deps();
+        d.env.remove("HOME");
+        let account = std::env::home_dir().unwrap();
+        assert_eq!(opencode_root(&d), account.join(".config/opencode"));
+        assert_eq!(
+            cursor_target(&d),
+            account.join(".cursor/plugins/local/purchasely")
+        );
+    }
+
+    /// Unix with HOME unset keeps the old behavior: relative targets, and no Cursor detection.
+    #[cfg(unix)]
+    #[test]
+    fn no_home_on_unix_keeps_the_relative_targets() {
+        let mut d = crate::commands::ai::tests::test_deps();
+        d.env.remove("HOME");
+        assert_eq!(opencode_root(&d), Path::new(".config/opencode"));
+        assert_eq!(
+            cursor_target(&d),
+            Path::new(".cursor/plugins/local/purchasely")
+        );
+        assert!(!detect(&d, "cursor"));
+    }
+
+    /// A path as a JSON string: a Windows path has backslashes to escape.
+    fn quoted(path: &Path) -> String {
+        json::stringify(&Value::from(path.to_string_lossy().into_owned()), None).unwrap()
+    }
     /// GitHub and the agents, faked: the release is v2.3.0, its tarball is `tgz`, only opencode is detected.
     struct H {
         tgz: Vec<u8>,
@@ -1453,9 +1486,9 @@ mod tests {
         }
         fs::create_dir_all(root.join("state")).unwrap();
         let text = format!(
-            r#"{{"agents":{{"opencode":{{"method":"copy","targets":["{}","{}"],"version":"2.2.0","updated_at":1}}}}}}"#,
-            skill.display(),
-            oc.join("references").display()
+            r#"{{"agents":{{"opencode":{{"method":"copy","targets":[{},{}],"version":"2.2.0","updated_at":1}}}}}}"#,
+            quoted(&skill),
+            quoted(&oc.join("references"))
         );
         fs::write(root.join("state/ai.plugin.json"), &text).unwrap();
         let result = command_result(&rt, Verb::Update, Some("opencode"), false);
@@ -1490,6 +1523,7 @@ mod tests {
     }
     /// TS `rmSync` throws when a target cannot be removed, before `s.put(a, null)`: the plugin and its
     /// registration stay, so the user can try again.
+    #[cfg(unix)]
     #[test]
     fn uninstall_keeps_the_registration_when_removal_fails() {
         use std::os::unix::fs::PermissionsExt;
@@ -1522,6 +1556,7 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
     /// A failure inside the target (after the marker may have gone) puts the dir and its marker back.
+    #[cfg(unix)]
     #[test]
     fn uninstall_restores_the_marker_when_a_nested_removal_fails() {
         use std::os::unix::fs::PermissionsExt;
@@ -1584,9 +1619,9 @@ mod tests {
         let state = root.join("state/ai.plugin.json");
         let gone = root.join("home/.cursor/plugins/local/purchasely");
         let text = format!(
-            r#"{{"agents":{{"cursor":{{"method":"copy","targets":["{}"],"version":"2.2.0","updated_at":1}},"opencode":{{"method":"copy","targets":["{}"],"version":"2.2.0","updated_at":1}}}}}}"#,
-            gone.display(),
-            root.join("state").display()
+            r#"{{"agents":{{"cursor":{{"method":"copy","targets":[{}],"version":"2.2.0","updated_at":1}},"opencode":{{"method":"copy","targets":[{}],"version":"2.2.0","updated_at":1}}}}}}"#,
+            quoted(&gone),
+            quoted(&root.join("state"))
         );
         fs::write(&state, &text).unwrap();
         for agent in ["cursor", "opencode"] {

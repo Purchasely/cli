@@ -91,6 +91,9 @@ fn make_game(name: &str, cols: usize, rows: usize) -> Result<Box<dyn Game>, CliE
 }
 
 pub fn play(name: Option<&str>, label: &str) -> Result<String, CliError> {
+    if cfg!(windows) {
+        return Err(usage("games need a unix terminal."));
+    }
     if let Some(name) = name {
         validate_game(name)?;
     }
@@ -120,7 +123,7 @@ pub fn commands(name: &str) -> (Command, Command) {
         "The name of the game. Without a name, a menu shows the games",
     );
     let after_help = format!(
-        "\nGames: {}.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive terminal. It uses no key and sends no request.\nExample:\n  {name} games snake\n",
+        "\nGames: {}.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive Unix terminal (macOS or Linux). It uses no key and sends no request.\nExample:\n  {name} games snake\n",
         GAMES.join(", ")
     );
     let action = |label: &'static str| {
@@ -179,7 +182,7 @@ mod tests {
             "space",
             "Esc",
             "Ctrl-C",
-            "needs an interactive terminal",
+            "needs an interactive Unix terminal",
             "uses no key and sends no request",
             "acme games snake",
         ] {

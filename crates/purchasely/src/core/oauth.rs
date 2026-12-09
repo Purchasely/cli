@@ -114,6 +114,19 @@ fn read_error(m: String) -> CliError {
         vec![format!("The keychain did not give the browser login: {m}")],
     )
 }
+/// The program and arguments that open an address in the browser. On Windows `rundll32` takes the
+/// address as one argument: no shell parses an `&` in it.
+pub fn open_command(platform: &str, url: &str) -> (&'static str, Vec<String>) {
+    match platform {
+        "darwin" => ("open", vec![url.to_owned()]),
+        "windows" => (
+            "rundll32",
+            vec!["url.dll,FileProtocolHandler".to_owned(), url.to_owned()],
+        ),
+        _ => ("xdg-open", vec![url.to_owned()]),
+    }
+}
+
 pub fn load(d: &Deps, env: &str) -> Option<Tokens> {
     stored_credential(d, env, SURFACE).and_then(|c| Tokens::from_json(&c.key))
 }
@@ -631,15 +644,11 @@ pub fn login_with(
     d.host.stderr(&format!(
         "Open this address in a browser to log in (the CLI waits 5 minutes):\n{url}\n"
     ));
-    let program = if d.platform == "darwin" {
-        "open"
-    } else {
-        "xdg-open"
-    };
+    let (program, args) = open_command(d.platform, &url);
     // The address is printed above: a browser that does not open is not an error.
     let _ = d.host.exec(
         program,
-        std::slice::from_ref(&url),
+        &args,
         super::deps::ExecOpts {
             timeout_ms: 10_000,
             ..Default::default()
@@ -771,14 +780,25 @@ mod tests {
         assert_eq!((e.exit, e.code.as_str()), (EXIT::AUTH, "LOGIN_FAILED"));
     }
 
+    /// The store of a rival process that holds the lock of `prod` for real. Its pid is 0: the fake
+    /// host calls every pid dead, and a lock without a pid is live while its file is fresh.
+    fn rival_lock<'a>(rival: &'a mut Deps, d: &Deps) -> StateStore<'a> {
+        rival.state_dir = d.state_dir.clone();
+        rival.pid = 0;
+        StateStore::new(rival, "oauth-prod")
+    }
+
     #[test]
     fn no_refresh_while_another_process_holds_the_lock() {
+        // The rival comes first: building a testkit runtime wipes its temp root.
+        let mut rival = runtime_with(&[], None, vec![]).0;
         let (rt, urls, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &tokens(NOW + 60_000)).unwrap();
         std::fs::create_dir_all(&rt.d.state_dir).unwrap();
-        // An empty, fresh lock file is a live lock: only a dead pid or an old file is stale.
-        std::fs::write(rt.d.state_dir.join("oauth-prod.lock"), "").unwrap();
-        let e = access_token(&rt, "prod").unwrap_err();
+        let e = rival_lock(&mut rival.d, &rt.d)
+            .with_lock(|| access_token(&rt, "prod"))
+            .unwrap()
+            .unwrap_err();
         assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
         assert!(urls.borrow().is_empty(), "{:?}", urls.borrow());
     }
@@ -1048,11 +1068,14 @@ mod tests {
 
     #[test]
     fn logout_waits_for_a_refresh_in_flight() {
+        let mut rival = runtime_with(&[], None, vec![]).0;
         let (rt, _, _, _) = runtime_with(&[], None, vec![]);
         save(&rt.d, "prod", &tokens(NOW)).unwrap();
         std::fs::create_dir_all(&rt.d.state_dir).unwrap();
-        std::fs::write(rt.d.state_dir.join("oauth-prod.lock"), "").unwrap();
-        let e = remove(&rt.d, "prod").unwrap_err();
+        let e = rival_lock(&mut rival.d, &rt.d)
+            .with_lock(|| remove(&rt.d, "prod"))
+            .unwrap()
+            .unwrap_err();
         assert_eq!(e.code, "OAUTH_REFRESH_BUSY");
         assert!(load(&rt.d, "prod").is_some());
     }
@@ -1247,6 +1270,7 @@ mod tests {
         assert_eq!(e.code, "CREDENTIAL_READ_FAILED", "{e:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn no_refresh_is_sent_for_a_login_that_could_not_be_saved_back() {
         let (rt, urls, _, _) = runtime_with(&[], None, vec![]);
@@ -1271,5 +1295,50 @@ mod tests {
             urls.borrow()
         );
         assert_eq!(std::fs::read_to_string(&target).unwrap(), body);
+    }
+
+    /// Run by the `windows-check` CI job: the real host gives the browser program the address as one
+    /// argument, `&` included. The test binary stands in for `rundll32` and prints what it gets.
+    #[cfg(windows)]
+    #[test]
+    fn windows_browser_gets_the_address_with_an_ampersand_as_one_argument() {
+        use crate::core::deps::{ExecOpts, Host};
+        let url = "https://auth.example.test/authorize?a=1&b=two&state=x";
+        let (program, args) = open_command("windows", url);
+        assert_eq!(program, "rundll32");
+        // Exactly two arguments, written out here: the handler, then the whole address.
+        assert_eq!(args, ["url.dll,FileProtocolHandler", url]);
+        let exe = std::env::current_exe().unwrap();
+        let argv = [
+            "--exact".to_owned(),
+            "core::oauth::tests::browser_argv_child".to_owned(),
+            "--nocapture".to_owned(),
+        ]
+        .into_iter()
+        .chain(args.clone())
+        .collect::<Vec<_>>();
+        let out = crate::core::real::RealHost::new(BTreeMap::new())
+            .exec(
+                &exe.to_string_lossy(),
+                &argv,
+                ExecOpts {
+                    timeout_ms: 60_000,
+                    ..ExecOpts::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
+        let expected = format!("argv={:?}", ["url.dll,FileProtocolHandler", url]);
+        assert!(out.stdout.contains(&expected), "{}", out.stdout);
+    }
+
+    /// The child of the test above: it prints its arguments after the test filters.
+    #[cfg(windows)]
+    #[test]
+    fn browser_argv_child() {
+        let args: Vec<String> = std::env::args().skip(4).collect();
+        if args.first().map(String::as_str) == Some("url.dll,FileProtocolHandler") {
+            println!("argv={args:?}");
+        }
     }
 }

@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The process environment of the real binary.
 
 use std::ffi::OsStr;

@@ -1,5 +1,6 @@
 //! Owner: P11a
-use std::io::{self, Write};
+#[cfg(windows)]
+use std::io;
 
 const CSI: &str = "\x1b[";
 
@@ -104,10 +105,12 @@ pub enum Key {
 }
 
 #[derive(Default)]
+#[cfg_attr(not(unix), allow(dead_code))] // the key loop of `tty` is the only user
 struct PlayState {
     result: Option<String>,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 impl PlayState {
     fn key(&mut self, game: &mut dyn Game, key: Key) {
         if let Some(message) = game.over() {
@@ -330,7 +333,13 @@ pub fn choose(
     verb: &str,
     io_adapter: Option<&dyn crate::core::deps::Io>,
     say: &mut dyn FnMut(&str),
+    ask: &dyn Fn(&str) -> String,
 ) -> Option<usize> {
+    // No raw mode on Windows: the menu is a numbered list, unless a host adapter plays it.
+    if cfg!(windows) && io_adapter.is_none() {
+        let lines: Vec<String> = lines.iter().map(|line| clean(line)).collect();
+        return choose_numbered(&lines, title, verb, say, ask);
+    }
     let (cols, rows) = io_adapter.map_or_else(terminal_dimensions, |io| io.dimensions());
     let width = cols.saturating_sub(8);
     let mut menu = Menu::new(
@@ -347,6 +356,24 @@ pub fn choose(
         say(&format!("{result}\n"));
     }
     menu.chosen()
+}
+
+/// The menu without a terminal mode: a numbered list on `say`, one answer from `ask`.
+/// An empty or invalid answer chooses nothing.
+fn choose_numbered(
+    lines: &[String],
+    title: &str,
+    verb: &str,
+    say: &mut dyn FnMut(&str),
+    ask: &dyn Fn(&str) -> String,
+) -> Option<usize> {
+    say(&format!("{title}\n"));
+    for (i, line) in lines.iter().enumerate() {
+        say(&format!("{}. {line}\n", i + 1));
+    }
+    let answer = ask(&format!("Number to {verb} (empty to quit): "));
+    let number: usize = answer.trim().parse().ok()?;
+    (1..=lines.len()).contains(&number).then(|| number - 1)
 }
 
 pub fn strip_ansi(text: &str) -> String {
@@ -367,194 +394,333 @@ pub fn strip_ansi(text: &str) -> String {
     out
 }
 
-fn dimensions(fd: libc::c_int) -> (usize, usize) {
-    let mut size = std::mem::MaybeUninit::<libc::winsize>::zeroed();
-    if unsafe { libc::ioctl(fd, libc::TIOCGWINSZ, size.as_mut_ptr()) } == 0 {
-        let size = unsafe { size.assume_init() };
-        (size.ws_col as usize, size.ws_row as usize)
-    } else {
-        (80, 24)
-    }
-}
+#[cfg(unix)]
+mod tty {
+    use super::{CSI, Game, Key, PlayState, decode_key};
+    use std::io::{self, Write};
 
-pub fn terminal_dimensions() -> (usize, usize) {
-    dimensions(libc::STDOUT_FILENO)
-}
-
-pub fn interactive() -> bool {
-    (unsafe { libc::isatty(libc::STDIN_FILENO) }) == 1
-        && (unsafe { libc::isatty(libc::STDOUT_FILENO) }) == 1
-}
-
-struct Terminal {
-    _cleanup: Cleanup,
-}
-
-struct Cleanup(Option<Box<dyn FnOnce()>>);
-
-impl Cleanup {
-    fn new(action: impl FnOnce() + 'static) -> Self {
-        Self(Some(Box::new(action)))
-    }
-}
-
-impl Drop for Cleanup {
-    fn drop(&mut self) {
-        if let Some(action) = self.0.take() {
-            action();
+    fn dimensions(fd: libc::c_int) -> (usize, usize) {
+        let mut size = std::mem::MaybeUninit::<libc::winsize>::zeroed();
+        if unsafe { libc::ioctl(fd, libc::TIOCGWINSZ, size.as_mut_ptr()) } == 0 {
+            let size = unsafe { size.assume_init() };
+            (size.ws_col as usize, size.ws_row as usize)
+        } else {
+            (80, 24)
         }
     }
-}
 
-impl Terminal {
-    fn enter() -> io::Result<Self> {
-        let mut original = std::mem::MaybeUninit::<libc::termios>::uninit();
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, original.as_mut_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
+    pub fn terminal_dimensions() -> (usize, usize) {
+        dimensions(libc::STDOUT_FILENO)
+    }
+
+    pub fn interactive() -> bool {
+        (unsafe { libc::isatty(libc::STDIN_FILENO) }) == 1
+            && (unsafe { libc::isatty(libc::STDOUT_FILENO) }) == 1
+    }
+
+    struct Terminal {
+        _cleanup: Cleanup,
+    }
+
+    struct Cleanup(Option<Box<dyn FnOnce()>>);
+
+    impl Cleanup {
+        fn new(action: impl FnOnce() + 'static) -> Self {
+            Self(Some(Box::new(action)))
         }
-        let original = unsafe { original.assume_init() };
-        let mut raw = original;
-        unsafe { libc::cfmakeraw(&mut raw) };
-        raw.c_cc[libc::VMIN] = 0;
-        raw.c_cc[libc::VTIME] = 0;
-        if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &raw) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self {
-            _cleanup: Cleanup::new(move || {
-                let _ = unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &original) };
-                let _ = io::stdout().write_all(b"\x1b[0m\x1b[?25h\x1b[?1049l");
-                let _ = io::stdout().flush();
-            }),
-        })
     }
-}
 
-static SIGNAL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
-extern "C" fn mark_signal(signal: libc::c_int) {
-    SIGNAL.store(signal, std::sync::atomic::Ordering::SeqCst);
-}
-
-fn signal_exit_code(signal: i32) -> i32 {
-    128 + signal
-}
-
-pub fn play(game: &mut dyn Game, wait: bool) -> io::Result<String> {
-    if !interactive() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotConnected,
-            "games needs an interactive terminal",
-        ));
-    }
-    let (cols, rows) = dimensions(libc::STDOUT_FILENO);
-    game.resize(cols, rows.saturating_sub(1));
-    let _terminal = Terminal::enter()?;
-    SIGNAL.store(0, std::sync::atomic::Ordering::SeqCst);
-    let mut old = Vec::new();
-    for sig in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
-        old.push((sig, unsafe {
-            libc::signal(sig, mark_signal as *const () as libc::sighandler_t)
-        }));
-    }
-    struct RestoreSignals(Vec<(libc::c_int, libc::sighandler_t)>);
-    impl Drop for RestoreSignals {
+    impl Drop for Cleanup {
         fn drop(&mut self) {
-            for (sig, handler) in self.0.drain(..) {
-                unsafe {
-                    libc::signal(sig, handler);
-                }
+            if let Some(action) = self.0.take() {
+                action();
             }
         }
     }
-    let _signals = RestoreSignals(old);
-    let mut stdout = io::stdout().lock();
-    stdout.write_all(b"\x1b[?1049h\x1b[?25l")?;
-    let mut elapsed = std::time::Instant::now();
-    let mut input = [0u8; 1];
-    let mut pending_escape = None;
-    let mut pending_bytes = Vec::new();
-    let mut state = PlayState::default();
-    loop {
-        let signal = SIGNAL.load(std::sync::atomic::Ordering::SeqCst);
-        if signal != 0 {
-            let code = signal_exit_code(signal);
-            drop(stdout);
-            drop(_signals);
-            drop(_terminal);
-            std::process::exit(code);
+
+    impl Terminal {
+        fn enter() -> io::Result<Self> {
+            let mut original = std::mem::MaybeUninit::<libc::termios>::uninit();
+            if unsafe { libc::tcgetattr(libc::STDIN_FILENO, original.as_mut_ptr()) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let original = unsafe { original.assume_init() };
+            let mut raw = original;
+            unsafe { libc::cfmakeraw(&mut raw) };
+            raw.c_cc[libc::VMIN] = 0;
+            raw.c_cc[libc::VTIME] = 0;
+            if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &raw) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self {
+                _cleanup: Cleanup::new(move || {
+                    let _ =
+                        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &original) };
+                    let _ = io::stdout().write_all(b"\x1b[0m\x1b[?25h\x1b[?1049l");
+                    let _ = io::stdout().flush();
+                }),
+            })
         }
-        let size = dimensions(libc::STDOUT_FILENO);
-        if size != (cols, rows) {
-            state.resized();
-            return Ok(state.result.take().unwrap_or_default());
+    }
+
+    static SIGNAL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+    extern "C" fn mark_signal(signal: libc::c_int) {
+        SIGNAL.store(signal, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    fn signal_exit_code(signal: i32) -> i32 {
+        128 + signal
+    }
+
+    pub fn play(game: &mut dyn Game, wait: bool) -> io::Result<String> {
+        if !interactive() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "games needs an interactive terminal",
+            ));
         }
-        let mut pollfd = libc::pollfd {
-            fd: libc::STDIN_FILENO,
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        let wait_ms = if game.tick() == 0 {
-            100
-        } else {
-            game.tick()
-                .saturating_sub(elapsed.elapsed().as_millis() as u64)
-                .min(100) as i32
-        };
-        unsafe {
-            libc::poll(&mut pollfd, 1, wait_ms);
+        let (cols, rows) = dimensions(libc::STDOUT_FILENO);
+        game.resize(cols, rows.saturating_sub(1));
+        let _terminal = Terminal::enter()?;
+        SIGNAL.store(0, std::sync::atomic::Ordering::SeqCst);
+        let mut old = Vec::new();
+        for sig in [libc::SIGHUP, libc::SIGINT, libc::SIGTERM] {
+            old.push((sig, unsafe {
+                libc::signal(sig, mark_signal as *const () as libc::sighandler_t)
+            }));
         }
-        if pollfd.revents & libc::POLLIN != 0 {
-            let n =
-                unsafe { libc::read(libc::STDIN_FILENO, input.as_mut_ptr().cast(), input.len()) };
-            if n > 0 {
-                let bytes = &input[..n as usize];
-                if bytes == b"\x1b" {
-                    pending_bytes.clear();
-                    pending_bytes.extend_from_slice(bytes);
-                    pending_escape = Some(std::time::Instant::now());
-                } else if pending_escape.is_some() {
-                    pending_bytes.extend_from_slice(bytes);
-                    if let Some(key) = decode_key(&pending_bytes) {
-                        pending_escape = None;
+        struct RestoreSignals(Vec<(libc::c_int, libc::sighandler_t)>);
+        impl Drop for RestoreSignals {
+            fn drop(&mut self) {
+                for (sig, handler) in self.0.drain(..) {
+                    unsafe {
+                        libc::signal(sig, handler);
+                    }
+                }
+            }
+        }
+        let _signals = RestoreSignals(old);
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(b"\x1b[?1049h\x1b[?25l")?;
+        let mut elapsed = std::time::Instant::now();
+        let mut input = [0u8; 1];
+        let mut pending_escape = None;
+        let mut pending_bytes = Vec::new();
+        let mut state = PlayState::default();
+        loop {
+            let signal = SIGNAL.load(std::sync::atomic::Ordering::SeqCst);
+            if signal != 0 {
+                let code = signal_exit_code(signal);
+                drop(stdout);
+                drop(_signals);
+                drop(_terminal);
+                std::process::exit(code);
+            }
+            let size = dimensions(libc::STDOUT_FILENO);
+            if size != (cols, rows) {
+                state.resized();
+                return Ok(state.result.take().unwrap_or_default());
+            }
+            let mut pollfd = libc::pollfd {
+                fd: libc::STDIN_FILENO,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            let wait_ms = if game.tick() == 0 {
+                100
+            } else {
+                game.tick()
+                    .saturating_sub(elapsed.elapsed().as_millis() as u64)
+                    .min(100) as i32
+            };
+            unsafe {
+                libc::poll(&mut pollfd, 1, wait_ms);
+            }
+            if pollfd.revents & libc::POLLIN != 0 {
+                let n = unsafe {
+                    libc::read(libc::STDIN_FILENO, input.as_mut_ptr().cast(), input.len())
+                };
+                if n > 0 {
+                    let bytes = &input[..n as usize];
+                    if bytes == b"\x1b" {
                         pending_bytes.clear();
+                        pending_bytes.extend_from_slice(bytes);
+                        pending_escape = Some(std::time::Instant::now());
+                    } else if pending_escape.is_some() {
+                        pending_bytes.extend_from_slice(bytes);
+                        if let Some(key) = decode_key(&pending_bytes) {
+                            pending_escape = None;
+                            pending_bytes.clear();
+                            state.key(game, key);
+                        }
+                    } else if let Some(key) = decode_key(bytes) {
                         state.key(game, key);
                     }
-                } else if let Some(key) = decode_key(bytes) {
-                    state.key(game, key);
                 }
             }
+            if pending_escape.is_some_and(|at| at.elapsed() >= std::time::Duration::from_millis(30))
+            {
+                state.key(game, Key::Quit);
+                pending_escape = None;
+            }
+            if let Some(result) = state.result.take() {
+                return Ok(result);
+            }
+            if game.over().is_none()
+                && game.tick() > 0
+                && elapsed.elapsed().as_millis() as u64 >= game.tick()
+            {
+                game.step();
+                elapsed = std::time::Instant::now();
+            }
+            let frame = game.draw().join(&format!("{CSI}K\r\n"));
+            let message = game
+                .over()
+                .map(|text| format!("{CSI}{rows};1H{text} Press a key."))
+                .unwrap_or_default();
+            stdout.write_all(format!("{CSI}H{frame}{CSI}K{CSI}J{message}").as_bytes())?;
+            stdout.flush()?;
+            if let Some(message) = game.over()
+                && !wait
+            {
+                return Ok(message.to_owned());
+            }
         }
-        if pending_escape.is_some_and(|at| at.elapsed() >= std::time::Duration::from_millis(30)) {
-            state.key(game, Key::Quit);
-            pending_escape = None;
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn cleanup_runs_when_unwinding(body: impl FnOnce()) -> bool {
+            use std::{cell::Cell, rc::Rc};
+            let restored = Rc::new(Cell::new(false));
+            let flag = Rc::clone(&restored);
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _cleanup = Cleanup::new(move || flag.set(true));
+                body();
+            }));
+            assert!(result.is_err());
+            restored.get()
         }
-        if let Some(result) = state.result.take() {
-            return Ok(result);
+
+        #[test]
+        fn restores_the_terminal_when_a_step_throws() {
+            assert!(cleanup_runs_when_unwinding(|| panic!("step failed")));
         }
-        if game.over().is_none()
-            && game.tick() > 0
-            && elapsed.elapsed().as_millis() as u64 >= game.tick()
-        {
-            game.step();
-            elapsed = std::time::Instant::now();
+
+        #[test]
+        fn restores_the_terminal_when_the_first_draw_throws() {
+            assert!(cleanup_runs_when_unwinding(|| panic!("draw failed")));
         }
-        let frame = game.draw().join(&format!("{CSI}K\r\n"));
-        let message = game
-            .over()
-            .map(|text| format!("{CSI}{rows};1H{text} Press a key."))
-            .unwrap_or_default();
-        stdout.write_all(format!("{CSI}H{frame}{CSI}K{CSI}J{message}").as_bytes())?;
-        stdout.flush()?;
-        if let Some(message) = game.over()
-            && !wait
-        {
-            return Ok(message.to_owned());
+
+        #[test]
+        fn signal_exit_code_is_128_plus_the_signal_number() {
+            assert_eq!(signal_exit_code(libc::SIGTERM), 143);
+            assert_eq!(signal_exit_code(libc::SIGHUP), 129);
+            assert_eq!(signal_exit_code(libc::SIGINT), 130);
         }
+    }
+}
+
+#[cfg(unix)]
+pub use tty::{interactive, play, terminal_dimensions};
+
+/// Windows has no raw mode here: the games and the full-screen menu need a unix terminal.
+#[cfg(windows)]
+pub fn interactive() -> bool {
+    false
+}
+
+#[cfg(windows)]
+pub fn play(_game: &mut dyn Game, _wait: bool) -> io::Result<String> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "games need a unix terminal",
+    ))
+}
+
+/// The size of the console window: columns and rows, or the default `80x24`.
+#[cfg(windows)]
+pub fn terminal_dimensions() -> (usize, usize) {
+    console_size().unwrap_or((80, 24))
+}
+
+/// `GetConsoleScreenBufferInfo` of the output handle: the visible window, not the whole buffer.
+#[cfg(windows)]
+pub fn console_size() -> Option<(usize, usize)> {
+    use windows_sys::Win32::System::Console::{
+        CONSOLE_SCREEN_BUFFER_INFO, GetConsoleScreenBufferInfo, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+    // SAFETY: the info struct is plain data that the call fills; a failed call leaves it unread.
+    unsafe {
+        let mut info: CONSOLE_SCREEN_BUFFER_INFO = std::mem::zeroed();
+        if GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &mut info) == 0 {
+            return None;
+        }
+        let w = info.srWindow;
+        let (cols, rows) = (
+            i32::from(w.Right - w.Left) + 1,
+            i32::from(w.Bottom - w.Top) + 1,
+        );
+        (cols > 0 && rows > 0).then_some((cols as usize, rows as usize))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn choose_falls_back_to_a_numbered_list() {
+        let lines = ["alpha".to_owned(), "beta".to_owned(), "gamma".to_owned()];
+        let pick = |answer: &'static str| {
+            let mut said = String::new();
+            let chosen =
+                choose_numbered(&lines, "Apps", "choose", &mut |s| said.push_str(s), &|_| {
+                    answer.to_owned()
+                });
+            (chosen, said)
+        };
+        let (chosen, said) = pick("2");
+        assert_eq!(chosen, Some(1));
+        assert!(said.contains("Apps"), "{said}");
+        assert!(
+            said.contains("1. alpha") && said.contains("3. gamma"),
+            "{said}"
+        );
+        assert_eq!(pick(" 3 ").0, Some(2));
+        assert_eq!(pick("").0, None);
+        assert_eq!(pick("0").0, None);
+        assert_eq!(pick("4").0, None);
+        assert_eq!(pick("x").0, None);
+    }
+    /// Run by the `windows-check` CI job: with no host adapter, `choose` itself shows the numbered list,
+    /// with clean lines, and reads the answer through the prompt that it is given.
+    #[cfg(windows)]
+    #[test]
+    fn windows_choose_without_an_adapter_reads_a_number() {
+        let lines = ["alpha\nline".to_owned(), "beta".to_owned()];
+        let mut said = String::new();
+        let asked = std::cell::RefCell::new(Vec::new());
+        let chosen = choose(
+            &lines,
+            "Apps",
+            "choose",
+            None,
+            &mut |s| said.push_str(s),
+            &|q| {
+                asked.borrow_mut().push(q.to_owned());
+                "2".to_owned()
+            },
+        );
+        assert_eq!(chosen, Some(1));
+        assert!(
+            said.contains("1. alpha line") && said.contains("2. beta"),
+            "{said}"
+        );
+        assert_eq!(asked.borrow().len(), 1);
+    }
     /// term.ts `clean`: `s.replace(/[\x00-\x1f\x7f-\x9f]+/g, " ")`.
     #[test]
     fn clean_turns_each_run_of_control_characters_into_one_space() {
@@ -564,7 +730,6 @@ mod tests {
         assert_eq!(super::clean("a \n\nb"), "a  b");
         assert_eq!(super::clean("\u{a0}plain"), "\u{a0}plain");
     }
-    use super::*;
 
     #[test]
     fn fg_and_bg_keep_the_purchasely_rgb_escape_bytes() {
@@ -696,35 +861,6 @@ mod tests {
         let mut state = PlayState::default();
         state.key(&mut game, Key::Quit);
         assert_eq!(state.result.as_deref(), Some("Bye."));
-    }
-
-    fn cleanup_runs_when_unwinding(body: impl FnOnce()) -> bool {
-        use std::{cell::Cell, rc::Rc};
-        let restored = Rc::new(Cell::new(false));
-        let flag = Rc::clone(&restored);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _cleanup = Cleanup::new(move || flag.set(true));
-            body();
-        }));
-        assert!(result.is_err());
-        restored.get()
-    }
-
-    #[test]
-    fn restores_the_terminal_when_a_step_throws() {
-        assert!(cleanup_runs_when_unwinding(|| panic!("step failed")));
-    }
-
-    #[test]
-    fn restores_the_terminal_when_the_first_draw_throws() {
-        assert!(cleanup_runs_when_unwinding(|| panic!("draw failed")));
-    }
-
-    #[test]
-    fn signal_exit_code_is_128_plus_the_signal_number() {
-        assert_eq!(signal_exit_code(libc::SIGTERM), 143);
-        assert_eq!(signal_exit_code(libc::SIGHUP), 129);
-        assert_eq!(signal_exit_code(libc::SIGINT), 130);
     }
 
     #[test]

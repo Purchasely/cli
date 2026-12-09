@@ -55,7 +55,9 @@ fn login(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         .opt("api-key")
         .map(str::to_owned)
         .unwrap_or_else(|| {
-            if rt.d.is_tty {
+            // Windows: a console on stdin is enough to need the hidden prompt (it fails closed when it
+            // cannot hide the typing), even when stderr is redirected. Unix keeps the stderr rule.
+            if rt.d.is_tty || (cfg!(windows) && rt.d.stdin_tty) {
                 rt.d.host.prompt("Management API key: ", true)
             } else {
                 rt.d.host.read_stdin()
@@ -415,6 +417,7 @@ mod tests {
         assert!(out.borrow().is_empty(), "no removed:true");
     }
 
+    #[cfg(unix)]
     #[test]
     fn save_and_logout_refuse_a_symlinked_credentials_file() {
         let (mut rt, _, out) = runtime(&[], None);

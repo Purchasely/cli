@@ -14,13 +14,21 @@ pub fn spawn(c: &mut Command) -> std::io::Result<std::process::Child> {
     let mut tries = 0;
     loop {
         match c.spawn() {
-            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && tries < 20 => {
+            Err(e) if is_text_file_busy(&e) && tries < 20 => {
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(10));
             }
             other => return other,
         }
     }
+}
+#[cfg(unix)]
+fn is_text_file_busy(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(libc::ETXTBSY)
+}
+#[cfg(not(unix))]
+fn is_text_file_busy(_: &std::io::Error) -> bool {
+    false
 }
 pub fn run(file: &str, args: &[String], mut opts: ExecOpts) -> Result<ExecResult, ExecError> {
     let mut c = Command::new(file);
@@ -195,7 +203,9 @@ fn exec_error(e: std::io::Error) -> ExecError {
 }
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::*;
+    #[cfg(unix)]
     #[test]
     fn returns_output_and_status() {
         let r = run(
@@ -207,6 +217,7 @@ mod tests {
         assert_eq!(r.stdout, "hello");
         assert_eq!(r.code, 7)
     }
+    #[cfg(unix)]
     #[test]
     fn missing_program_maps_to_not_found() {
         assert_eq!(
@@ -216,6 +227,7 @@ mod tests {
     }
     /// TS `execFile` starts the timeout at spawn and writes `input` while it waits: a child that never
     /// reads its stdin still times out.
+    #[cfg(unix)]
     #[test]
     fn timeout_covers_the_write_of_stdin() {
         let start = Instant::now();
@@ -238,6 +250,7 @@ mod tests {
     }
     /// A descendant that inherited stdin, stdout and stderr outlives the killed wrapper: the call
     /// still returns at the deadline.
+    #[cfg(unix)]
     #[test]
     fn timeout_does_not_wait_for_a_descendant_holding_the_pipes() {
         let start = Instant::now();
@@ -258,6 +271,7 @@ mod tests {
             start.elapsed()
         );
     }
+    #[cfg(unix)]
     #[test]
     fn timeout_terminates_child() {
         let r = run(

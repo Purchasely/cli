@@ -1,3 +1,4 @@
+#![cfg(unix)]
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};

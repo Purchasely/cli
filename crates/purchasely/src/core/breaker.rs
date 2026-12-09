@@ -224,7 +224,11 @@ mod tests {
         std::fs::create_dir(dir.join("k.breaker.json")).unwrap();
         let e = breaker.record(2000).unwrap_err();
         assert_eq!(e.code, "INTERNAL_ERROR");
-        assert!(!dir.join("k.lock").exists());
+        assert_eq!(
+            store.with_lock_timeout(-1, || ()),
+            Ok(()),
+            "the lock is free"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
     #[test]

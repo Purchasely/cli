@@ -124,7 +124,11 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 pub fn log_usage(d: &Deps, mut line: UsageLine) -> io::Result<()> {
+    // Unix: only the leaf is forced to 0700 below, parents keep the default mode.
+    #[cfg(unix)]
     fs::create_dir_all(&d.state_dir)?;
+    #[cfg(windows)]
+    super::config::create_private_dir(&d.state_dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

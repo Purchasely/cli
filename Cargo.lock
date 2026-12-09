@@ -225,6 +225,7 @@ dependencies = [
  "ureq",
  "webpki-root-certs",
  "webpki-roots",
+ "windows-sys",
 ]
 
 [[package]]

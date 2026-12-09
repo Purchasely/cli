@@ -1,3 +1,4 @@
+#![cfg(unix)]
 //! The play loop of `test/game-term.test.ts` on a real pseudo-terminal: each way out restores the terminal
 //! (raw mode off, alternate screen left) and gives the TS exit code.
 

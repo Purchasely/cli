@@ -1,0 +1,2 @@
+# include_str! in reference_html.rs compares this file with a Rust literal: keep LF on Windows.
+site/index.html text eol=lf

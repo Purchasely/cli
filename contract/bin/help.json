@@ -221,7 +221,7 @@
       "code": 0,
       "env": {},
       "err": "",
-      "out": "Usage: purchasely games [options] [game]\n\nPlay a game in the terminal\n\nArguments:\n  game        The name of the game. Without a name, a menu shows the games\n\nOptions:\n  -h, --help  display help for command\n\nGames: 2048, invaders, minesweeper, pong, snake, tetris.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive terminal. It uses no key and sends no request.\nExample:\n  purchasely games snake\n\n",
+      "out": "Usage: purchasely games [options] [game]\n\nPlay a game in the terminal\n\nArguments:\n  game        The name of the game. Without a name, a menu shows the games\n\nOptions:\n  -h, --help  display help for command\n\nGames: 2048, invaders, minesweeper, pong, snake, tetris.\nKeys: arrows or WASD move, space acts, q, Esc or Ctrl-C quits.\nIt needs an interactive Unix terminal (macOS or Linux). It uses no key and sends no request.\nExample:\n  purchasely games snake\n\n",
       "source": "bless",
       "stdin": "",
       "test": "help::games"

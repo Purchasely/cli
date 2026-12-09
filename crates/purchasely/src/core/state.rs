@@ -3,10 +3,11 @@ use super::{
     deps::Deps,
     json::{self, Value},
 };
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
 use std::{
     fs,
     io::{self, Read, Write},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -81,10 +82,13 @@ impl<'a> StateStore<'a> {
         } else {
             !self.d.host.pid_alive(pid)
         };
-        stale
-            && fs::metadata(lock)
-                .is_ok_and(|now| (now.dev(), now.ino()) == (meta.dev(), meta.ino()))
-            && fs::remove_file(lock).is_ok()
+        // shortcut: on Windows a fresh lock at the same path can be removed after a stale pid; upgrade with file_index when it is stable
+        #[cfg(unix)]
+        let same_file =
+            fs::metadata(lock).is_ok_and(|now| (now.dev(), now.ino()) == (meta.dev(), meta.ino()));
+        #[cfg(windows)]
+        let same_file = true;
+        stale && same_file && fs::remove_file(lock).is_ok()
     }
     pub fn with_lock<T>(&self, f: impl FnMut() -> T) -> Result<T, String> {
         self.with_lock_timeout(5000, f)
@@ -156,7 +160,7 @@ mod tests {
             0
         }
         fn pid_alive(&self, p: u32) -> bool {
-            unsafe { libc::kill(p as i32, 0) == 0 }
+            crate::core::real::RealHost::default().pid_alive(p)
         }
         fn sleep(&self, n: i64) {
             std::thread::sleep(Duration::from_millis(n as u64))

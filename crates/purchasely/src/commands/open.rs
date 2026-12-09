@@ -119,14 +119,10 @@ fn open(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         rt.d.host.stdout(&format!("{url}\n"));
         return Ok(());
     }
-    let program = if rt.d.platform == "darwin" {
-        "open"
-    } else {
-        "xdg-open"
-    };
+    let (program, args) = crate::core::oauth::open_command(rt.d.platform, &url);
     let result = rt.d.host.exec(
         program,
-        &[url],
+        &args,
         ExecOpts {
             timeout_ms: 10_000,
             ..ExecOpts::default()

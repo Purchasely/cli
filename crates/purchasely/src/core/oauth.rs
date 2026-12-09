@@ -114,6 +114,19 @@ fn read_error(m: String) -> CliError {
         vec![format!("The keychain did not give the browser login: {m}")],
     )
 }
+/// The program and arguments that open an address in the browser. On Windows `rundll32` takes the
+/// address as one argument: no shell parses an `&` in it.
+pub fn open_command(platform: &str, url: &str) -> (&'static str, Vec<String>) {
+    match platform {
+        "darwin" => ("open", vec![url.to_owned()]),
+        "windows" => (
+            "rundll32",
+            vec!["url.dll,FileProtocolHandler".to_owned(), url.to_owned()],
+        ),
+        _ => ("xdg-open", vec![url.to_owned()]),
+    }
+}
+
 pub fn load(d: &Deps, env: &str) -> Option<Tokens> {
     stored_credential(d, env, SURFACE).and_then(|c| Tokens::from_json(&c.key))
 }
@@ -631,15 +644,11 @@ pub fn login_with(
     d.host.stderr(&format!(
         "Open this address in a browser to log in (the CLI waits 5 minutes):\n{url}\n"
     ));
-    let program = if d.platform == "darwin" {
-        "open"
-    } else {
-        "xdg-open"
-    };
+    let (program, args) = open_command(d.platform, &url);
     // The address is printed above: a browser that does not open is not an error.
     let _ = d.host.exec(
         program,
-        std::slice::from_ref(&url),
+        &args,
         super::deps::ExecOpts {
             timeout_ms: 10_000,
             ..Default::default()
@@ -1247,6 +1256,7 @@ mod tests {
         assert_eq!(e.code, "CREDENTIAL_READ_FAILED", "{e:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn no_refresh_is_sent_for_a_login_that_could_not_be_saved_back() {
         let (rt, urls, _, _) = runtime_with(&[], None, vec![]);

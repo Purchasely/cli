@@ -76,6 +76,83 @@ impl RealHost {
     }
 }
 
+/// The terminal echo of stdin: turned off for a secret, and put back afterwards.
+#[cfg(unix)]
+mod echo {
+    pub type Saved = libc::termios;
+
+    pub fn off() -> Option<Saved> {
+        let mut old = std::mem::MaybeUninit::<libc::termios>::uninit();
+        // SAFETY: tcgetattr fills `old`, which is read only when the call succeeds.
+        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, old.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        let old = unsafe { old.assume_init() };
+        let mut new = old;
+        new.c_lflag &= !libc::ECHO;
+        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &new) };
+        Some(old)
+    }
+
+    pub fn restore(old: Saved) {
+        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSAFLUSH, &old) };
+    }
+}
+
+#[cfg(windows)]
+mod echo {
+    use windows_sys::Win32::System::Console::{
+        ENABLE_ECHO_INPUT, GetConsoleMode, GetStdHandle, STD_INPUT_HANDLE, SetConsoleMode,
+    };
+    pub type Saved = u32;
+
+    pub fn off() -> Option<Saved> {
+        // SAFETY: the handle is the process stdin; a non-console stdin fails GetConsoleMode and is left alone.
+        unsafe {
+            let handle = GetStdHandle(STD_INPUT_HANDLE);
+            let mut mode = 0;
+            if GetConsoleMode(handle, &mut mode) == 0 {
+                return None;
+            }
+            SetConsoleMode(handle, mode & !ENABLE_ECHO_INPUT);
+            Some(mode)
+        }
+    }
+
+    pub fn restore(mode: Saved) {
+        unsafe { SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), mode) };
+    }
+}
+
+/// Is the process with this id running? A process of another user counts as running.
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe {
+        libc::kill(pid as i32, 0) == 0
+            || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+}
+
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, ERROR_ACCESS_DENIED, STILL_ACTIVE},
+        System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+    };
+    // SAFETY: the handle is closed here; the exit code is read only after a successful call.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle == 0 {
+            return io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED as i32);
+        }
+        let mut code = 0;
+        let ok = GetExitCodeProcess(handle, &mut code) != 0;
+        CloseHandle(handle);
+        ok && code == STILL_ACTIVE as u32
+    }
+}
+
 /// TS `main()`: EPIPE on stdout (`reference | head`) is ignored; any other stdout error is fatal.
 fn stdout_error_is_fatal(error: &io::Error) -> bool {
     error.kind() != io::ErrorKind::BrokenPipe
@@ -130,22 +207,11 @@ impl Host for RealHost {
     fn prompt(&self, question: &str, hidden: bool) -> String {
         let _ = io::stderr().write_all(question.as_bytes());
         let _ = io::stderr().flush();
-        let fd = libc::STDIN_FILENO;
-        let mut old = std::mem::MaybeUninit::<libc::termios>::uninit();
-        let changed = hidden && unsafe { libc::tcgetattr(fd, old.as_mut_ptr()) == 0 };
-        if changed {
-            let mut new = unsafe { old.assume_init() };
-            new.c_lflag &= !libc::ECHO;
-            unsafe {
-                libc::tcsetattr(fd, libc::TCSAFLUSH, &new);
-            }
-        }
+        let echo = hidden.then(echo::off).flatten();
         let mut answer = String::new();
         let _ = io::stdin().read_line(&mut answer);
-        if changed {
-            unsafe {
-                libc::tcsetattr(fd, libc::TCSAFLUSH, old.as_ptr());
-            }
+        if let Some(echo) = echo {
+            echo::restore(echo);
             let _ = writeln!(io::stderr());
         }
         answer.trim_end_matches(['\r', '\n']).to_owned()
@@ -167,11 +233,7 @@ impl Host for RealHost {
             .min(i64::MAX as u128) as i64
     }
     fn pid_alive(&self, pid: u32) -> bool {
-        pid != 0
-            && unsafe {
-                libc::kill(pid as i32, 0) == 0
-                    || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-            }
+        pid != 0 && process_alive(pid)
     }
     fn sleep(&self, ms: i64) {
         if ms > 0 {
@@ -221,6 +283,7 @@ mod tests {
 
     /// main.test.ts "ignores EPIPE on stdout": EPIPE is ignored, EIO is still fatal. The binary test
     /// `reference_closed_stdout_exits_quietly` runs the EPIPE case end to end.
+    #[cfg(unix)]
     #[test]
     fn epipe_on_stdout_is_ignored_and_another_error_is_fatal() {
         assert!(!stdout_error_is_fatal(&io::Error::from_raw_os_error(
@@ -231,6 +294,7 @@ mod tests {
         )));
     }
     /// update.test.ts "detach > a blocked child does not delay the parent's exit".
+    #[cfg(unix)]
     #[test]
     fn a_detached_child_that_blocks_does_not_delay_the_caller() {
         let start = std::time::Instant::now();

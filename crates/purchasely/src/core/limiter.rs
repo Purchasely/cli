@@ -352,7 +352,7 @@ mod tests {
             self.now()
         }
         fn pid_alive(&self, p: u32) -> bool {
-            unsafe { libc::kill(p as i32, 0) == 0 }
+            crate::core::real::RealHost::default().pid_alive(p)
         }
         fn sleep(&self, n: i64) {
             std::thread::sleep(std::time::Duration::from_millis(n.max(0) as u64))

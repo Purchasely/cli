@@ -18,7 +18,7 @@ pub enum Answer {
     Ready(bool, Vec<Value>),
 }
 
-fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub(super) fn get<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(items) => items.iter().find(|(k, _)| k == key).map(|(_, v)| v),
         _ => None,
@@ -51,7 +51,7 @@ pub fn stores_of(plan: &Value) -> Vec<&'static str> {
         .collect()
 }
 
-fn text(v: Option<&Value>) -> Option<String> {
+pub(super) fn text(v: Option<&Value>) -> Option<String> {
     v.and_then(Value::as_str)
 }
 

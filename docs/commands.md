@@ -60,6 +60,7 @@ Commands:
   webhook-deliveries             Management API: webhook-deliveries
   webhooks                       Management API: webhooks
   open [options] <section> [id]  Open a Console page of an app in the browser
+  storekit                       Management API: storekit
   help [command]                 display help for command
 
 Conventions:
@@ -7058,6 +7059,66 @@ Options:
 Prints a JSON array, best match first. It needs no credential.
 Example:
   purchasely search "list the placements of an app"
+```
+
+## storekit
+
+Management API: storekit
+
+### `purchasely storekit`
+
+```text
+Usage: purchasely storekit [options] [command]
+
+Management API: storekit
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  generate [options]  An Xcode .storekit file from the App Store plans and prices of an app
+  help [command]      display help for command
+```
+
+### `purchasely storekit generate`
+
+```text
+Usage: purchasely storekit generate [options]
+
+An Xcode .storekit file from the App Store plans and prices of an app
+
+Options:
+  --output <format>    not used: the file is always JSON
+  --env <env>          prod or staging. Mandatory for writes
+  --dry-run            not supported: the command only reads, use --dry-run on products list and
+                       plans list
+  --yes                accept the confirmation prompt of a risky change
+  --reason <text>      why you run this command (sent in the User-Agent)
+  --rate <n>           requests per second, lower than the default
+  --i-asked-backend    allow a rate above the hard cap
+  --out <file>         write the JSON output to a file, or - for stdout
+  --app <app_id>       application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                       use`, then the first app of the key
+  --country <code>     ISO 3166 country code of the prices (default: "US")
+  --storefront <code>  alpha-3 storefront of the file, 3 upper-case letters (for example USA, FRA).
+                       Optional with --country US, required otherwise
+  -h, --help           display help for command
+
+Reads products list, plans list, then the App Store prices of each product. Writes nothing to the account.
+The file goes to the path of --out, or to stdout (--out - forces stdout, whatever the size).
+Without --out, a file over 200 KiB goes to the cache and stdout shows its path.
+Exit 9: an App Store price is pending, or a plan has no App Store price or no renewal amount in the
+country, so the file would be wrong. The file is not written. A plan that has only promotional prices,
+a plan that is not a plain recurring term, and a plan of another type are listed in skipped on stderr.
+The warnings on stderr list the stale prices and the offers that are left out.
+A paid introductory or promotional offer is written as payUpFront: the API gives no payment mode.
+A free offer is written as free. Code offers and win-back offers are not written.
+A subscription is written only with an upfront or empty commitment billing and a period of P1W, P1M,
+P2M, P3M, P6M or P1Y. Group levels are ranked from 1 (the highest Purchasely level).
+Every product is written with familyShareable false and an en_US localization. Ask to Buy is off.
+
+Example:
+  purchasely storekit generate --app app_xxx --country US --out Products.storekit
 ```
 
 ## subscriptions

@@ -48,7 +48,7 @@ fn rewrite(argv: Vec<String>) -> Vec<String> {
 
 /// The built-in modules, in the order of `MODULES` in `run.ts`. A hand-written command registers before the
 /// Management commands and takes a generated name.
-const MODULES: [Register; 21] = [
+const MODULES: [Register; 22] = [
     commands::auth::register,
     commands::usage::register,
     commands::search::register,
@@ -70,6 +70,7 @@ const MODULES: [Register; 21] = [
     commands::products::register,
     commands::open::register,
     commands::placements::register,
+    commands::storekit::register,
 ];
 
 /// Tops that need no key, no update check and no status line (`run.ts` preAction).

@@ -208,7 +208,19 @@ pub fn response(req: &HttpRequest, name: &str, wall_now: i64) -> (u16, Value) {
                     .is_some_and(|v| v == "prd_demo_premium")
             {
                 body = Some(parsed(
-                    r#"{"plans":[{"id":"pln_demo_monthly","name":"Premium monthly","vendor_id":"premium_monthly","product_type":"RENEWING_SUBSCRIPTION","level":1,"period_type":"normal","commitment_billing_type":null,"promo_offers":[],"internal_notes":null,"default_screen_id":null,"product_id":"prd_demo_premium","application_id":"app_demo","stores":{"app_store":{"platform_name":"ios","store_product_id":"com.example.meditation.demo.monthly"},"play_store":{"platform_name":"android","store_product_id":"com.example.meditation.demo.monthly"},"stripe":[]},"created_at":"2026-01-12T09:30:00Z","updated_at":"2026-09-28T14:05:00Z"},{"id":"pln_demo_yearly","name":"Premium yearly","vendor_id":"premium_yearly","product_type":"RENEWING_SUBSCRIPTION","level":2,"period_type":"normal","commitment_billing_type":null,"promo_offers":[{"id":"off_demo_trial","name":"7-day free trial","vendor_id":"yearly_trial","appstore_offer_id":null,"playstore_offer_id":"trial-7d","stripe_trial_days":null,"stripe_coupon_id":null,"commitment_billing_type":null}],"internal_notes":null,"default_screen_id":null,"product_id":"prd_demo_premium","application_id":"app_demo","stores":{"app_store":{"platform_name":"ios","store_product_id":"com.example.meditation.demo.yearly"},"play_store":{"platform_name":"android","store_product_id":"com.example.meditation.demo.yearly"},"stripe":[]},"created_at":"2026-01-12T09:30:00Z","updated_at":"2026-09-28T14:05:00Z"}]}"#,
+                    r#"{"plans":[{"id":"pln_demo_monthly","name":"Premium monthly","vendor_id":"premium_monthly","product_type":"RENEWING_SUBSCRIPTION","level":1,"period_type":"P1M","commitment_billing_type":null,"promo_offers":[],"internal_notes":null,"default_screen_id":null,"product_id":"prd_demo_premium","application_id":"app_demo","stores":{"app_store":{"platform_name":"ios","store_product_id":"com.example.meditation.demo.monthly"},"play_store":{"platform_name":"android","store_product_id":"com.example.meditation.demo.monthly"},"stripe":[]},"created_at":"2026-01-12T09:30:00Z","updated_at":"2026-09-28T14:05:00Z"},{"id":"pln_demo_yearly","name":"Premium yearly","vendor_id":"premium_yearly","product_type":"RENEWING_SUBSCRIPTION","level":2,"period_type":"P1Y","commitment_billing_type":null,"promo_offers":[{"id":"off_demo_trial","name":"7-day free trial","vendor_id":"yearly_trial","appstore_offer_id":null,"playstore_offer_id":"trial-7d","stripe_trial_days":null,"stripe_coupon_id":null,"commitment_billing_type":null}],"internal_notes":null,"default_screen_id":null,"product_id":"prd_demo_premium","application_id":"app_demo","stores":{"app_store":{"platform_name":"ios","store_product_id":"com.example.meditation.demo.yearly"},"play_store":{"platform_name":"android","store_product_id":"com.example.meditation.demo.yearly"},"stripe":[]},"created_at":"2026-01-12T09:30:00Z","updated_at":"2026-09-28T14:05:00Z"}]}"#,
+                ));
+            }
+            if rest == "plan_pricings"
+                && query(&req.url, "product_id")
+                    .first()
+                    .is_some_and(|v| v == "prd_demo_premium")
+                && query(&req.url, "platform")
+                    .first()
+                    .is_none_or(|v| v == "APPLE_APP_STORE")
+            {
+                body = Some(parsed(
+                    r#"{"status":"ready","pricings":[{"plan_vendor_id":"premium_monthly","platform":"APPLE_APP_STORE","country":"US","currency":"USD","price":9.99,"intro_price":null,"intro_period":null,"promo_offer_vendor_id":null},{"plan_vendor_id":"premium_yearly","platform":"APPLE_APP_STORE","country":"US","currency":"USD","price":59.99,"intro_price":0,"intro_period":"P1W","promo_offer_vendor_id":null}]}"#,
                 ));
             }
             if let Some((plural, value)) = lists

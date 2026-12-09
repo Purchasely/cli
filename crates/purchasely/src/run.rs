@@ -340,7 +340,7 @@ fn platform_name(os: &str) -> &'static str {
 }
 
 /// The home directory of the account: `HOME` or the user profile (std), else the user database on unix.
-fn account_home() -> PathBuf {
+pub(crate) fn account_home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 

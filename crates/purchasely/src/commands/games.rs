@@ -91,6 +91,9 @@ fn make_game(name: &str, cols: usize, rows: usize) -> Result<Box<dyn Game>, CliE
 }
 
 pub fn play(name: Option<&str>, label: &str) -> Result<String, CliError> {
+    if cfg!(windows) {
+        return Err(usage("games need a unix terminal."));
+    }
     if let Some(name) = name {
         validate_game(name)?;
     }

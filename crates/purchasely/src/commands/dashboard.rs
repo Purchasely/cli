@@ -621,9 +621,14 @@ fn menu(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
             ));
         }
         let lines = app_menu_lines(&apps);
-        let selected = term::choose(&lines, "Applications", "choose", rt.d.host.io(), &mut |s| {
-            rt.d.host.stderr(s)
-        });
+        let selected = term::choose(
+            &lines,
+            "Applications",
+            "choose",
+            rt.d.host.io(),
+            &mut |s| rt.d.host.stderr(s),
+            &|q| rt.d.host.prompt(q, false),
+        );
         let Some(index) = selected else { return Ok(()) };
         member(apps[index], "id")
             .and_then(Value::as_str)
@@ -656,9 +661,14 @@ fn menu(rt: &mut Runtime, p: &Parsed) -> Result<(), CliError> {
         .iter()
         .map(|(name, description)| format!("{name:<width$}  {description}"))
         .collect::<Vec<_>>();
-    let selected = term::choose(&lines, "Dashboards", "run", rt.d.host.io(), &mut |s| {
-        rt.d.host.stderr(s)
-    });
+    let selected = term::choose(
+        &lines,
+        "Dashboards",
+        "run",
+        rt.d.host.io(),
+        &mut |s| rt.d.host.stderr(s),
+        &|q| rt.d.host.prompt(q, false),
+    );
     let Some(index) = selected else { return Ok(()) };
     let now = rt.d.host.now();
     let (from, to) = date_range(now, 30);
@@ -998,7 +1008,8 @@ mod tests {
                 "Dashboards",
                 "run",
                 Some(&io),
-                &mut |s: &str| said.push(s.to_owned())
+                &mut |s: &str| said.push(s.to_owned()),
+                &|_| String::new()
             ),
             None
         );
@@ -1015,6 +1026,7 @@ mod tests {
             "choose",
             Some(&io),
             &mut |s: &str| said.push(s.to_owned()),
+            &|_| String::new(),
         );
         let display = crate::games::term::strip_ansi(&io.lines.borrow().join("\n"));
         assert!(display.contains("B..."));
@@ -1031,7 +1043,8 @@ mod tests {
                 "Dashboards",
                 "run",
                 Some(&io),
-                &mut |s: &str| said.push(s.to_owned())
+                &mut |s: &str| said.push(s.to_owned()),
+                &|_| String::new()
             ),
             Some(1)
         );
@@ -1134,6 +1147,7 @@ mod tests {
             "run",
             Some(&ResizeIo),
             &mut |message: &str| said.push(message.to_owned()),
+            &|_| String::new(),
         );
         assert_eq!(result, None);
         assert_eq!(said, vec!["The terminal changed size.\n"]);
@@ -1180,10 +1194,14 @@ mod tests {
             selected: None,
         };
         let mut said = Vec::new();
-        let selected =
-            crate::games::term::choose(&[], "Applications", "choose", Some(&io), &mut |s: &str| {
-                said.push(s.to_owned())
-            });
+        let selected = crate::games::term::choose(
+            &[],
+            "Applications",
+            "choose",
+            Some(&io),
+            &mut |s: &str| said.push(s.to_owned()),
+            &|_| String::new(),
+        );
         assert_eq!(selected, None);
         assert!(said.is_empty());
     }
@@ -1198,6 +1216,7 @@ mod tests {
             "run",
             Some(&io),
             &mut |message| said.push(message.to_owned()),
+            &|_| String::new(),
         );
         assert_eq!(result, Some(1));
         let display = crate::games::term::strip_ansi(&io.lines.borrow().join("\n"));

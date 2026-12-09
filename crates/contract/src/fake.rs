@@ -739,7 +739,11 @@ mod tests {
         assert!(io.is_tty());
         assert_eq!(io.dimensions(), (100, 24));
         let lines = ["a".to_owned(), "b".to_owned()];
-        let pick = || purchasely::games::term::choose(&lines, "T", "run", host.io(), &mut |_| {});
+        let pick = || {
+            purchasely::games::term::choose(&lines, "T", "run", host.io(), &mut |_| {}, &|_| {
+                String::new()
+            })
+        };
         assert_eq!(pick(), Some(1));
         assert_eq!(pick(), Some(0));
         assert!(host.finish().unwrap_err().0.contains("1 terminal key"));
@@ -747,8 +751,14 @@ mod tests {
         let resized = FakeHost::from_step(&json!({"io":{"tty":true,"keys":["<resize>"]}}));
         let mut said = Vec::new();
         assert_eq!(
-            purchasely::games::term::choose(&lines, "T", "run", resized.io(), &mut |s| said
-                .push(s.to_owned())),
+            purchasely::games::term::choose(
+                &lines,
+                "T",
+                "run",
+                resized.io(),
+                &mut |s| said.push(s.to_owned()),
+                &|_| String::new()
+            ),
             None
         );
         assert_eq!(said, ["The terminal changed size.\n"]);

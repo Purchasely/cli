@@ -136,8 +136,17 @@ fn item_id(value: &Value) -> Option<String> {
         Value::Object(_) => get(v, "id").and_then(Value::as_str),
         _ => None,
     };
+    // The same rule as the table: `meta` is no item.
     id(value).or_else(|| match value {
-        Value::Object(fields) if fields.len() == 1 => id(&fields[0].1),
+        Value::Object(fields) => match fields
+            .iter()
+            .filter(|(k, _)| k != "meta")
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [(_, item)] => id(item),
+            _ => None,
+        },
         _ => None,
     })
 }

@@ -424,7 +424,7 @@ mod tests {
             (
                 "/products/premium",
                 200,
-                r#"{"id":"prod_1","name":"Premium"}"#,
+                r#"{"product":{"id":"prod_1","name":"Premium"},"meta":{}}"#,
             ),
         );
         assert!(
@@ -434,24 +434,30 @@ mod tests {
     }
 
     #[test]
-    fn a_dry_run_prints_no_line() {
-        let (mut rt, urls, _, out) =
-            runtime_with(&[("PWD", "/nonexistent-purchasely-dir")], None, vec![]);
-        let flags = [
-            ("app", "app_1"),
-            ("env", "prod"),
-            ("output", "table"),
-            ("dry-run", "true"),
-            ("data", r#"{"name":"Home"}"#),
-        ];
-        let mut p = parsed(&flags);
-        for (k, _) in flags {
-            p.option_sources.insert(k.into(), "cli");
+    fn a_dry_run_or_a_plan_prints_no_line() {
+        let plan =
+            std::env::temp_dir().join(format!("console-link-plan-{}.json", std::process::id()));
+        let plan = plan.to_string_lossy().into_owned();
+        for extra in [("dry-run", "true"), ("plan", plan.as_str())] {
+            let (mut rt, urls, _, out) =
+                runtime_with(&[("PWD", "/nonexistent-purchasely-dir")], None, vec![]);
+            let flags = [
+                ("app", "app_1"),
+                ("env", "prod"),
+                ("output", "table"),
+                extra,
+                ("data", r#"{"name":"Home"}"#),
+            ];
+            let mut p = parsed(&flags);
+            for (k, _) in flags {
+                p.option_sources.insert(k.into(), "cli");
+            }
+            run_op(&mut rt, &command("placements", "create"), &p).unwrap();
+            assert!(urls.borrow().is_empty(), "{extra:?}");
+            let out = out.borrow().concat();
+            assert!(!out.contains("Console:"), "{extra:?}: {out}");
         }
-        run_op(&mut rt, &command("placements", "create"), &p).unwrap();
-        assert!(urls.borrow().is_empty());
-        let out = out.borrow().concat();
-        assert!(!out.contains("Console:"), "{out}");
+        let _ = std::fs::remove_file(&plan);
     }
 
     #[test]

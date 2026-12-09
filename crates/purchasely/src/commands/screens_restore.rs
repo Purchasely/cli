@@ -1,5 +1,9 @@
-//! `screens restore`: write an earlier published version of a screen as its draft. The server picks the
-//! version and keeps the screen JSON out of the answer: the CLI asks for the four metadata fields only.
+//! `screens restore`: write an earlier version of a screen as its draft. The CLI asks for the four
+//! metadata fields only, so the screen JSON stays out of the answer. There are two modes:
+//! - no `--version`: POST `restore_previous`. The server picks the most recent published version that
+//!   differs from the live one.
+//! - `--version <id>`: POST `screen_versions/{id}/restore`. The caller names the version. The server looks
+//!   it up among all versions of that screen, drafts included.
 use crate::{
     cli::{Argument, Command, OptionDef, Parsed},
     core::{
@@ -14,8 +18,20 @@ use crate::{
     },
 };
 
+const SCOPE: &str = "experiences.screens:restore";
+
 pub fn register(program: &mut Command, rt: &mut Runtime) {
     rt.taken.insert("screens restore".into());
+    rt.search_index.push(runtime::SearchEntry {
+        command: format!("{} screens restore <screen_id> --app app_xxx", rt.d.name),
+        resource: "screens".into(),
+        action: "restore".into(),
+        summary: "Restore an earlier version of a screen as its draft".into(),
+        description: "Restore a previous version of a screen. The result is a draft: the published screen does not change".into(),
+        method: "POST".into(),
+        path: "/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/restore_previous".into(),
+        scope: SCOPE.into(),
+    });
     let mut c = Command::new("restore")
         .description("Restore an earlier version of a screen as its draft")
         .argument(Argument::required("<screen_id>", "screen public id"));
@@ -35,7 +51,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
         ),
     ]);
     c = c.after_help(format!(
-        "\nThe result is a draft: the published screen does not change. Run `screens publish` to publish the draft.\nA write needs --env prod or --env staging, also with --dry-run. --app is required.\n\nExample:\n  {} screens restore pres_xxx --app app_xxx --env staging --dry-run",
+        "\nThe result is a draft: the published screen does not change. Run `screens publish` to publish the draft.\nRequired scope: experiences.screens:restore.\nA write needs --env prod or --env staging, also with --dry-run. --app is required.\n\nExample:\n  {} screens restore pres_xxx --app app_xxx --env staging --dry-run",
         rt.d.name
     ));
     c = c.action(restore);
@@ -79,7 +95,7 @@ fn restore(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
         tag: String::new(),
         summary: String::new(),
         description: String::new(),
-        scope: "experiences.screens:restore".into(),
+        scope: SCOPE.into(),
         params: vec![],
         body: None,
         confirm: None,
@@ -114,7 +130,7 @@ mod tests {
     const DRAFT: Answer = (
         "/restore",
         200,
-        r#"{"screen":{"id":"pres_1","name":"Home","vendor_id":"home","status":"DRAFT"}}"#,
+        r#"{"screen":{"id":"pres_1","name":"Home","vendor_id":"home","status":"draft"}}"#,
     );
 
     fn run_restore(args: &[&str], answers: Vec<Answer>) -> (Result<(), CliError>, Requests, Log) {
@@ -137,6 +153,18 @@ mod tests {
             "{}/management/v1/applications/app_1/screens/pres_1/screen_versions/{tail}?{PROJECTION}",
             base_url("staging")
         )
+    }
+
+    #[test]
+    fn search_entry_carries_the_post_and_the_scope() {
+        let (mut rt, ..) = runtime_with(&[], None, vec![]);
+        register(&mut Command::new("purchasely"), &mut rt);
+        let e = &rt.search_index[0];
+        assert_eq!(
+            (e.method.as_str(), e.scope.as_str()),
+            ("POST", "experiences.screens:restore")
+        );
+        assert!(e.path.ends_with("/screen_versions/restore_previous"));
     }
 
     #[test]
@@ -182,7 +210,7 @@ mod tests {
                 (
                     "fields[]=status",
                     200,
-                    r#"{"screen":{"id":"pres_1","status":"DRAFT"}}"#,
+                    r#"{"screen":{"id":"pres_1","status":"draft"}}"#,
                 ),
                 (
                     "/restore_previous",

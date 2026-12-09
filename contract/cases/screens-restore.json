@@ -31,7 +31,7 @@
                   "content-type": "application/json"
                 },
                 "status": 200,
-                "text": "{\"screen\":{\"id\":\"pres_1\",\"name\":\"Home\",\"vendor_id\":\"home\",\"status\":\"DRAFT\"}}"
+                "text": "{\"screen\":{\"id\":\"pres_1\",\"name\":\"Home\",\"vendor_id\":\"home\",\"status\":\"draft\"}}"
               },
               "url": "https://api-staging.purchasely.io/management/v1/applications/app_1/screens/pres_1/screen_versions/restore_previous?fields[]=id&fields[]=name&fields[]=vendor_id&fields[]=status"
             }
@@ -78,7 +78,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "{\n  \"screen\": {\n    \"id\": \"pres_1\",\n    \"name\": \"Home\",\n    \"vendor_id\": \"home\",\n    \"status\": \"DRAFT\"\n  }\n}\n",
+          "out": "{\n  \"screen\": {\n    \"id\": \"pres_1\",\n    \"name\": \"Home\",\n    \"vendor_id\": \"home\",\n    \"status\": \"draft\"\n  }\n}\n",
           "pid": 56042,
           "pid_probes": [],
           "platform": "darwin",

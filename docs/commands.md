@@ -6942,6 +6942,7 @@ Options:
   -h, --help         display help for command
 
 The result is a draft: the published screen does not change. Run `screens publish` to publish the draft.
+Required scope: experiences.screens:restore.
 A write needs --env prod or --env staging, also with --dry-run. --app is required.
 
 Example:

@@ -308,12 +308,8 @@ fn default_deps(program: Program) -> Deps {
     let env = crate::core::real::process_env();
     let [config_dir, state_dir, cache_dir] = data_dirs(&env, account_home);
     let host: Box<dyn Host> = Box::new(RealHost::new(env.clone()));
-    let columns = terminal_columns();
-    let platform = if cfg!(target_os = "macos") {
-        "darwin"
-    } else {
-        "linux"
-    };
+    let columns = terminal_columns(&env);
+    let platform = platform_name(std::env::consts::OS);
     Deps {
         host,
         env: env.clone(),
@@ -334,26 +330,18 @@ fn default_deps(program: Program) -> Deps {
     }
 }
 
-/// The home directory of the account in the user database (libuv `uv_os_homedir` without HOME).
-fn account_home() -> PathBuf {
-    let mut buf = vec![0 as libc::c_char; 16384];
-    let mut pwd = std::mem::MaybeUninit::<libc::passwd>::zeroed();
-    let mut found = std::ptr::null_mut();
-    // SAFETY: getpwuid_r writes into pwd and buf, which outlive the read of pw_dir below.
-    let rc = unsafe {
-        libc::getpwuid_r(
-            libc::getuid(),
-            pwd.as_mut_ptr(),
-            buf.as_mut_ptr(),
-            buf.len(),
-            &mut found,
-        )
-    };
-    if rc != 0 || found.is_null() {
-        return PathBuf::from(".");
+/// The `platform` value of the CLI for a `std::env::consts::OS` name.
+fn platform_name(os: &str) -> &'static str {
+    match os {
+        "macos" => "darwin",
+        "windows" => "windows",
+        _ => "linux",
     }
-    let dir = unsafe { std::ffi::CStr::from_ptr((*found).pw_dir) };
-    PathBuf::from(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(dir.to_bytes()))
+}
+
+/// The home directory of the account: `HOME` or the user profile (std), else the user database on unix.
+fn account_home() -> PathBuf {
+    std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// TS `main.ts`: `join(env.XDG_CONFIG_HOME || join(homedir(), ".config"), "purchasely")`, and the same for state
@@ -373,6 +361,23 @@ fn data_dirs(
             .unwrap_or(fallback)
             .join("purchasely")
     };
+    if cfg!(windows) {
+        // `%APPDATA%` for config and state, `%LOCALAPPDATA%` for the cache, when the XDG variable is unset.
+        let known = |name: &str, fallback: &str| {
+            env.get(name)
+                .filter(|v| !v.is_empty())
+                .map_or_else(|| home.join(fallback), PathBuf::from)
+        };
+        let (roaming, local) = (
+            known("APPDATA", "AppData/Roaming"),
+            known("LOCALAPPDATA", "AppData/Local"),
+        );
+        return [
+            xdg("XDG_CONFIG_HOME", roaming.clone()),
+            xdg("XDG_STATE_HOME", roaming),
+            xdg("XDG_CACHE_HOME", local),
+        ];
+    }
     [
         xdg("XDG_CONFIG_HOME", home.join(".config")),
         xdg("XDG_STATE_HOME", home.join(".local/state")),
@@ -380,13 +385,22 @@ fn data_dirs(
     ]
 }
 
-fn terminal_columns() -> Option<u16> {
-    let mut size = std::mem::MaybeUninit::<libc::winsize>::zeroed();
-    if unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, size.as_mut_ptr()) } != 0 {
-        return None;
-    }
-    let columns = unsafe { size.assume_init().ws_col };
-    (columns > 0).then_some(columns)
+/// The terminal width: the console (TIOCGWINSZ, or the Windows console window), else `COLUMNS`.
+fn terminal_columns(env: &BTreeMap<String, String>) -> Option<u16> {
+    #[cfg(unix)]
+    let size = {
+        let mut size = std::mem::MaybeUninit::<libc::winsize>::zeroed();
+        // SAFETY: ioctl fills `size`, which is read only when the call succeeds.
+        (unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, size.as_mut_ptr()) } == 0)
+            .then(|| unsafe { size.assume_init().ws_col })
+    };
+    #[cfg(windows)]
+    let size = crate::games::term::console_size().map(|(cols, _)| cols as u16);
+    size.filter(|columns| *columns > 0).or_else(|| {
+        env.get("COLUMNS")
+            .and_then(|v| v.trim().parse().ok())
+            .filter(|columns| *columns > 0)
+    })
 }
 
 pub fn main(program: Program) {
@@ -441,6 +455,7 @@ fn catch_run(f: impl FnOnce() -> i32) -> RunResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::core::{deps::ExecOpts, real::RealHost};
 
     fn env_of(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -448,6 +463,14 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn windows_platform_name() {
+        assert_eq!(platform_name("windows"), "windows");
+        assert_eq!(platform_name("macos"), "darwin");
+        assert_eq!(platform_name("linux"), "linux");
+        assert_eq!(platform_name("freebsd"), "linux");
     }
 
     /// TS `main.ts` uses `env.XDG_CONFIG_HOME || ...`: an empty value falls back to the home directory.
@@ -507,6 +530,7 @@ mod tests {
         assert_eq!(program.commands[0].aliases, ["apps"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn plumbing_real_exec_handles_input_status_timeout_and_missing_binary() {
         let host = RealHost::default();

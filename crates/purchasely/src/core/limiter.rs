@@ -430,7 +430,8 @@ mod tests {
     }
 
     /// limiter.test.ts "50 parallel callers never exceed the rate nor 4 in flight", on the real clock
-    /// with the times divided by 10: rate 50 per s in 100 ms windows, each call held 100 ms.
+    /// with the times divided by 10: rate 50 per s in 100 ms windows. Each call is held 300 ms, so
+    /// the cap is reached even on a slow runner (a 100 ms hold reached only 3 on Windows CI).
     #[test]
     fn fifty_parallel_callers_never_exceed_the_rate_nor_4_in_flight() {
         let dir = temp("parallel");
@@ -443,7 +444,7 @@ mod tests {
                     let store = StateStore::new(&d, "k");
                     let permit = Limiter::new(&d, &store).acquire(rate, false).unwrap();
                     let start = permit.at;
-                    d.host.sleep(100);
+                    d.host.sleep(300);
                     spans.lock().unwrap().push((start, d.host.now()));
                     permit.release().unwrap();
                 });

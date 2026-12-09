@@ -54,6 +54,39 @@ fn mode(price: Option<&Value>) -> Value {
     s(if is_zero(price) { "free" } else { "payUpFront" })
 }
 
+/// The `settings` of the Xcode fixture (`TestConfiguration.storekit`), with neutral values.
+fn settings(storefront: &str) -> Value {
+    let error = |name: &str| {
+        Value::Object(vec![
+            ("current".into(), Value::Null),
+            ("enabled".into(), Value::Bool(false)),
+            ("name".into(), s(name)),
+        ])
+    };
+    let names = [
+        "Load Products",
+        "Purchase",
+        "Verification",
+        "App Store Sync",
+        "Subscription Status",
+        "App Transaction",
+        "Manage Subscriptions Sheet",
+        "Refund Request Sheet",
+        "Offer Code Redeem Sheet",
+    ];
+    Value::Object(vec![
+        ("_askToBuyEnabled".into(), Value::Bool(true)),
+        ("_failTransactionsEnabled".into(), Value::Bool(false)),
+        // shortcut: the locale does not follow the storefront, add a map if users need it.
+        ("_locale".into(), s("en_US")),
+        (
+            "_storeKitErrors".into(),
+            Value::Array(names.iter().map(|n| error(n)).collect()),
+        ),
+        ("_storefront".into(), s(storefront)),
+    ])
+}
+
 /// `products`: the name of each product, with its plans after `products::join` (App Store answers only).
 /// A pending or unavailable App Store price is exit 9: the file would be wrong.
 pub fn build_file(
@@ -169,18 +202,19 @@ pub fn build_file(
                     item.push(("recurringSubscriptionPeriod".into(), s(&period)));
                     item.push(("subscriptionGroupID".into(), group_id.clone()));
                     if let Some(intro) = get(base, "intro_price").filter(|v| **v != Value::Null) {
-                        item.push((
-                            "introductoryOffer".into(),
-                            Value::Object(vec![
-                                ("displayPrice".into(), price(Some(intro))),
-                                ("internalID".into(), id(&format!("intro:{sku}"))),
-                                ("paymentMode".into(), mode(Some(intro))),
-                                (
-                                    "subscriptionPeriod".into(),
-                                    get(base, "intro_period").cloned().unwrap_or(Value::Null),
-                                ),
-                            ]),
-                        ));
+                        let mut offer = vec![
+                            ("internalID".into(), id(&format!("intro:{sku}"))),
+                            ("paymentMode".into(), mode(Some(intro))),
+                            (
+                                "subscriptionPeriod".into(),
+                                get(base, "intro_period").cloned().unwrap_or(Value::Null),
+                            ),
+                        ];
+                        // Xcode writes no price for a free intro.
+                        if !is_zero(Some(intro)) {
+                            offer.push(("displayPrice".into(), price(Some(intro))));
+                        }
+                        item.push(("introductoryOffer".into(), Value::Object(offer)));
                     }
                     subscriptions.push(with_type(item, "RecurringSubscription"));
                 }
@@ -228,10 +262,7 @@ pub fn build_file(
             Value::Array(non_renewing),
         ),
         ("products".into(), Value::Array(singles)),
-        (
-            "settings".into(),
-            Value::Object(vec![("_storefront".into(), s(storefront))]),
-        ),
+        ("settings".into(), settings(storefront)),
         ("subscriptionGroups".into(), Value::Array(groups)),
         (
             "version".into(),
@@ -269,61 +300,74 @@ fn generate(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
             .map(|(k, v)| (k.to_owned(), s(v)))
             .collect::<BTreeMap<_, _>>()
     };
-    let listed = super::apps::read(
-        rt,
-        p,
-        "products",
-        "list",
-        object(vec![("application_id", &app)]),
-    )?;
-    let mut all = Vec::new();
-    if let Some(Value::Array(items)) = get(&listed, "products") {
-        for product in items {
-            let Some(pid) = text(get(product, "id")) else {
-                continue;
-            };
-            let plans = super::apps::read(
-                rt,
-                p,
-                "plans",
-                "list",
-                object(vec![("application_id", &app), ("product_id", &pid)]),
-            )?;
-            let plans = match get(&plans, "plans") {
-                Some(Value::Array(items)) => items.clone(),
-                _ => Vec::new(),
-            };
-            if !plans
-                .iter()
-                .any(|plan| products::stores_of(plan).contains(&APPLE))
-            {
-                continue;
-            }
-            let body = super::apps::read(
-                rt,
-                p,
-                "plans",
-                "plan-pricings",
-                object(vec![
-                    ("application_id", &app),
-                    ("country", &country),
-                    ("platform", APPLE),
-                    ("product_id", &pid),
-                ]),
-            )?;
-            let stale = matches!(get(&body, "stale"), Some(Value::Bool(true)));
-            let answer = if text(get(&body, "status")).as_deref() == Some("pending") {
-                Answer::Pending
-            } else {
-                match get(&body, "pricings") {
-                    Some(Value::Array(rows)) => Answer::Ready(stale, rows.clone()),
-                    _ => Answer::Ready(stale, Vec::new()),
-                }
-            };
-            let name = text(get(product, "name")).unwrap_or(pid);
-            let joined = products::join(&plans, &BTreeMap::from([(APPLE, answer)]));
-            all.push((name, joined));
+    let mut listed = Vec::new();
+    for page in 1.. {
+        let mut values = object(vec![("application_id", &app)]);
+        values.insert("page".into(), Value::Number(page as f64));
+        let body = super::apps::read(rt, p, "products", "list", values)?;
+        if let Some(Value::Array(items)) = get(&body, "products") {
+            listed.extend(items.iter().cloned());
         }
+        // The Backend sends `meta` with `total_pages`, or with `has_more` when it skips the count.
+        let meta = get(&body, "meta");
+        let more = match (
+            meta.and_then(|m| get(m, "has_more")),
+            meta.and_then(|m| get(m, "total_pages")),
+        ) {
+            (Some(Value::Bool(more)), _) => *more,
+            (_, Some(Value::Number(total))) => (page as f64) < *total,
+            _ => false,
+        };
+        if !more {
+            break;
+        }
+    }
+    let mut all = Vec::new();
+    for product in &listed {
+        let Some(pid) = text(get(product, "id")) else {
+            continue;
+        };
+        let plans = super::apps::read(
+            rt,
+            p,
+            "plans",
+            "list",
+            object(vec![("application_id", &app), ("product_id", &pid)]),
+        )?;
+        let plans = match get(&plans, "plans") {
+            Some(Value::Array(items)) => items.clone(),
+            _ => Vec::new(),
+        };
+        if !plans
+            .iter()
+            .any(|plan| products::stores_of(plan).contains(&APPLE))
+        {
+            continue;
+        }
+        let body = super::apps::read(
+            rt,
+            p,
+            "plans",
+            "plan-pricings",
+            object(vec![
+                ("application_id", &app),
+                ("country", &country),
+                ("platform", APPLE),
+                ("product_id", &pid),
+            ]),
+        )?;
+        let stale = matches!(get(&body, "stale"), Some(Value::Bool(true)));
+        let answer = if text(get(&body, "status")).as_deref() == Some("pending") {
+            Answer::Pending
+        } else {
+            match get(&body, "pricings") {
+                Some(Value::Array(rows)) => Answer::Ready(stale, rows.clone()),
+                _ => Answer::Ready(stale, Vec::new()),
+            }
+        };
+        let name = text(get(product, "name")).unwrap_or(pid);
+        let joined = products::join(&plans, &BTreeMap::from([(APPLE, answer)]));
+        all.push((name, joined));
     }
     let built = build_file(&all, &country, &storefront)?;
     if !built.skipped.is_empty() || !built.warnings.is_empty() {
@@ -481,9 +525,11 @@ mod tests {
         assert_eq!(list(get(monthly, "codeOffers")).len(), 0);
         assert_eq!(list(get(monthly, "winbackOffers")).len(), 0);
         let yearly = &subs[1];
-        assert_eq!(
-            s(get(get(yearly, "introductoryOffer"), "paymentMode")),
-            "free"
+        let free = get(yearly, "introductoryOffer");
+        assert_eq!(s(get(free, "paymentMode")), "free");
+        assert!(
+            matches!(free, Value::Object(o) if !o.iter().any(|(k, _)| k == "displayPrice")),
+            "Xcode omits the price of a free intro"
         );
         assert_eq!(get(&built.file, "version"), &v(r#"{"major":4,"minor":0}"#));
         assert_eq!(s(get(get(&built.file, "settings"), "_storefront")), "USA");
@@ -639,6 +685,65 @@ mod tests {
         assert_eq!(
             json::stringify(&a, None).unwrap(),
             json::stringify(&b, None).unwrap()
+        );
+    }
+
+    #[test]
+    fn settings_follow_the_xcode_fixture() {
+        let products = joined(
+            vec![plan("coins", "CONSUMABLE", "", 0, "com.x.coins", "[]")],
+            ready(vec![apple("coins", 0.99, None, None)]),
+        );
+        let built = build_file(&products, "FR", "FRA").unwrap();
+        let settings = get(&built.file, "settings");
+        assert_eq!(get(settings, "_askToBuyEnabled"), &Value::Bool(true));
+        assert_eq!(
+            get(settings, "_failTransactionsEnabled"),
+            &Value::Bool(false)
+        );
+        assert_eq!(s(get(settings, "_locale")), "en_US");
+        assert_eq!(s(get(settings, "_storefront")), "FRA");
+        let errors = list(get(settings, "_storeKitErrors"));
+        assert_eq!(errors.len(), 9);
+        assert_eq!(s(get(&errors[0], "name")), "Load Products");
+        assert_eq!(get(&errors[0], "enabled"), &Value::Bool(false));
+    }
+
+    #[test]
+    fn products_list_follows_the_pages() {
+        use crate::core::app::testkit::runtime_with;
+        let plans = r#"{"plans":[{"vendor_id":"coins","name":"coins","product_type":"CONSUMABLE","level":0,"promo_offers":[],"stores":{"app_store":{"store_product_id":"com.x.coins"}}}]}"#;
+        let (mut rt, urls, _, out) = runtime_with(
+            &[("PWD", "/nonexistent-purchasely-dir")],
+            Some(r#"{"default_app":{"prod":"app_1"}}"#),
+            vec![
+                (
+                    "page=2",
+                    200,
+                    r#"{"products":[{"id":"prd_b","name":"Beta"}],"meta":{"current_page":2,"total_pages":2,"total_count":2}}"#,
+                ),
+                (
+                    "/products?",
+                    200,
+                    r#"{"products":[{"id":"prd_a","name":"Alpha"}],"meta":{"current_page":1,"total_pages":2,"total_count":2}}"#,
+                ),
+                ("/plans?", 200, plans),
+                (
+                    "plan_pricings",
+                    200,
+                    r#"{"status":"ready","pricings":[{"plan_vendor_id":"coins","platform":"APPLE_APP_STORE","country":"US","price":0.99}]}"#,
+                ),
+            ],
+        );
+        generate(&Parsed::default(), &mut rt).unwrap();
+        let out = out.borrow().concat();
+        assert!(out.contains("com.x.coins"), "{out}");
+        let urls = urls.borrow();
+        let plan_reads = urls.iter().filter(|u| u.contains("/plans?")).count();
+        assert_eq!(plan_reads, 2, "one plans read per product: {urls:?}");
+        assert!(
+            urls.iter().any(|u| u.contains("product_id=prd_b")),
+            "{urls:?}"
         );
     }
 }

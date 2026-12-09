@@ -138,19 +138,19 @@ fn process_alive(pid: u32) -> bool {
 #[cfg(windows)]
 fn process_alive(pid: u32) -> bool {
     use windows_sys::Win32::{
-        Foundation::{CloseHandle, ERROR_ACCESS_DENIED, STILL_ACTIVE},
-        System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+        Foundation::{CloseHandle, ERROR_ACCESS_DENIED, WAIT_TIMEOUT},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
     };
-    // SAFETY: the handle is closed here; the exit code is read only after a successful call.
+    // SAFETY: the handle is closed here. A zero wait only asks whether the process has ended: an exit
+    // code can equal STILL_ACTIVE (259).
     unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
         if handle == 0 {
             return io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED as i32);
         }
-        let mut code = 0;
-        let ok = GetExitCodeProcess(handle, &mut code) != 0;
+        let running = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
         CloseHandle(handle);
-        ok && code == STILL_ACTIVE as u32
+        running
     }
 }
 
@@ -564,5 +564,24 @@ mod tests {
         }
         let answer = RealHost::new(BTreeMap::new()).prompt("Key: ", true);
         println!("answer=[{answer}]");
+    }
+
+    /// Run by the `windows-check` CI job: a process that ended with code 259 (STILL_ACTIVE) is dead,
+    /// even while a handle keeps its process object.
+    #[cfg(windows)]
+    #[test]
+    fn windows_a_process_that_exited_with_259_is_not_alive() {
+        let host = RealHost::new(BTreeMap::new());
+        assert!(host.pid_alive(std::process::id()));
+        let mut child = std::process::Command::new("cmd")
+            .args(["/c", "exit 259"])
+            .spawn()
+            .unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(259));
+        assert!(
+            !host.pid_alive(child.id()),
+            "the child handle is still open"
+        );
+        drop(child);
     }
 }

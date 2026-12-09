@@ -182,7 +182,7 @@ mod tests {
             "space",
             "Esc",
             "Ctrl-C",
-            "needs an interactive terminal",
+            "needs an interactive Unix terminal",
             "uses no key and sends no request",
             "acme games snake",
         ] {

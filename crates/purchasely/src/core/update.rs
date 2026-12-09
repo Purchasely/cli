@@ -38,19 +38,28 @@ pub fn install_kind_for(d: &Deps) -> (InstallKind, Option<String>) {
         .get("PURCHASELY_MANAGED_INSTALL_ROOT")
         .filter(|root| !root.is_empty())
         .cloned()
-        .or_else(|| managed_root_of_exe(&d.self_exe.to_string_lossy(), |p| Path::new(p).exists()));
+        .or_else(|| {
+            (d.platform == "windows")
+                .then(|| {
+                    managed_root_of_exe(&d.self_exe.to_string_lossy(), |p| Path::new(p).exists())
+                })
+                .flatten()
+        });
     (install_kind(&d.self_exe, root.as_deref()), root)
 }
 
 /// The root of a Windows install from the path of the exe: `{root}\releases\{v}\purchasely.exe`
 /// with `{root}\current-version` present. A string rule on both separators, so it runs on every host.
+/// `releases` matches in any case, as Windows names do. A drive root keeps its separator (`D:\`).
 pub fn managed_root_of_exe(exe: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
     let is_sep = |c: char| c == '\\' || c == '/';
     let parts: Vec<&str> = exe.split(is_sep).collect();
     let [.., releases, version, file] = parts.as_slice() else {
         return None;
     };
-    if !file.eq_ignore_ascii_case("purchasely.exe") || version.is_empty() || *releases != "releases"
+    if !file.eq_ignore_ascii_case("purchasely.exe")
+        || version.is_empty()
+        || !releases.eq_ignore_ascii_case("releases")
     {
         return None;
     }
@@ -60,8 +69,9 @@ pub fn managed_root_of_exe(exe: &str, exists: impl Fn(&str) -> bool) -> Option<S
     let root = before
         .strip_suffix(is_sep)
         .filter(|root| !root.is_empty())?;
-    let sep = before.chars().next_back()?;
-    exists(&format!("{root}{sep}current-version")).then(|| root.to_owned())
+    // `D:` alone names the current folder of the drive, not its root.
+    let root = if root.ends_with(':') { before } else { root };
+    exists(&format!("{before}current-version")).then(|| root.to_owned())
 }
 
 /// TS `newer`: `Number()` of each dot part; a pre-release part is NaN, which is never higher or lower.
@@ -258,7 +268,11 @@ fn run_installer_windows(
         "-ExecutionPolicy",
         "Bypass",
         "-File",
-        &format!("{root}\\releases\\{}\\install.ps1", d.version),
+        &format!(
+            "{}\\releases\\{}\\install.ps1",
+            root.trim_end_matches('\\'),
+            d.version
+        ),
         "-Version",
         version,
         "-Keep",
@@ -676,6 +690,17 @@ mod tests {
             managed_root_of_exe("C:\\p\\bin\\1.2.0\\purchasely.exe", |_| true),
             None
         );
+        // A drive root keeps its separator; `releases` matches in any case, as Windows names do.
+        assert_eq!(
+            managed_root_of_exe("D:\\releases\\1.2.0\\purchasely.exe", |p| p
+                == "D:\\current-version"),
+            Some("D:\\".to_owned())
+        );
+        assert_eq!(
+            managed_root_of_exe("C:\\p\\Releases\\1.2.0\\purchasely.exe", |p| p
+                == "C:\\p\\current-version"),
+            Some("C:\\p".to_owned())
+        );
         // Through `install_kind_for`: the env is unset, so the exe path decides.
         let (rt, root, _) = versioned_runtime("kind", "windows");
         assert_eq!(
@@ -690,19 +715,30 @@ mod tests {
 
     #[test]
     fn run_path_uses_the_root_found_by_install_kind() {
-        let (mut rt, root, execs) = versioned_runtime("run", "darwin");
+        let (mut rt, root, execs) = versioned_runtime("run", "windows");
         run_update(&mut rt, false, &Default::default()).unwrap();
         let calls = execs.lock().unwrap().clone();
         assert_eq!(calls.len(), 1, "{calls:?}");
         let root = root.to_string_lossy().into_owned();
-        let at = calls[0].1.iter().position(|a| a == "--root").unwrap();
+        let at = calls[0].1.iter().position(|a| a == "-Root").unwrap();
         assert_eq!(calls[0].1[at + 1], root);
         let _ = std::fs::remove_dir_all(std::path::Path::new(&root).parent().unwrap());
     }
 
+    /// Off Windows the exe path finds no root: without the env, a versioned exe is not managed.
+    #[test]
+    fn unix_versioned_exe_without_the_env_runs_no_installer() {
+        let (mut rt, root, execs) = versioned_runtime("unix", "darwin");
+        assert_eq!(install_kind_for(&rt.d), (InstallKind::Npm, None));
+        run_update(&mut rt, false, &Default::default()).unwrap();
+        assert_eq!(*execs.lock().unwrap(), []);
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    }
+
     #[test]
     fn windows_runs_install_ps1_of_the_current_version() {
-        let (rt, _, execs) = versioned_runtime("ps1", "windows");
+        let (rt, root, execs) = versioned_runtime("ps1", "windows");
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
         let log = PathBuf::from("C:\\state\\update.log");
         run_installer(&rt.d, "C:\\p", "1.0.0", Some(&log)).unwrap();
         let calls = execs.lock().unwrap().clone();
@@ -727,6 +763,11 @@ mod tests {
                 "C:\\state\\update.log",
             ]
         );
+        // A drive root: one separator before `releases`, and the root as found.
+        run_installer(&rt.d, "D:\\", "1.0.0", None).unwrap();
+        let calls = execs.lock().unwrap().clone();
+        assert_eq!(calls[1].1[4], "D:\\releases\\0.7.2\\install.ps1");
+        assert_eq!(calls[1].1[10], "D:\\");
     }
 
     /// TS `newer`: `Number()` of each dot part, so a pre-release part is NaN and never higher.

@@ -508,14 +508,18 @@ mod tests {
             ("XDG_STATE_HOME", ""),
             ("XDG_CACHE_HOME", ""),
         ]);
-        assert_eq!(
-            data_dirs(&env, || unreachable!()),
-            [
-                PathBuf::from("/h/.config/purchasely"),
-                PathBuf::from("/h/.local/state/purchasely"),
-                PathBuf::from("/h/.cache/purchasely"),
-            ]
-        );
+        assert_eq!(data_dirs(&env, || unreachable!()), defaults("/h"));
+        if cfg!(windows) {
+            let env = env_of(&[("HOME", "/h"), ("APPDATA", "/r"), ("LOCALAPPDATA", "/l")]);
+            assert_eq!(
+                data_dirs(&env, || unreachable!()),
+                [
+                    PathBuf::from("/r/purchasely"),
+                    PathBuf::from("/r/purchasely"),
+                    PathBuf::from("/l/purchasely"),
+                ]
+            );
+        }
         let env = env_of(&[
             ("HOME", "/h"),
             ("XDG_CONFIG_HOME", "/c"),
@@ -538,12 +542,27 @@ mod tests {
         let env = env_of(&[("XDG_CONFIG_HOME", "")]);
         assert_eq!(
             data_dirs(&env, || PathBuf::from("/account")),
-            [
-                PathBuf::from("/account/.config/purchasely"),
-                PathBuf::from("/account/.local/state/purchasely"),
-                PathBuf::from("/account/.cache/purchasely"),
-            ]
+            defaults("/account")
         );
+    }
+
+    /// The data directories under a home when no XDG variable is set: the roaming and local
+    /// application data on Windows, the XDG defaults elsewhere.
+    fn defaults(home: &str) -> [PathBuf; 3] {
+        let home = PathBuf::from(home);
+        if cfg!(windows) {
+            [
+                home.join("AppData/Roaming/purchasely"),
+                home.join("AppData/Roaming/purchasely"),
+                home.join("AppData/Local/purchasely"),
+            ]
+        } else {
+            [
+                home.join(".config/purchasely"),
+                home.join(".local/state/purchasely"),
+                home.join(".cache/purchasely"),
+            ]
+        }
     }
 
     #[test]

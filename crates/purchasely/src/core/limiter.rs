@@ -257,14 +257,19 @@ mod tests {
         fn now(&self) -> i64 {
             self.0.load(Ordering::SeqCst)
         }
+        // The state lock times out on `wall_now`: threads that share the fake clock would run it
+        // past 5 s while they poll. A constant never times out, and the holders are short.
         fn wall_now(&self) -> i64 {
-            self.now()
+            0
         }
-        fn pid_alive(&self, _: u32) -> bool {
-            false
+        // The own pid is alive: else a thread breaks the state lock of another thread as stale.
+        fn pid_alive(&self, p: u32) -> bool {
+            p == std::process::id()
         }
         fn sleep(&self, n: i64) {
             self.0.fetch_add(n, Ordering::SeqCst);
+            // Threads that poll must let the others run, or 50 of them spin on the state lock.
+            std::thread::yield_now();
         }
         fn stdout(&self, _: &str) {}
         fn stderr(&self, _: &str) {}
@@ -429,33 +434,49 @@ mod tests {
         max as usize
     }
 
-    /// limiter.test.ts "50 parallel callers never exceed the rate nor 4 in flight", on the real clock
-    /// with the times divided by 10: rate 50 per s in 100 ms windows. Each call is held 300 ms, so
-    /// the cap is reached even on a slow runner (a 100 ms hold reached only 3 on Windows CI).
+    /// limiter.test.ts "50 parallel callers never exceed the rate nor 4 in flight", on a fake clock
+    /// shared by the 50 threads (`sleep` advances it, nothing sleeps for real). The first 4 callers
+    /// hold their permit at a barrier until all 4 hold one, so the cap is reached by construction.
     #[test]
     fn fifty_parallel_callers_never_exceed_the_rate_nor_4_in_flight() {
+        use std::sync::atomic::AtomicUsize;
         let dir = temp("parallel");
+        let clock = Arc::new(AtomicI64::new(0));
         let rate = 50.0;
-        let spans = std::sync::Mutex::new(Vec::new());
+        let starts = std::sync::Mutex::new(Vec::new());
+        let (acquired, in_flight, peak) = (
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+        );
+        let barrier = std::sync::Barrier::new(MAX_IN_FLIGHT);
         std::thread::scope(|scope| {
             for _ in 0..50 {
                 scope.spawn(|| {
-                    let d = deps_in(&dir, Box::new(RealClock));
+                    let d = deps_in(&dir, Box::new(Clock(clock.clone())));
                     let store = StateStore::new(&d, "k");
                     let permit = Limiter::new(&d, &store).acquire(rate, false).unwrap();
-                    let start = permit.at;
-                    d.host.sleep(300);
-                    spans.lock().unwrap().push((start, d.host.now()));
+                    peak.fetch_max(
+                        in_flight.fetch_add(1, Ordering::SeqCst) + 1,
+                        Ordering::SeqCst,
+                    );
+                    starts.lock().unwrap().push(permit.at);
+                    // The slots of the first 4 stay held (the others poll) until all 4 hold one. The
+                    // polls add 25 ms each to the fake clock: this window is short, far from the 300 s
+                    // `STALE_SLOT_MS` that would prune a held slot.
+                    if acquired.fetch_add(1, Ordering::SeqCst) < MAX_IN_FLIGHT {
+                        barrier.wait();
+                    }
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
                     permit.release().unwrap();
                 });
             }
         });
-        let spans = spans.into_inner().unwrap();
-        assert_eq!(spans.len(), 50);
-        let starts = spans.iter().map(|s| s.0).collect::<Vec<_>>();
+        let starts = starts.into_inner().unwrap();
+        assert_eq!(starts.len(), 50);
+        // Rate 50 per s is one start per 20 ms at least, so at most 5 starts in a 100 ms window.
         assert!(max_in_window(&starts, 100) <= 5);
-        // The cap was reached: the test bites.
-        assert_eq!(max_concurrent(&spans), MAX_IN_FLIGHT);
+        assert_eq!(peak.load(Ordering::SeqCst), MAX_IN_FLIGHT);
         let _ = std::fs::remove_dir_all(dir);
     }
 

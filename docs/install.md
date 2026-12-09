@@ -2,7 +2,7 @@
 
 The installer is `install.sh`. Its line `HOST=` is set by `scripts/pack-release.sh` to the public host.
 
-- Bootstrap: `curl -fsSL https://cli.purchasely.io/install.sh | sh`
+- Bootstrap: `curl -fsSL https://cli.purchasely.io/install.sh | sh` (Windows: see the last section)
 - Prerequisites: `curl`, `tar`, `gzip`, `uname`, and `sha256sum` or `shasum`. No Node.js runtime is required.
 - Install root: `${XDG_DATA_HOME:-~/.local/share}/purchasely/install`.
 - Versions: the latest only (the site holds the latest release snapshot).
@@ -49,13 +49,13 @@ The script prints fixed messages only. It never prints the output of `curl`. The
 
 ## Site files (public host)
 
-The Cloudflare Pages project `purchasely-cli` serves the landing page, `install.sh`, `latest.json`, target archives, `SHA256SUMS` and `_headers`. The 0.9.0 bridge tarball remains available during the first two stable native releases. The host value lives in `packaging/site.env` (`HOST`) only.
+The Cloudflare Pages project `purchasely-cli` serves the landing page, `install.sh`, `install.ps1`, `latest.json`, target archives, the Windows zip, `SHA256SUMS` and `_headers`. The 0.9.0 bridge tarball remains available during the first two stable native releases. The host value lives in `packaging/site.env` (`HOST`) only.
 
 ## Update mechanics
 
 - Install kind: `managed` when `PURCHASELY_MANAGED_INSTALL_ROOT` is set (the launcher sets it), `brew` when the path of the executable (after links) holds `/Cellar/`, else `npm`.
 - The first command of each day (the record `update.<name>.check.json` in the state dir) starts a detached `update --background`. The parent never waits. For a managed install the child runs `install.sh --upgrade-only`. The log is `update.<name>.log`.
-- Notices (stderr, once a day, only when the record holds a newer version): managed, none; brew, `brew upgrade purchasely`; npm, `curl -fsSL https://cli.purchasely.io/install.sh | sh`.
+- Notices (stderr, once a day, only when the record holds a newer version): managed, none; brew, `brew upgrade purchasely`; npm, `curl -fsSL https://cli.purchasely.io/install.sh | sh` (Windows: `irm https://cli.purchasely.io/install.ps1 | iex`).
 - Off: `PURCHASELY_DISABLE_AUTOUPDATE=1`, `PURCHASELY_OFFLINE=1`, `CI` set, or `"auto_update": false` in `~/.config/purchasely/config.json`.
 - `update` checks now and, for a managed install, installs. For other kinds it prints the upgrade command.
 
@@ -77,6 +77,7 @@ Config `~/.config/purchasely`, state `~/.local/state/purchasely`, cache `~/.cach
 - Remove `<bindir>/purchasely` and `~/.local/share/purchasely/install`.
 - Delete by hand the profile line that ends with `# added by the purchasely installer`, if the installer added it.
 - Optional: `purchasely auth logout`, and delete the config, state and cache directories.
+- On Windows: delete the install root, and remove `<root>\bin` from the user `PATH`.
 
 ## Troubleshooting
 
@@ -85,3 +86,41 @@ Config `~/.config/purchasely`, state `~/.local/state/purchasely`, cache `~/.cach
 - `only the latest version ... is published`: do not pass `--version`.
 - `<name> exists but is incomplete`: remove that release directory and run again.
 - An old npm copy comes first on PATH: uninstall it (`npm uninstall -g @purchasely/cli`).
+
+## Windows
+
+The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pack-release.sh` to the public host, as `HOST=` is in `install.sh`. It runs in Windows PowerShell 5.1 and in PowerShell 7, on 64-bit Windows, and the file is ASCII only.
+
+- Bootstrap: `irm https://cli.purchasely.io/install.ps1 | iex`. With a root: `& ([scriptblock]::Create((irm https://cli.purchasely.io/install.ps1))) -Root 'D:\tools\purchasely'`.
+- Arguments: `-Version`, `-Keep`, `-Root`, `-Log`, `-UpgradeOnly`, as for `install.sh`. `PURCHASELY_INSTALL_ROOT` also sets the root. The default root is `%LOCALAPPDATA%\purchasely\install`.
+- A failure is an exception, not an `exit`, so `irm | iex` never closes your shell. A failure under `-File` exits with 1.
+- Release asset: `purchasely-<version>-windows-x64.zip`, with `purchasely.exe`, `purchasely-launcher.exe`, `install.ps1` and `LICENSE` at its top. `latest.json` names it in `windows_x64` (`name`, `sha256`). `install.ps1` checks it against `SHA256SUMS`.
+
+```
+<root>\bin\purchasely.exe              the launcher (a copy of purchasely-launcher.exe)
+<root>\current-version                 the pointer: the active version
+<root>\releases\<version>\            purchasely.exe, purchasely-launcher.exe, install.ps1
+<root>\install.lock                    held by a running install
+```
+
+The launcher reads the pointer, validates it (`[0-9A-Za-z.-]+`, three reads 20 ms apart), starts `releases\<version>\purchasely.exe` with the same arguments and `PURCHASELY_MANAGED_INSTALL_ROOT`, and exits with the code of the child. An upgrade replaces only the pointer, so a running version is never touched, and a stop at any point leaves a runnable install.
+
+The install does these steps in order:
+
+1. Take `install.lock` (wait up to 60 seconds). The OS frees it when the process dies.
+2. Delete `releases\.*.partial`. Restore `bin\purchasely.exe` from `bin\purchasely.old.exe` when it is missing.
+3. Download the zip and `SHA256SUMS`. Stop on a mismatch.
+4. Expand into `releases\.<version>.partial`. Run `purchasely.exe --version`, which must print the version. Rename to `releases\<version>`.
+5. Replace the launcher only when its hash differs (rename to `purchasely.old.exe`, then copy).
+6. Write `current-version.tmp`, then replace `current-version` with it.
+7. Keep this version, the previous one and `-Keep`. Delete the other releases. A release whose `purchasely.exe` is in use is left for the next install.
+8. Add `<root>\bin` to the user `PATH` once (a fresh install only, not `-UpgradeOnly`).
+
+The test hook `PURCHASELY_INSTALL_TEST_EXIT=after_stage` (after step 4, before the rename) or `after_switch` (after step 6) makes the script exit with 99 there.
+
+`purchasely update` on Windows finds the root from the environment or from the path of the exe (`<root>\releases\<version>\purchasely.exe` with `<root>\current-version`). It waits for `powershell -NoProfile -ExecutionPolicy Bypass -File <root>\releases\<current>\install.ps1 -Version .. -Keep .. -Root .. -UpgradeOnly`. The old `purchasely.exe` stays the running image during the install.
+
+In Windows PowerShell 5.1, a native command loses the double quotes inside an argument: pass a JSON body as `--data @body.json`. PowerShell 7.3 and later (`$PSNativeCommandArgumentPassing = 'Standard'`) and `cmd` pass it unchanged.
+
+Config and state are in `%APPDATA%\purchasely` and the cache in `%LOCALAPPDATA%\purchasely`, unless `XDG_*` is set.
+

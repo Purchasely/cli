@@ -60,7 +60,7 @@ fn doctor(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     let env = rt.env(p.opt("env"))?;
     let demo = demo::enabled(&rt.d);
     let offline = ai::offline(&rt.d);
-    let kind = update::install_kind_for(&rt.d);
+    let (kind, _) = update::install_kind_for(&rt.d);
     let auto_off = rt.d.env.contains_key("CI")
         || rt
             .d

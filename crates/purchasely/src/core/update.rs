@@ -31,13 +31,37 @@ pub fn install_kind(executable: &Path, managed_root: Option<&str>) -> InstallKin
     }
 }
 
-pub fn install_kind_for(d: &Deps) -> InstallKind {
-    install_kind(
-        &d.self_exe,
-        d.env
-            .get("PURCHASELY_MANAGED_INSTALL_ROOT")
-            .map(String::as_str),
-    )
+/// The install kind and the managed root that decided it: the env, else (Windows) the folder above `releases`.
+pub fn install_kind_for(d: &Deps) -> (InstallKind, Option<String>) {
+    let root = d
+        .env
+        .get("PURCHASELY_MANAGED_INSTALL_ROOT")
+        .filter(|root| !root.is_empty())
+        .cloned()
+        .or_else(|| managed_root_of_exe(&d.self_exe.to_string_lossy(), |p| Path::new(p).exists()));
+    (install_kind(&d.self_exe, root.as_deref()), root)
+}
+
+/// The root of a Windows install from the path of the exe: `{root}\releases\{v}\purchasely.exe`
+/// with `{root}\current-version` present. A string rule on both separators, so it runs on every host.
+pub fn managed_root_of_exe(exe: &str, exists: impl Fn(&str) -> bool) -> Option<String> {
+    let is_sep = |c: char| c == '\\' || c == '/';
+    let parts: Vec<&str> = exe.split(is_sep).collect();
+    let [.., releases, version, file] = parts.as_slice() else {
+        return None;
+    };
+    if !file.eq_ignore_ascii_case("purchasely.exe") || version.is_empty() || *releases != "releases"
+    {
+        return None;
+    }
+    // `releases` starts at this byte: the three last parts and their separators come after it.
+    let tail = releases.len() + version.len() + file.len() + 2;
+    let before = exe.get(..exe.len() - tail)?;
+    let root = before
+        .strip_suffix(is_sep)
+        .filter(|root| !root.is_empty())?;
+    let sep = before.chars().next_back()?;
+    exists(&format!("{root}{sep}current-version")).then(|| root.to_owned())
 }
 
 /// TS `newer`: `Number()` of each dot part; a pre-release part is NaN, which is never higher or lower.
@@ -187,6 +211,9 @@ pub fn run_installer(
     version: &str,
     log: Option<&Path>,
 ) -> Result<super::deps::ExecResult, String> {
+    if d.platform == "windows" {
+        return run_installer_windows(d, root, version, log);
+    }
     let script = PathBuf::from(root)
         .join("releases")
         .join(&d.version)
@@ -219,6 +246,47 @@ pub fn run_installer(
         })
 }
 
+/// The Windows run of the installer of the current version, in a fixed `-File` call of PowerShell.
+fn run_installer_windows(
+    d: &Deps,
+    root: &str,
+    version: &str,
+    log: Option<&Path>,
+) -> Result<super::deps::ExecResult, String> {
+    let mut args: Vec<String> = [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        &format!("{root}\\releases\\{}\\install.ps1", d.version),
+        "-Version",
+        version,
+        "-Keep",
+        &d.version,
+        "-Root",
+        root,
+        "-UpgradeOnly",
+    ]
+    .map(str::to_owned)
+    .into();
+    if let Some(log) = log {
+        args.extend(["-Log".into(), log.to_string_lossy().into_owned()]);
+    }
+    d.host
+        .exec(
+            "powershell",
+            &args,
+            ExecOpts {
+                timeout_ms: 600_000,
+                ..ExecOpts::default()
+            },
+        )
+        .map_err(|error| match error {
+            super::deps::ExecError::NotFound => "powershell was not found".to_owned(),
+            super::deps::ExecError::Other(message) => message,
+        })
+}
+
 /// Best-effort daily update check run by the parent action hook. P5a owns the hook invocation.
 pub fn auto_update(rt: &mut Runtime, top_level: &str) {
     let d = &rt.d;
@@ -242,7 +310,7 @@ pub fn auto_update(rt: &mut Runtime, top_level: &str) {
     let now = d.host.now();
     let record = read_record(&store);
     let checked = get_number(&record, "checked_at").unwrap_or(0);
-    let kind = install_kind_for(d);
+    let (kind, _) = install_kind_for(d);
     if kind != InstallKind::Managed
         && let Some(latest) = get_string(&record, "latest")
         && newer(&latest, &d.version)
@@ -285,7 +353,7 @@ pub fn run_update(
     background: bool,
     g: &crate::management::exec::Globals,
 ) -> Result<(), CliError> {
-    let kind = install_kind_for(&rt.d);
+    let (kind, managed_root) = install_kind_for(&rt.d);
     let store = update_store(&rt.d);
     let now = rt.d.host.now();
     if background {
@@ -336,11 +404,7 @@ pub fn run_update(
         .filter(|version| newer(version, &rt.d.version))
     {
         if should_run_installer(kind, version, &rt.d.version) {
-            let root =
-                rt.d.env
-                    .get("PURCHASELY_MANAGED_INSTALL_ROOT")
-                    .map(String::as_str)
-                    .unwrap_or("");
+            let root = managed_root.as_deref().unwrap_or("");
             let log = background.then(|| rt.d.state_dir.join(format!("update.{}.log", rt.d.name)));
             let result = run_installer(&rt.d, root, version, log.as_deref())
                 .map_err(|message| CliError::new(EXIT::GENERIC, "UPDATE_FAILED", vec![message]))?;
@@ -523,6 +587,146 @@ mod tests {
             stdin_tty: false,
             columns: None,
         })
+    }
+
+    type Execs = Arc<std::sync::Mutex<Vec<(String, Vec<String>)>>>;
+
+    /// Records every foreground `exec` as (program, args).
+    struct Recording(Execs);
+    impl Host for Recording {
+        fn fetch(&self, r: Request) -> Result<Response, NetError> {
+            UpdateHost(Arc::default()).fetch(r)
+        }
+        fn exec(&self, file: &str, args: &[String], _: ExecOpts) -> Result<ExecResult, ExecError> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((file.to_owned(), args.to_vec()));
+            Ok(ExecResult::default())
+        }
+        fn prompt(&self, _: &str, _: bool) -> String {
+            String::new()
+        }
+        fn read_stdin(&self) -> String {
+            String::new()
+        }
+        fn now(&self) -> i64 {
+            DAY_MS * 3
+        }
+        fn wall_now(&self) -> i64 {
+            DAY_MS * 3
+        }
+        fn pid_alive(&self, _: u32) -> bool {
+            false
+        }
+        fn sleep(&self, _: i64) {}
+        fn stdout(&self, _: &str) {}
+        fn stderr(&self, _: &str) {}
+        fn keychain(&self) -> Option<&dyn Keychain> {
+            None
+        }
+        fn io(&self) -> Option<&dyn Io> {
+            None
+        }
+    }
+
+    /// A runtime at 0.7.2 whose exe is `{root}/releases/0.7.2/purchasely.exe`, with no managed-root env.
+    fn versioned_runtime(tag: &str, platform: &'static str) -> (Runtime, PathBuf, Execs) {
+        let dir =
+            std::env::temp_dir().join(format!("purchasely-root-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(root.join("releases/0.7.2")).unwrap();
+        std::fs::write(root.join("current-version"), "0.7.2").unwrap();
+        let execs = Execs::default();
+        let mut rt = brew_runtime(&dir, Arc::default());
+        rt.d.host = Box::new(Recording(execs.clone()));
+        rt.d.env.clear();
+        rt.d.self_exe = root.join("releases/0.7.2/purchasely.exe");
+        rt.d.platform = platform;
+        (rt, root, execs)
+    }
+
+    #[test]
+    fn windows_versioned_exe_under_root_is_managed() {
+        let present = |p: &str| p == "C:\\Users\\k\\purchasely\\current-version";
+        assert_eq!(
+            managed_root_of_exe(
+                "C:\\Users\\k\\purchasely\\releases\\1.2.0\\purchasely.exe",
+                present
+            ),
+            Some("C:\\Users\\k\\purchasely".to_owned())
+        );
+        // Mixed separators and the same rule with `/`.
+        assert_eq!(
+            managed_root_of_exe("/r/purchasely/releases/1.2.0/purchasely.exe", |p| p
+                == "/r/purchasely/current-version"),
+            Some("/r/purchasely".to_owned())
+        );
+        // No pointer file, a wrong file name, or not under `releases`: not managed.
+        assert_eq!(
+            managed_root_of_exe("C:\\p\\releases\\1.2.0\\purchasely.exe", |_| false),
+            None
+        );
+        assert_eq!(
+            managed_root_of_exe("C:\\p\\releases\\1.2.0\\other.exe", |_| true),
+            None
+        );
+        assert_eq!(
+            managed_root_of_exe("C:\\p\\bin\\1.2.0\\purchasely.exe", |_| true),
+            None
+        );
+        // Through `install_kind_for`: the env is unset, so the exe path decides.
+        let (rt, root, _) = versioned_runtime("kind", "windows");
+        assert_eq!(
+            install_kind_for(&rt.d),
+            (
+                InstallKind::Managed,
+                Some(root.to_string_lossy().into_owned())
+            )
+        );
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    }
+
+    #[test]
+    fn run_path_uses_the_root_found_by_install_kind() {
+        let (mut rt, root, execs) = versioned_runtime("run", "darwin");
+        run_update(&mut rt, false, &Default::default()).unwrap();
+        let calls = execs.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        let root = root.to_string_lossy().into_owned();
+        let at = calls[0].1.iter().position(|a| a == "--root").unwrap();
+        assert_eq!(calls[0].1[at + 1], root);
+        let _ = std::fs::remove_dir_all(std::path::Path::new(&root).parent().unwrap());
+    }
+
+    #[test]
+    fn windows_runs_install_ps1_of_the_current_version() {
+        let (rt, _, execs) = versioned_runtime("ps1", "windows");
+        let log = PathBuf::from("C:\\state\\update.log");
+        run_installer(&rt.d, "C:\\p", "1.0.0", Some(&log)).unwrap();
+        let calls = execs.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "{calls:?}");
+        assert_eq!(calls[0].0, "powershell");
+        assert_eq!(
+            calls[0].1,
+            [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "C:\\p\\releases\\0.7.2\\install.ps1",
+                "-Version",
+                "1.0.0",
+                "-Keep",
+                "0.7.2",
+                "-Root",
+                "C:\\p",
+                "-UpgradeOnly",
+                "-Log",
+                "C:\\state\\update.log",
+            ]
+        );
     }
 
     /// TS `newer`: `Number()` of each dot part, so a pre-release part is NaN and never higher.

@@ -425,6 +425,7 @@ fn release_payload(d: &Deps, raw_tag: &str) -> Result<(PathBuf, PathBuf), CliErr
                 .map(|b| ALNUM[*b as usize % ALNUM.len()] as char)
                 .collect();
             let dir = cache.join(format!("release-{name}"));
+            #[cfg_attr(not(unix), allow(unused_mut))]
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -1490,6 +1491,7 @@ mod tests {
     }
     /// TS `rmSync` throws when a target cannot be removed, before `s.put(a, null)`: the plugin and its
     /// registration stay, so the user can try again.
+    #[cfg(unix)]
     #[test]
     fn uninstall_keeps_the_registration_when_removal_fails() {
         use std::os::unix::fs::PermissionsExt;
@@ -1522,6 +1524,7 @@ mod tests {
         let _ = fs::remove_dir_all(root);
     }
     /// A failure inside the target (after the marker may have gone) puts the dir and its marker back.
+    #[cfg(unix)]
     #[test]
     fn uninstall_restores_the_marker_when_a_nested_removal_fails() {
         use std::os::unix::fs::PermissionsExt;

@@ -415,6 +415,7 @@ mod tests {
         assert!(out.borrow().is_empty(), "no removed:true");
     }
 
+    #[cfg(unix)]
     #[test]
     fn save_and_logout_refuse_a_symlinked_credentials_file() {
         let (mut rt, _, out) = runtime(&[], None);

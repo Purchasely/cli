@@ -196,6 +196,7 @@ mod tests {
         assert!(out.borrow().iter().all(|s| !s.contains("default_app")));
     }
 
+    #[cfg(unix)]
     #[test]
     fn apps_use_keeps_a_symlinked_config() {
         let (mut rt, _, _) = crate::core::app::testkit::runtime(&[], Some("{}"));
@@ -220,6 +221,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn apps_use_leaves_the_mode_of_the_target_dir() {
         use std::os::unix::fs::PermissionsExt;

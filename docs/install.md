@@ -89,7 +89,7 @@ Config `~/.config/purchasely`, state `~/.local/state/purchasely`, cache `~/.cach
 
 ## Windows
 
-The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pack-release.sh` to the public host, as `HOST=` is in `install.sh`. It runs in Windows PowerShell 5.1 and in PowerShell 7, on 64-bit Windows. The file is ASCII only. It has no `param` block: it reads the arguments from `$args`, so `irm | iex` does not change the variables of your session.
+The installer is `install.ps1`. Its line `$SiteHost = ''` is set by `scripts/pack-release.sh` to the public host, as `HOST=` is in `install.sh`. It runs in Windows PowerShell 5.1 and in PowerShell 7, on 64-bit Windows. The file is ASCII only. Its `param` block belongs to an inner script block, so `irm | iex` does not change the variables of your session.
 
 - Bootstrap: `irm https://cli.purchasely.io/install.ps1 | iex`. With a root: `& ([scriptblock]::Create((irm https://cli.purchasely.io/install.ps1))) -Root 'D:\tools\purchasely'`.
 - Arguments: `-Version`, `-Keep`, `-Root`, `-Log`, `-UpgradeOnly`, as for `install.sh`. `PURCHASELY_INSTALL_ROOT` also sets the root. The default root is `%LOCALAPPDATA%\purchasely\install`.

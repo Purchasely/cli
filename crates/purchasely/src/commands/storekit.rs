@@ -1299,8 +1299,9 @@ mod tests {
         );
         generate(&Parsed::default(), &mut rt).unwrap();
         let out = out.borrow().concat();
+        // On Windows the JSON path holds escaped backslashes: `\\prod\\`.
         assert!(
-            out.contains("/prod/") && !out.contains("anonymous"),
+            (out.contains("/prod/") || out.contains(r"\\prod\\")) && !out.contains("anonymous"),
             "{out}"
         );
     }

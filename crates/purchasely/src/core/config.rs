@@ -64,21 +64,21 @@ pub(crate) fn create_private_dir(dir: &Path) -> io::Result<()> {
 pub fn write_secret_json(file: impl AsRef<Path>, value: &Value) -> io::Result<()> {
     let file = file.as_ref();
     own_dir(file.parent().unwrap_or(Path::new(".")))?;
-    write_atomic(file, value)
+    write_atomic(file, value, true)
 }
 /// A new temp file next to `target`, then a rename: a reader sees the old file or the new one, never part.
 /// Its name is random and create_new refuses an existing file: no planted file is reused.
-fn write_atomic(target: &Path, value: &Value) -> io::Result<()> {
+fn write_atomic(target: &Path, value: &Value, secret: bool) -> io::Result<()> {
     let data = format!(
         "{}\n",
         json::stringify_pretty(value)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.message))?
     );
-    write_atomic_str(target, &data)
+    write_atomic_str(target, &data, secret)
 }
 
 /// `write_atomic` for a body that is already text. The temp file is owner-only from its creation.
-pub(crate) fn write_atomic_str(target: &Path, data: &str) -> io::Result<()> {
+pub(crate) fn write_atomic_str(target: &Path, data: &str, secret: bool) -> io::Result<()> {
     let target_dir = target.parent().unwrap_or(Path::new("."));
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let (tmp, mut f) = {
@@ -96,7 +96,7 @@ pub(crate) fn write_atomic_str(target: &Path, data: &str) -> io::Result<()> {
         }
     };
     use std::io::Write;
-    let written = seal(&f)
+    let written = seal(&f, secret)
         .and_then(|()| f.write_all(data.as_bytes()))
         .and_then(|()| f.sync_all())
         .and_then(|()| {
@@ -121,14 +121,19 @@ fn create_private_new(path: &Path) -> io::Result<fs::File> {
 
 /// The last check of a new temp file before the secret goes in. On failure the caller removes the file.
 #[cfg(unix)]
-fn seal(f: &fs::File) -> io::Result<()> {
+fn seal(f: &fs::File, _secret: bool) -> io::Result<()> {
     // The umask can only remove bits, but an explicit mode keeps the file 0600 whatever it says.
     f.set_permissions(fs::Permissions::from_mode(0o600))
 }
 
 #[cfg(windows)]
-fn seal(f: &fs::File) -> io::Result<()> {
-    win::require_persistent_acls(f)
+/// Only a secret needs a volume with ACLs: `config.json` holds none and may live on FAT.
+fn seal(f: &fs::File, secret: bool) -> io::Result<()> {
+    if secret {
+        win::require_persistent_acls(f)
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
@@ -349,7 +354,7 @@ pub fn read_config(dir: impl AsRef<Path>) -> Value {
 pub fn write_config(dir: impl AsRef<Path>, value: &Value) -> io::Result<()> {
     let dir = dir.as_ref();
     own_dir(dir)?;
-    write_atomic(&resolve_target(&config_path(dir))?, value)
+    write_atomic(&resolve_target(&config_path(dir))?, value, false)
 }
 /// Save (or clear, with `None`) the default app of one env. The other keys of `config.json` stay.
 pub fn set_default_app(dir: impl AsRef<Path>, env: &str, app: Option<&str>) -> io::Result<()> {
@@ -477,7 +482,7 @@ mod tests {
             };
             let target = Path::new(&dir).join("credentials.json");
             assert!(
-                write_atomic_str(&target, "{}").is_err(),
+                write_atomic_str(&target, "{}", true).is_err(),
                 "the mode change must fail"
             );
         }

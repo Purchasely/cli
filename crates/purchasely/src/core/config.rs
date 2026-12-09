@@ -80,8 +80,8 @@ pub(crate) fn write_atomic_str(target: &Path, data: &str) -> io::Result<()> {
         }
     };
     use std::io::Write;
-    let written = f
-        .write_all(data.as_bytes())
+    let written = seal(&f)
+        .and_then(|()| f.write_all(data.as_bytes()))
         .and_then(|()| f.sync_all())
         .and_then(|()| {
             // Windows cannot replace a file that is open without delete sharing: close it first.
@@ -96,14 +96,23 @@ pub(crate) fn write_atomic_str(target: &Path, data: &str) -> io::Result<()> {
 
 #[cfg(unix)]
 fn create_private_new(path: &Path) -> io::Result<fs::File> {
-    let f = fs::OpenOptions::new()
+    fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(path)?;
+        .open(path)
+}
+
+/// The last check of a new temp file before the secret goes in. On failure the caller removes the file.
+#[cfg(unix)]
+fn seal(f: &fs::File) -> io::Result<()> {
     // The umask can only remove bits, but an explicit mode keeps the file 0600 whatever it says.
-    f.set_permissions(fs::Permissions::from_mode(0o600))?;
-    Ok(f)
+    f.set_permissions(fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(windows)]
+fn seal(_: &fs::File) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -348,6 +357,50 @@ mod tests {
             );
             assert_eq!(fs::metadata(&file).unwrap().mode() & 0o777, 0o600);
             let _ = fs::remove_dir_all(dir);
+        }
+
+        /// A temp file whose mode cannot be set is removed: the write fails and leaves no copy.
+        /// The child runs under a macOS sandbox that refuses every mode change.
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn a_temp_whose_mode_cannot_be_set_is_removed() {
+            let dir = std::env::temp_dir().join(format!("secret-chmod-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let out = std::process::Command::new("sandbox-exec")
+                .args(["-p", "(version 1)(allow default)(deny file-write-mode)"])
+                .arg(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "core::config::tests::temp_file_tests::mode_child",
+                    "--nocapture",
+                ])
+                .env("SECRET_CHMOD_DIR", &dir)
+                .output()
+                .unwrap();
+            let left: Vec<_> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect();
+            let _ = fs::remove_dir_all(&dir);
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+            assert!(left.is_empty(), "a temp file is left behind: {left:?}");
+        }
+
+        #[test]
+        fn mode_child() {
+            let Some(dir) = std::env::var_os("SECRET_CHMOD_DIR") else {
+                return;
+            };
+            let target = Path::new(&dir).join("credentials.json");
+            assert!(
+                write_atomic_str(&target, "{}").is_err(),
+                "the mode change must fail"
+            );
         }
     }
 

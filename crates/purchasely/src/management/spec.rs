@@ -368,8 +368,113 @@ mod tests {
     #[test]
     fn reads_spec_counts() {
         let (paths, ops) = parse_spec(SPEC);
-        assert_eq!(paths, 129);
-        assert_eq!(ops.len(), 173);
+        assert_eq!(paths, 137);
+        assert_eq!(ops.len(), 182);
+    }
+
+    /// The spec keeps 11 operations that the Backend file does not document, through the overlay.
+    #[test]
+    fn overlay_operations_keep_their_command_names() {
+        let (_, ops) = embedded_spec();
+        let commands = derive_commands(&ops);
+        let app = "/management/v1/applications/{application_id}";
+        let expected = [
+            ("POST", format!("{app}/screens"), "screens create"),
+            (
+                "POST",
+                format!("{app}/screens/{{id}}/publish"),
+                "screens publish",
+            ),
+            (
+                "PUT",
+                format!("{app}/screens/{{id}}/update_draft"),
+                "screens update-draft",
+            ),
+            (
+                "POST",
+                format!("{app}/screens/{{id}}/duplicate"),
+                "screens duplicate",
+            ),
+            (
+                "GET",
+                format!("{app}/screens/{{id}}/validate"),
+                "screens validate",
+            ),
+            (
+                "POST",
+                format!("{app}/screens/{{screen_id}}/screen_versions/{{id}}/restore"),
+                "screen-versions restore",
+            ),
+            (
+                "POST",
+                format!("{app}/audiences/{{id}}/discard"),
+                "audiences discard",
+            ),
+            (
+                "GET",
+                format!("{app}/dashboard/composition_live"),
+                "dashboard composition-live",
+            ),
+            (
+                "GET",
+                "/management/v1/dashboard/composition_live".into(),
+                "dashboard composition-live",
+            ),
+            (
+                "GET",
+                format!("{app}/dashboard/header_live"),
+                "dashboard header-live",
+            ),
+            (
+                "GET",
+                "/management/v1/dashboard/header_live".into(),
+                "dashboard header-live",
+            ),
+        ];
+        for (method, path, name) in expected {
+            let found = commands
+                .iter()
+                .filter(|c| {
+                    [&c.app_op, &c.global_op]
+                        .into_iter()
+                        .flatten()
+                        .any(|o| o.method == method && o.path == path)
+                })
+                .map(|c| format!("{} {}", c.resource, c.action))
+                .collect::<Vec<_>>();
+            assert_eq!(found, [name], "{method} {path}");
+        }
+    }
+
+    /// Walks the merged spec: every `$ref` points to a node that exists.
+    #[test]
+    fn every_reference_resolves() {
+        fn refs(value: &Value, out: &mut Vec<String>) {
+            match value {
+                Value::Object(fields) => {
+                    for (k, v) in fields {
+                        match text(v).filter(|_| k == "$ref") {
+                            Some(r) => out.push(r),
+                            None => refs(v, out),
+                        }
+                    }
+                }
+                Value::Array(items) => items.iter().for_each(|v| refs(v, out)),
+                _ => {}
+            }
+        }
+        let root = json::parse(SPEC).unwrap();
+        let mut found = Vec::new();
+        refs(&root, &mut found);
+        assert!(!found.is_empty());
+        for r in found {
+            let node = r
+                .strip_prefix("#/")
+                .unwrap_or_else(|| panic!("external reference {r}"))
+                .split('/')
+                .try_fold(&root, |v, key| field(v, key));
+            assert!(node.is_some(), "dangling reference {r}");
+        }
     }
 
     /// dashboard-one.test.ts "plain help > names no internal system in any summary or description".
@@ -417,15 +522,15 @@ mod tests {
             .map(|c| format!("{} {}", c.resource, c.action))
             .collect::<BTreeSet<_>>();
         assert_eq!(names.len(), commands.len());
-        assert_eq!(commands.len(), 141);
-        // Every operation is reached once: the distinct operations of the commands are the 173 of the spec.
+        assert_eq!(commands.len(), 150);
+        // Every operation is reached once: the distinct operations of the commands are the 182 of the spec.
         let reached = commands
             .iter()
             .flat_map(|c| [&c.app_op, &c.global_op])
             .flatten()
             .map(|op| (op.method.as_str(), op.path.as_str()))
             .collect::<BTreeSet<_>>();
-        assert_eq!(reached.len(), 173);
+        assert_eq!(reached.len(), 182);
         // commands.test.ts "prints a table of resource action to METHOD path": one row per command.
         let table = commands
             .iter()
@@ -439,7 +544,7 @@ mod tests {
                 format!("{} {} -> {}", c.resource, c.action, ops.join(" | "))
             })
             .collect::<Vec<_>>();
-        assert_eq!(table.len(), 141);
+        assert_eq!(table.len(), 150);
     }
 
     #[test]

@@ -1,0 +1,119 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "catalog",
+            "plan",
+            "<ROOT>/catalog.json",
+            "--app",
+            "app_1",
+            "--env",
+            "staging",
+            "--plan",
+            "<ROOT>/plan.json"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; catalog plan; script)",
+                "X-Request-Id": "5f5d970a-2d94-4e4e-9d46-2b4685e05531"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "application/json"
+                },
+                "status": 200,
+                "text": "{\"products\":[],\"meta\":{\"has_more\":false}}"
+              },
+              "url": "https://api-staging.purchasely.io/management/v1/applications/app_1/products?page=1"
+            }
+          ],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=staging surface=management identity=- key=…T123\n",
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2276657273696f6e223a20312c202273746f7265223a20226170705f73746f7265222c202270726f6475637473223a205b7b2276656e646f725f6964223a20227072656d69756d222c20226e616d65223a20225072656d69756d222c2022706c616e73223a205b7b2273746f72655f70726f647563745f6964223a2022636f6d2e782e6d6f6e74686c79222c202276656e646f725f6964223a20227072656d69756d5f6d6f6e74686c79222c20226e616d65223a20224d6f6e74686c79222c202270726f647563745f74797065223a202252454e4557494e475f535542534352495054494f4e222c2022706572696f645f74797065223a202250314d222c20226c6576656c223a20317d5d7d5d7d",
+                "mode": 420,
+                "path": "catalog.json",
+                "text": "{\"version\": 1, \"store\": \"app_store\", \"products\": [{\"vendor_id\": \"premium\", \"name\": \"Premium\", \"plans\": [{\"store_product_id\": \"com.x.monthly\", \"vendor_id\": \"premium_monthly\", \"name\": \"Monthly\", \"product_type\": \"RENEWING_SUBSCRIPTION\", \"period_type\": \"P1M\", \"level\": 1}]}]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b0a20202276657273696f6e223a20312c0a2020227265717565737473223a205b0a202020207b0a20202020202022636f6d6d616e64223a202270726f64756374732d637265617465222c0a20202020202022656e76223a202273746167696e67222c0a202020202020226d6574686f64223a2022504f5354222c0a2020202020202275726c223a202268747470733a2f2f6170692d73746167696e672e70757263686173656c792e696f2f6d616e6167656d656e742f76312f6170706c69636174696f6e732f6170705f312f70726f6475637473222c0a202020202020227061746854656d706c617465223a20222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f70726f6475637473222c0a20202020202022626f6479223a20227b5c226e616d655c223a5c225072656d69756d5c222c5c2276656e646f725f69645c223a5c227072656d69756d5c227d220a202020207d0a20205d0a7d0a",
+                "mode": 384,
+                "path": "plan.json",
+                "text": "{\n  \"version\": 1,\n  \"requests\": [\n    {\n      \"command\": \"products-create\",\n      \"env\": \"staging\",\n      \"method\": \"POST\",\n      \"url\": \"https://api-staging.purchasely.io/management/v1/applications/app_1/products\",\n      \"pathTemplate\": \"/management/v1/applications/{application_id}/products\",\n      \"body\": \"{\\\"name\\\":\\\"Premium\\\",\\\"vendor_id\\\":\\\"premium\\\"}\"\n    }\n  ]\n}\n"
+              },
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/staging-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2273746167696e67222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f70726f6475637473222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2233646630333266352d313261352d343762302d393962622d336337383034333437366362227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"staging\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/products\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": [
+              {
+                "directory": false,
+                "hex": "7b2276657273696f6e223a20312c202273746f7265223a20226170705f73746f7265222c202270726f6475637473223a205b7b2276656e646f725f6964223a20227072656d69756d222c20226e616d65223a20225072656d69756d222c2022706c616e73223a205b7b2273746f72655f70726f647563745f6964223a2022636f6d2e782e6d6f6e74686c79222c202276656e646f725f6964223a20227072656d69756d5f6d6f6e74686c79222c20226e616d65223a20224d6f6e74686c79222c202270726f647563745f74797065223a202252454e4557494e475f535542534352495054494f4e222c2022706572696f645f74797065223a202250314d222c20226c6576656c223a20317d5d7d5d7d",
+                "mode": 420,
+                "path": "catalog.json",
+                "text": "{\"version\": 1, \"store\": \"app_store\", \"products\": [{\"vendor_id\": \"premium\", \"name\": \"Premium\", \"plans\": [{\"store_product_id\": \"com.x.monthly\", \"vendor_id\": \"premium_monthly\", \"name\": \"Monthly\", \"product_type\": \"RENEWING_SUBSCRIPTION\", \"period_type\": \"P1M\", \"level\": 1}]}]}"
+              }
+            ]
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"pending\": 1,\n  \"blocked_by_parents\": 2\n}\n",
+          "pid": 56042,
+          "pid_probes": [],
+          "platform": "darwin",
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "catalog::plan_products > plans the missing product and its blocked plans in a fresh plan file"
+    }
+  ]
+}

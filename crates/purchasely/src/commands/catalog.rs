@@ -613,7 +613,115 @@ fn distribution_body(store: &str, plan: &FilePlan) -> Value {
     object(body)
 }
 
+/// Every record of a catalog read: follows `meta.next_cursor` while `meta.has_more`.
+fn read_all(
+    rt: &Runtime,
+    p: &Parsed,
+    app: &str,
+    resource: &str,
+    action: &str,
+    root: &str,
+) -> Result<Vec<Value>, CliError> {
+    let mut records = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut values = BTreeMap::from([
+            ("application_id".to_owned(), s(app)),
+            ("limit".to_owned(), Value::Number(200.0)),
+        ]);
+        if let Some(c) = &cursor {
+            values.insert("cursor".into(), s(c));
+        }
+        let body = apps::read(rt, p, resource, action, values)?;
+        let Some(Value::Array(list)) = get(&body, root) else {
+            return Err(malformed(&format!("{resource} {action}")));
+        };
+        records.extend(list.iter().cloned());
+        let meta = get(&body, "meta");
+        let more = matches!(
+            meta.and_then(|m| get(m, "has_more")),
+            Some(Value::Bool(true))
+        );
+        cursor = meta.and_then(|m| text(get(m, "next_cursor")));
+        if !more || cursor.is_none() {
+            return Ok(records);
+        }
+    }
+}
+
+fn pull(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    let store = p.opt("store").unwrap_or_default();
+    let env = rt.env(p.opt("env"))?;
+    let resolved = app::saved_app(&rt.d.env, &rt.cfg, p.opt("app"), &env)
+        .ok_or_else(|| usage("--app is required for catalog pull."))?;
+    let app = resolved.id;
+    let file = match store {
+        "app_store" => apple_catalog(
+            &read_all(
+                rt,
+                p,
+                &app,
+                "apple-catalog",
+                "subscription-groups",
+                "subscription_groups",
+            )?,
+            &read_all(
+                rt,
+                p,
+                &app,
+                "apple-catalog",
+                "subscriptions",
+                "subscriptions",
+            )?,
+            &read_all(
+                rt,
+                p,
+                &app,
+                "apple-catalog",
+                "in-app-purchases",
+                "in_app_purchases",
+            )?,
+        ),
+        "play_store" => google_catalog(
+            &read_all(
+                rt,
+                p,
+                &app,
+                "google-catalog",
+                "subscriptions",
+                "subscriptions",
+            )?,
+            &read_all(
+                rt,
+                p,
+                &app,
+                "google-catalog",
+                "one-time-products",
+                "one_time_products",
+            )?,
+        ),
+        _ => return Err(usage("--store must be app_store or play_store.")),
+    };
+    let key = exec::context(rt, &exec::Globals::from(p))?.key;
+    output::emit(
+        &rt.d,
+        &file,
+        &EmitOptions {
+            out: p.opt("out").map(str::to_owned),
+            env,
+            key,
+            name: "catalog".into(),
+            ..EmitOptions::default()
+        },
+    )
+}
+
 fn plan(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    if p.flag("dry-run") {
+        return Err(usage(
+            "catalog plan sends several reads and writes only the plan file: use --plan <file>, not --dry-run.",
+        ));
+    }
     let path = p
         .arguments
         .first()
@@ -712,6 +820,26 @@ fn plan(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
 
 pub fn register(program: &mut Command, rt: &mut Runtime) {
     rt.taken.insert("catalog plan".into());
+    rt.taken.insert("catalog pull".into());
+    let mut pull_command =
+        Command::new("pull").description("Read the store catalog of an app into a catalog file");
+    runtime::add_globals(&mut pull_command);
+    pull_command.options.extend([
+        OptionDef::value("--store <store>", "app_store or play_store"),
+        OptionDef::value(
+            "--app <app_id>",
+            "application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps use`",
+        ),
+    ]);
+    pull_command = pull_command
+        .after_help(format!(
+            "\nReads the catalog that the store holds, through the Management API (it follows the cursor). Needs the\nstore credentials in Purchasely. Write the file with --out, complete it (level, product_type and the other\nfields that a store does not hold), then run `catalog plan`.\nExample:\n  {} catalog pull --store app_store --app app_xxx --out catalog.json",
+            rt.d.name
+        ))
+        .action(pull);
+    runtime::group(program, "catalog")
+        .commands
+        .push(pull_command);
     let mut c = Command::new("plan")
         .description("Plan the products, plans and distributions that a catalog file adds")
         .argument(Argument::required("<catalog>", "catalog file"));
@@ -1283,6 +1411,88 @@ mod tests {
         (leaf.action.as_ref().unwrap().0)(&p, &mut rt).unwrap();
         assert!(reqs.borrow().is_empty(), "a dry run sends nothing");
         assert!(out.borrow().join("").contains("products"));
+    }
+
+    #[test]
+    fn plan_refuses_dry_run() {
+        let dir = dir("dry-run");
+        let file = dir.join("catalog.json");
+        fs::write(&file, apple_file()).unwrap();
+        let (mut rt, _, reqs, _) = runtime_with(&[], None, vec![NO_PRODUCTS]);
+        let mut root = Command::new("purchasely");
+        register(&mut root, &mut rt);
+        let argv: Vec<String> = [
+            "catalog",
+            "plan",
+            file.to_str().unwrap(),
+            "--app",
+            "app_1",
+            "--env",
+            "staging",
+            "--plan",
+            dir.join("plan.json").to_str().unwrap(),
+            "--dry-run",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let p = crate::cli::parse(&root, &argv).unwrap();
+        let leaf = root.find(&p.command).unwrap();
+        let e = (leaf.action.as_ref().unwrap().0)(&p, &mut rt).unwrap_err();
+        assert_eq!(e.exit, 2);
+        assert!(reqs.borrow().is_empty() && !dir.join("plan.json").exists());
+    }
+
+    #[test]
+    fn pull_follows_the_cursor() {
+        let dir = dir("pull");
+        let out = dir.join("catalog.json");
+        let (mut rt, _, reqs, _) = runtime_with(
+            &[],
+            None,
+            vec![
+                (
+                    "cursor=c1",
+                    200,
+                    r#"{"subscriptions":[{"name":"Yearly","store_product_id":"com.x.yearly","product_type":"RENEWING_SUBSCRIPTION","subscription_group_id":"7","suggested_purchasely_level":-1,"period_type":"P1Y"}],"meta":{"has_more":false}}"#,
+                ),
+                (
+                    "apple_catalog/subscriptions",
+                    200,
+                    r#"{"subscriptions":[{"name":"Monthly","store_product_id":"com.x.monthly","product_type":"RENEWING_SUBSCRIPTION","subscription_group_id":"7","suggested_purchasely_level":-2,"period_type":"P1M"}],"meta":{"has_more":true,"next_cursor":"c1"}}"#,
+                ),
+                (
+                    "subscription_groups",
+                    200,
+                    r#"{"subscription_groups":[{"apple_id":"7","name":"Premium"}],"meta":{"has_more":false}}"#,
+                ),
+                (
+                    "in_app_purchases",
+                    200,
+                    r#"{"in_app_purchases":[],"meta":{"has_more":false}}"#,
+                ),
+            ],
+        );
+        let mut root = Command::new("purchasely");
+        register(&mut root, &mut rt);
+        let argv: Vec<String> = [
+            "catalog",
+            "pull",
+            "--store",
+            "app_store",
+            "--app",
+            "app_1",
+            "--out",
+            out.to_str().unwrap(),
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let p = crate::cli::parse(&root, &argv).unwrap();
+        let leaf = root.find(&p.command).unwrap();
+        (leaf.action.as_ref().unwrap().0)(&p, &mut rt).unwrap();
+        let file = v(&fs::read_to_string(&out).unwrap());
+        let plans = items(&items(&file, "products")[0], "plans");
+        assert_eq!(plans.len(), 2, "both pages are in the file");
+        assert!(reqs.borrow().iter().all(|r| r.method == "GET"));
     }
 
     trait GetStr {

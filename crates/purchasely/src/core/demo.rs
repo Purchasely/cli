@@ -202,6 +202,11 @@ pub fn response(req: &HttpRequest, name: &str, wall_now: i64) -> (u16, Value) {
             if let Some(value) = dashboard(rest, &req.url, wall_now) {
                 body = Some(value);
             }
+            if rest == "setup_status" {
+                body = Some(parsed(
+                    r#"{"setup_status":{"application_id":"app_demo","ready":true,"checks":[{"id":"platforms","status":"ok","message":"App Store and Google Play are connected.","console_section":"settings","console_id":null},{"id":"products","status":"ok","message":"1 product.","console_section":"products-plans","console_id":null},{"id":"prices","status":"warning","message":"Prices are not loaded yet.","console_section":"products-plans","console_id":null}]}}"#,
+                ));
+            }
             if rest == "plans"
                 && query(&req.url, "product_id")
                     .first()

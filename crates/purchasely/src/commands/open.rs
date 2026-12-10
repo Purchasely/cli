@@ -119,7 +119,7 @@ pub(crate) fn console_url(
         .ok()
 }
 
-fn host(env: &str) -> &'static str {
+pub(crate) fn host(env: &str) -> &'static str {
     if env == "staging" {
         "https://console-staging.purchasely.io"
     } else {

@@ -72,6 +72,7 @@ const MODULES: [Register; 23] = [
     commands::open::register,
     commands::placements::register,
     commands::storekit::register,
+    commands::status::register,
 ];
 
 /// Tops that need no key, no update check and no status line (`run.ts` preAction).

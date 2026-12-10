@@ -1019,7 +1019,7 @@ mod tests {
         assert_eq!(products.len(), 2);
         assert_eq!(
             field(&products[0], "vendor_id").as_deref(),
-            Some("Premium Group")
+            Some("PremiumGroup")
         );
         let sub = &items(&products[0], "plans")[0];
         assert_eq!(

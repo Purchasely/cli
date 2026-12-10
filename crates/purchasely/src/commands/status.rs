@@ -57,6 +57,16 @@ fn report(
     out: Option<String>,
     body: &Value,
 ) -> Result<(), CliError> {
+    if !matches!(
+        get(body, "setup_status").and_then(|s| get(s, "checks")),
+        Some(Value::Array(_))
+    ) {
+        return Err(CliError::new(
+            EXIT::GENERIC,
+            "MALFORMED_RESPONSE",
+            vec!["The response has no setup_status.checks list.".into()],
+        ));
+    }
     let value = if table {
         table_rows(env, app, body)
     } else {
@@ -196,6 +206,17 @@ mod tests {
         );
         assert_eq!(link(1), Some(Value::Null), "unknown section");
         assert_eq!(link(2), Some(Value::Null), "an id on a section without one");
+    }
+
+    #[test]
+    fn a_body_without_checks_is_a_malformed_response() {
+        let (result, printed) = run(r#"{"setup_status":{"ready":true}}"#, true);
+        let e = result.expect_err("no checks array fails");
+        assert_eq!(
+            (e.exit, e.code.as_str()),
+            (EXIT::GENERIC, "MALFORMED_RESPONSE")
+        );
+        assert!(printed.is_empty(), "nothing is printed");
     }
 
     #[test]

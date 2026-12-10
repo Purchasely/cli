@@ -1,0 +1,94 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "status",
+            "--output",
+            "table"
+          ],
+          "calls": [
+            {
+              "at": 1700000000000,
+              "body": null,
+              "headers": {
+                "Accept": "application/json",
+                "Authorization": "Bearer pk_mgmt_live_SECRET123",
+                "User-Agent": "purchasely-cli/9.9.9 (-; -; status; script)",
+                "X-Request-Id": "0c0bf9ff-2c65-4769-af2c-867b3ee447cc"
+              },
+              "method": "GET",
+              "refuse_redirect": false,
+              "reply": {
+                "headers": {
+                  "content-type": "text/plain;charset=UTF-8"
+                },
+                "status": 200,
+                "text": "{\"setup_status\":{\"application_id\":\"app_1\",\"ready\":false,\"checks\":[{\"id\":\"platforms\",\"status\":\"ok\",\"message\":\"iOS.\",\"console_section\":\"settings\",\"console_id\":null},{\"id\":\"products\",\"status\":\"missing\",\"message\":\"No product.\",\"console_section\":\"products-plans\",\"console_id\":null}]}}"
+              },
+              "url": "https://api.purchasely.io/management/v1/applications/app_1/setup_status"
+            }
+          ],
+          "code": 9,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "pk_mgmt_live_SECRET123",
+            "PURCHASELY_APP": "app_1",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=management identity=- key=…T123\napp=app_1 source=env\n{\"error\":{\"code\":\"SETUP_INCOMPLETE\",\"messages\":[\"Missing: products.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": [
+              {
+                "directory": true,
+                "mode": 448,
+                "path": "state"
+              },
+              {
+                "directory": false,
+                "hex": "7b226e6578745f6174223a313730303030303030313235302c226e6578745f77726974655f6174223a302c22696e666c69676874223a5b5d7d",
+                "mode": 384,
+                "path": "state/prod-management-a5cc40633d7b.limiter.json",
+                "text": "{\"next_at\":1700000001250,\"next_write_at\":0,\"inflight\":[]}"
+              },
+              {
+                "directory": false,
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f73657475705f737461747573222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2231626563613836362d383935642d343061362d396364612d386363303138626436356533227d0a",
+                "mode": 384,
+                "path": "state/usage.jsonl",
+                "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/setup_status\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
+              }
+            ]
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "check      status   message      link\nplatforms  ok       iOS.         https://console.purchasely.io/app_1/settings\nproducts   missing  No product.  https://console.purchasely.io/app_1/products-plans\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "status::status > prints the checks and exits 9 when one is missing"
+    }
+  ]
+}

@@ -64,6 +64,7 @@ Commands:
   webhooks                       Management API: webhooks
   open [options] <section> [id]  Open a Console page of an app in the browser
   storekit                       Management API: storekit
+  status [options]               What stops an app from selling: one row per setup check
   help [command]                 display help for command
 
 Conventions:
@@ -7601,6 +7602,42 @@ Options:
 Prints a JSON array, best match first. It needs no credential.
 Example:
   purchasely search "list the placements of an app"
+```
+
+## status
+
+What stops an app from selling: one row per setup check
+
+### `purchasely status`
+
+```text
+Usage: purchasely status [options]
+
+What stops an app from selling: one row per setup check
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, `apps
+                     use`, then the first app of the key
+  -h, --help         display help for command
+
+It sends one read request. Each check is ok, warning or missing. Prices and store keys that are only
+incomplete are warnings.
+Exit 0: no check is missing (warnings exit 0). Exit 9 with SETUP_INCOMPLETE: a check is missing, after the
+output. Any other error code: the check did not run.
+--output json prints the body of the API as it is.
+
+Example:
+  purchasely status --app app_xxx --output table
 ```
 
 ## storekit

@@ -55,7 +55,7 @@ Add `--dry-run` to any command to print the request without sending it. A write 
 
 ## Commands
 
-Every Management API operation is a command: `purchasely <resource> <action>`. Run `purchasely --help`, then `purchasely <resource> --help`. `purchasely dashboard summary --app app_xxx --output table` shows the MRR, active subscriptions, paywall viewers and conversions of an app, with a chart per metric. `purchasely dashboard` alone opens a menu of every dashboard in a terminal, and prints the list as JSON with `--output json`. `purchasely usage` shows your requests of the last hour, the rejections and the limiter state. With table output, `get`, `create` and `update` of a resource with a Console page end with a `Console:` line, the page of the item. A script that reads the output uses `--output json`, which never has this line.
+Every Management API operation is a command: `purchasely <resource> <action>`. Run `purchasely --help`, then `purchasely <resource> --help`. `purchasely dashboard summary --app app_xxx --output table` shows the MRR, active subscriptions, paywall viewers and conversions of an app, with a chart per metric. `purchasely dashboard` alone opens a menu of every dashboard in a terminal, and prints the list as JSON with `--output json`. `purchasely status --app app_xxx` lists what stops an app from selling: stores, store keys, products, plans and screens. It exits 9 when an item is missing. `purchasely usage` shows your requests of the last hour, the rejections and the limiter state. With table output, `get`, `create` and `update` of a resource with a Console page end with a `Console:` line, the page of the item. A script that reads the output uses `--output json`, which never has this line.
 
 Screens with AI: `purchasely auth login --browser --env staging` logs you in with the browser, for the apps you choose. Then `purchasely screens generate --app app_xxx --env staging --layout scroll --display-mode full_screen --brief "..."` creates a screen, `screens ai-edit <screen_id> --prompt "..."` changes the draft of a screen, and `screens copy --screenshot <https url> --mode adapted` copies a screen from screenshots. Each command waits for the run and prints the screen id and a preview link. Nothing is published: publish with `screens publish`. These commands do not use the Management API key. Support: `purchasely support` lists your support conversations, `support new --env prod --app app_xxx --placement <id> --message "..." --wait` opens one with its context, `support show <id> --wait` reads it and waits for Percy or the team, and `support reply <id> --env prod --message "..."` answers. They use the same browser login: `purchasely auth login --browser`, with no separate consent. Each command calls a support tool of the Purchasely MCP (`list_support_conversations`, `get_support_conversation`, `create_support_conversation`, `add_support_message`) with that login. `purchasely reference` prints every command (also `--format man|html|json`, and the page https://cli.purchasely.io/reference). Catalog: `purchasely catalog pull --store app_store --app app_xxx --out catalog.json` reads the products that a store holds. Complete the file (level, product type). Then `catalog plan catalog.json --app app_xxx --env staging --plan plan.json` records the missing products, plans and distributions. Run `apply plan.json`, then plan again, until it prints `pending` 0. Writes go to Purchasely only. `purchasely api GET /applications` calls any Management endpoint with the same rules. `purchasely completion zsh` prints a completion script (bash and fish too). `purchasely games` opens six terminal games.
 
@@ -72,6 +72,7 @@ Screens with AI: `purchasely auth login --browser --env staging` logs you in wit
 | 6 | Not found (404) |
 | 7 | Rate limited (429) |
 | 8 | Confirmation required |
+| 9 | Partial result: a write batch stopped, or `status` found a missing item |
 | 10 | Request refused by a local guardrail |
 
 ## Uninstall
@@ -87,9 +88,8 @@ rm "$(command -v purchasely)"
 ## Documentation
 
 - [docs/install.md](docs/install.md): the installer, the update and the uninstall in detail.
-- [docs/commands.md](docs/commands.md): every command and its help.
+- [docs/commands.md](docs/commands.md): every command and its help. Also [docs/exit-codes.md](docs/exit-codes.md) and [docs/limits.md](docs/limits.md).
 - [docs/guardrails.md](docs/guardrails.md): rate limits, writes, read-only mode, plan then apply, and the confirmation flow.
-- [docs/exit-codes.md](docs/exit-codes.md), [docs/limits.md](docs/limits.md).
 - [SECURITY.md](SECURITY.md): report a vulnerability, check a download.
 - [docs/development.md](docs/development.md), [docs/release.md](docs/release.md), [AGENTS.md](AGENTS.md): for contributors and coding agents.
 

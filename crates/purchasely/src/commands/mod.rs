@@ -27,6 +27,7 @@ pub mod reference;
 pub mod screens_ai;
 pub mod screens_restore;
 pub mod search;
+pub mod status;
 pub mod storekit;
 pub mod support;
 pub mod update;

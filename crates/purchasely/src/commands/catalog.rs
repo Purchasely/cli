@@ -416,6 +416,9 @@ struct LivePlan {
     id: String,
     vendor_id: String,
     product_id: String,
+    /// What the plans read returns; None when it returns nothing.
+    product_type: Option<String>,
+    period_type: Option<String>,
     /// The plan has a distribution for the store of the file.
     has_distribution: bool,
     /// Its SKU as the file writes it.
@@ -523,6 +526,8 @@ fn load(
                 id: text(get(item, "id")).unwrap_or_default(),
                 vendor_id: text(get(item, "vendor_id")).unwrap_or_default(),
                 product_id: product.id.clone(),
+                product_type: text(get(item, "product_type")),
+                period_type: text(get(item, "period_type")),
                 has_distribution,
                 sku,
             });
@@ -564,6 +569,20 @@ fn diff<'a>(
                     conflicts.push(format!(
                         "Plan {} exists as {} under another product. The file puts it under {}.",
                         plan.vendor_id, e.id, fp.vendor_id
+                    ));
+                } else if let Some((field, live, file)) = [
+                    ("product_type", &e.product_type, Some(&plan.product_type)),
+                    ("period_type", &e.period_type, plan.period_type.as_ref()),
+                ]
+                .into_iter()
+                .find(|(_, live, file)| live.is_some() && live.as_ref() != *file)
+                {
+                    conflicts.push(format!(
+                        "Plan {} ({}) has {field} {} on the live app. The file has {}.",
+                        plan.vendor_id,
+                        e.id,
+                        live.as_deref().unwrap_or_default(),
+                        file.map_or("(empty)", String::as_str)
                     ));
                 } else if e.has_distribution {
                     conflicts.push(format!(
@@ -1207,6 +1226,29 @@ mod tests {
             v(r#"{"store":"app_store","store_product_id":"com.x.monthly","only_if_new":true}"#)
         );
         assert_eq!(run.counts(), ("2".into(), "0".into()));
+    }
+
+    #[test]
+    fn live_plan_of_another_period_is_a_conflict() {
+        // A live monthly plan without a distribution must not take the SKU of the yearly file plan.
+        let live = r#"{"id":"pln_2","vendor_id":"premium_yearly","product_type":"RENEWING_SUBSCRIPTION","period_type":"P1M","stores":{}}"#;
+        let run = run_plan(
+            "conflict-period",
+            &apple_file(),
+            vec![PRODUCT, live_plans(live)],
+            None,
+        );
+        let (exit, messages) = run.exit();
+        assert_eq!(exit, 2);
+        let m = &messages[0];
+        assert!(
+            m.contains("premium_yearly")
+                && m.contains("period_type")
+                && m.contains("P1M")
+                && m.contains("P1Y"),
+            "{m}"
+        );
+        assert!(!run.file.exists());
     }
 
     #[test]

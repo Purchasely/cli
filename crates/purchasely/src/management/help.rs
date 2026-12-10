@@ -216,7 +216,7 @@ mod tests {
     fn placements_delete_help_matches_ts() {
         assert_eq!(
             help("placements", "delete"),
-            "\nDiscard (soft-delete) a placement. Requires confirm_token on retry if the placement is still associated with running campaigns/audiences. Blocked outright (non-overridable) if the placement has draft/running AB tests or is the app's default placement.\n\nRequired scope: targeting.placements:delete\nRequest:\n  DELETE /management/v1/applications/{application_id}/placements/{id}\n\nA write needs --env prod or --env staging. Run it with --dry-run first.\n\nConfirmation flow: a risky change first returns the impact and a confirm_token (query).\n  Add --yes to confirm at once, answer the prompt, or resend with --confirm-token <token>.\n\nExample:\n  purchasely placements delete --app app_xxx --id <id> --env prod"
+            "\nDelete a placement. Requires confirm_token on retry if the placement is still associated with running campaigns/audiences. Blocked outright (non-overridable) if the placement has draft/running AB tests or is the app's default placement.\n\nRequired scope: targeting.placements:delete\nRequest:\n  DELETE /management/v1/applications/{application_id}/placements/{id}\n\nA write needs --env prod or --env staging. Run it with --dry-run first.\n\nConfirmation flow: a risky change first returns the impact and a confirm_token (query).\n  Add --yes to confirm at once, answer the prompt, or resend with --confirm-token <token>.\n\nExample:\n  purchasely placements delete --app app_xxx --id <id> --env prod"
         );
     }
 

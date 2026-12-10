@@ -1,0 +1,1712 @@
+{
+  "paths": {
+    "/management/v1/applications/{application_id}/audiences/{id}/discard": {
+      "post": {
+        "description": "Discard (soft-delete) an audience. Requires confirm_token on the second call if the audience is still targeted by live placements.\n\n**Required scope:** `targeting.audiences:delete`",
+        "operationId": "post_management_v1_applications_application_id_audiences_id_discard",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "confirm_token": {
+                    "description": "Confirmation token from a prior call that returned CONFIRMATION_REQUIRED. Resend with identical params to proceed.",
+                    "type": "string"
+                  },
+                  "only_if_unused": {
+                    "description": "Safe cleanup: refuse any incoming references and never remove associations. Defaults to false.",
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "audience": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "created_at": {},
+                        "criterias": {},
+                        "id": {},
+                        "name": {},
+                        "operator": {},
+                        "type": {},
+                        "updated_at": {},
+                        "vendor_id": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "audience"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ConfirmationRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Discard an audience",
+        "tags": [
+          "Audiences"
+        ],
+        "x-required-scope": "targeting.audiences:delete"
+      }
+    },
+    "/management/v1/applications/{application_id}/dashboard/composition_live": {
+      "get": {
+        "description": "Subscription composition (by platform/plan/product/state) for an application, or across every application you can access.\n\n**Required scope:** `analytics.dashboards:view`",
+        "operationId": "get_management_v1_applications_application_id_dashboard_composition_live",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Two-element [start_date, end_date] (ISO8601) window.",
+            "in": "query",
+            "name": "date_range",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by store country ISO codes (or \"Unknown\").",
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by platform name.",
+            "in": "query",
+            "name": "platform_names",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "AMAZON",
+                  "ANDROID",
+                  "HUAWEI",
+                  "IOS",
+                  "STRIPE",
+                  "SWG"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M, P1Y).",
+            "in": "query",
+            "name": "period_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by subscription plan public_id.",
+            "in": "query",
+            "name": "plans",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by family-sharing flag (\"true\"/\"false\" strings).",
+            "in": "query",
+            "name": "family_sharing",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by offer type.",
+            "in": "query",
+            "name": "offer_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "NONE",
+                  "FREE_TRIAL",
+                  "INTRO_OFFER",
+                  "PROMOTIONAL_OFFER",
+                  "PROMO_CODE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by promotional offer public_id.",
+            "in": "query",
+            "name": "promotional_offers",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by audience public_id.",
+            "in": "query",
+            "name": "audiences",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by campaign public_id.",
+            "in": "query",
+            "name": "campaigns",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by placement public_id.",
+            "in": "query",
+            "name": "placements",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by screen (paywall) public_id.",
+            "in": "query",
+            "name": "screens",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by A/B test variant public_id.",
+            "in": "query",
+            "name": "ab_test_variants",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Restrict to unique users (\"true\"/\"false\").",
+            "in": "query",
+            "name": "unique_users",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by survey identifier.",
+            "in": "query",
+            "name": "survey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "composition_live": {
+                      "items": {
+                        "additionalProperties": true,
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "composition_live"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/QueryTimeout"
+          }
+        },
+        "summary": "Subscription composition",
+        "tags": [
+          "Dashboard"
+        ],
+        "x-required-scope": "analytics.dashboards:view"
+      }
+    },
+    "/management/v1/applications/{application_id}/dashboard/header_live": {
+      "get": {
+        "description": "Live header cards (active-subscriptions statuses, live users, inactive-subscriptions causes) for an application, or across every application you can access.\n\n**Required scope:** `analytics.dashboards:view`",
+        "operationId": "get_management_v1_applications_application_id_dashboard_header_live",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Two-element [start_date, end_date] (ISO8601) window.",
+            "in": "query",
+            "name": "date_range",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by store country ISO codes (or \"Unknown\").",
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by platform name.",
+            "in": "query",
+            "name": "platform_names",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "AMAZON",
+                  "ANDROID",
+                  "HUAWEI",
+                  "IOS",
+                  "STRIPE",
+                  "SWG"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M, P1Y).",
+            "in": "query",
+            "name": "period_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by subscription plan public_id.",
+            "in": "query",
+            "name": "plans",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by family-sharing flag (\"true\"/\"false\" strings).",
+            "in": "query",
+            "name": "family_sharing",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by offer type.",
+            "in": "query",
+            "name": "offer_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "NONE",
+                  "FREE_TRIAL",
+                  "INTRO_OFFER",
+                  "PROMOTIONAL_OFFER",
+                  "PROMO_CODE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by promotional offer public_id.",
+            "in": "query",
+            "name": "promotional_offers",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by audience public_id.",
+            "in": "query",
+            "name": "audiences",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by campaign public_id.",
+            "in": "query",
+            "name": "campaigns",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by placement public_id.",
+            "in": "query",
+            "name": "placements",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by screen (paywall) public_id.",
+            "in": "query",
+            "name": "screens",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by A/B test variant public_id.",
+            "in": "query",
+            "name": "ab_test_variants",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Restrict to unique users (\"true\"/\"false\").",
+            "in": "query",
+            "name": "unique_users",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by survey identifier.",
+            "in": "query",
+            "name": "survey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to one header card (perf optimization); omit to receive all cards. active_subscriptions_statuses = active subscriptions split by status; active_subscribers = live users (the most expensive card); inactive_subscriptions_causes = inactive subscriptions split by cause.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active_subscriptions_statuses",
+                "active_subscribers",
+                "inactive_subscriptions_causes"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "header_live": {
+                      "items": {
+                        "additionalProperties": true,
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "header_live"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/QueryTimeout"
+          }
+        },
+        "summary": "Live subscription and user status",
+        "tags": [
+          "Dashboard"
+        ],
+        "x-required-scope": "analytics.dashboards:view"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens": {
+      "post": {
+        "description": "Create a screen from a store payload. Fails if the store does not render.\n\n**Required scope:** `experiences.screens:create`",
+        "operationId": "post_management_v1_applications_application_id_screens",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "store": {
+                    "additionalProperties": true,
+                    "description": "Screen store payload (same shape as a screen's content).",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "store"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "screen": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "content": {},
+                        "created_at": {},
+                        "draft_content": {},
+                        "id": {},
+                        "is_default": {},
+                        "name": {},
+                        "status": {},
+                        "template_identifier": {},
+                        "updated_at": {},
+                        "vendor_id": {},
+                        "web_enabled": {},
+                        "web_slug": {},
+                        "web_slug_sandbox": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "screen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Create a screen",
+        "tags": [
+          "Screens"
+        ],
+        "x-required-scope": "experiences.screens:create"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens/{id}/duplicate": {
+      "post": {
+        "description": "Duplicate a screen (content and draft) under a new name and vendor_id.\n\n**Required scope:** `experiences.screens:create`",
+        "operationId": "post_management_v1_applications_application_id_screens_id_duplicate",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "screen": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "content": {},
+                        "created_at": {},
+                        "draft_content": {},
+                        "id": {},
+                        "is_default": {},
+                        "name": {},
+                        "status": {},
+                        "template_identifier": {},
+                        "updated_at": {},
+                        "vendor_id": {},
+                        "web_enabled": {},
+                        "web_slug": {},
+                        "web_slug_sandbox": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "screen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Duplicate a screen",
+        "tags": [
+          "Screens"
+        ],
+        "x-required-scope": "experiences.screens:create"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens/{id}/publish": {
+      "post": {
+        "description": "Publish the draft of a screen as its content. Fails, and changes nothing, if the draft does not render.\n\n**Required scope:** `experiences.screens:publish`",
+        "operationId": "post_management_v1_applications_application_id_screens_id_publish",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "screen": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "content": {},
+                        "created_at": {},
+                        "draft_content": {},
+                        "id": {},
+                        "is_default": {},
+                        "name": {},
+                        "status": {},
+                        "template_identifier": {},
+                        "updated_at": {},
+                        "vendor_id": {},
+                        "web_enabled": {},
+                        "web_slug": {},
+                        "web_slug_sandbox": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "screen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Publish a screen draft",
+        "tags": [
+          "Screens"
+        ],
+        "x-required-scope": "experiences.screens:publish"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens/{id}/update_draft": {
+      "put": {
+        "description": "Replace the draft of a screen with a store payload. The published content is not changed.\n\n**Required scope:** `experiences.screens:edit`",
+        "operationId": "put_management_v1_applications_application_id_screens_id_update_draft",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "store": {
+                    "additionalProperties": true,
+                    "description": "Screen store payload (same shape as a screen's draft_content).",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "store"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "screen": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "content": {},
+                        "created_at": {},
+                        "draft_content": {},
+                        "id": {},
+                        "is_default": {},
+                        "name": {},
+                        "status": {},
+                        "template_identifier": {},
+                        "updated_at": {},
+                        "vendor_id": {},
+                        "web_enabled": {},
+                        "web_slug": {},
+                        "web_slug_sandbox": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "screen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Update a screen draft",
+        "tags": [
+          "Screens"
+        ],
+        "x-required-scope": "experiences.screens:edit"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens/{id}/validate": {
+      "get": {
+        "description": "Render the draft of a screen the way a publish would and return { valid, errors }. Saves nothing. The check samples one non-default language, so a valid result is not exhaustive.\n\n**Required scope:** `experiences.screens:view`",
+        "operationId": "get_management_v1_applications_application_id_screens_id_validate",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "validation": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "validation"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Validate a screen draft",
+        "tags": [
+          "Screens"
+        ],
+        "x-required-scope": "experiences.screens:view"
+      }
+    },
+    "/management/v1/applications/{application_id}/screens/{screen_id}/screen_versions/{id}/restore": {
+      "post": {
+        "description": "Write the content of an earlier screen version as the draft of the screen. Does not publish.\n\n**Required scope:** `experiences.screens:restore`",
+        "operationId": "post_management_v1_applications_application_id_screens_screen_id_screen_versions_id_restore",
+        "parameters": [
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "screen_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Public ID of the resource.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "screen": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "category_tag_ids": {},
+                        "content": {},
+                        "created_at": {},
+                        "draft_content": {},
+                        "id": {},
+                        "is_default": {},
+                        "name": {},
+                        "status": {},
+                        "template_identifier": {},
+                        "updated_at": {},
+                        "vendor_id": {},
+                        "web_enabled": {},
+                        "web_slug": {},
+                        "web_slug_sandbox": {}
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "screen"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        },
+        "summary": "Restore a screen version",
+        "tags": [
+          "Screen Versions"
+        ],
+        "x-required-scope": "experiences.screens:restore"
+      }
+    },
+    "/management/v1/dashboard/composition_live": {
+      "get": {
+        "description": "Subscription composition (by platform/plan/product/state) for an application, or across every application you can access.\n\n**Required scope:** `analytics.dashboards:view`",
+        "operationId": "get_management_v1_dashboard_composition_live",
+        "parameters": [
+          {
+            "description": "Two-element [start_date, end_date] (ISO8601) window.",
+            "in": "query",
+            "name": "date_range",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by store country ISO codes (or \"Unknown\").",
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by platform name.",
+            "in": "query",
+            "name": "platform_names",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "AMAZON",
+                  "ANDROID",
+                  "HUAWEI",
+                  "IOS",
+                  "STRIPE",
+                  "SWG"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M, P1Y).",
+            "in": "query",
+            "name": "period_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by subscription plan public_id.",
+            "in": "query",
+            "name": "plans",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by family-sharing flag (\"true\"/\"false\" strings).",
+            "in": "query",
+            "name": "family_sharing",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by offer type.",
+            "in": "query",
+            "name": "offer_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "NONE",
+                  "FREE_TRIAL",
+                  "INTRO_OFFER",
+                  "PROMOTIONAL_OFFER",
+                  "PROMO_CODE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by promotional offer public_id.",
+            "in": "query",
+            "name": "promotional_offers",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by audience public_id.",
+            "in": "query",
+            "name": "audiences",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by campaign public_id.",
+            "in": "query",
+            "name": "campaigns",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by placement public_id.",
+            "in": "query",
+            "name": "placements",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by screen (paywall) public_id.",
+            "in": "query",
+            "name": "screens",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by A/B test variant public_id.",
+            "in": "query",
+            "name": "ab_test_variants",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Restrict to unique users (\"true\"/\"false\").",
+            "in": "query",
+            "name": "unique_users",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by survey identifier.",
+            "in": "query",
+            "name": "survey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "composition_live": {
+                      "items": {
+                        "additionalProperties": true,
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "composition_live"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/QueryTimeout"
+          }
+        },
+        "summary": "Subscription composition (all apps)",
+        "tags": [
+          "Dashboard"
+        ],
+        "x-required-scope": "analytics.dashboards:view"
+      }
+    },
+    "/management/v1/dashboard/header_live": {
+      "get": {
+        "description": "Live header cards (active-subscriptions statuses, live users, inactive-subscriptions causes) for an application, or across every application you can access.\n\n**Required scope:** `analytics.dashboards:view`",
+        "operationId": "get_management_v1_dashboard_header_live",
+        "parameters": [
+          {
+            "description": "Two-element [start_date, end_date] (ISO8601) window.",
+            "in": "query",
+            "name": "date_range",
+            "required": true,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by store country ISO codes (or \"Unknown\").",
+            "in": "query",
+            "name": "countries",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by platform name.",
+            "in": "query",
+            "name": "platform_names",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "AMAZON",
+                  "ANDROID",
+                  "HUAWEI",
+                  "IOS",
+                  "STRIPE",
+                  "SWG"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M, P1Y).",
+            "in": "query",
+            "name": "period_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by subscription plan public_id.",
+            "in": "query",
+            "name": "plans",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by family-sharing flag (\"true\"/\"false\" strings).",
+            "in": "query",
+            "name": "family_sharing",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by offer type.",
+            "in": "query",
+            "name": "offer_types",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "NONE",
+                  "FREE_TRIAL",
+                  "INTRO_OFFER",
+                  "PROMOTIONAL_OFFER",
+                  "PROMO_CODE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by promotional offer public_id.",
+            "in": "query",
+            "name": "promotional_offers",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by audience public_id.",
+            "in": "query",
+            "name": "audiences",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by campaign public_id.",
+            "in": "query",
+            "name": "campaigns",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by placement public_id.",
+            "in": "query",
+            "name": "placements",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by screen (paywall) public_id.",
+            "in": "query",
+            "name": "screens",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Filter by A/B test variant public_id.",
+            "in": "query",
+            "name": "ab_test_variants",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Restrict to unique users (\"true\"/\"false\").",
+            "in": "query",
+            "name": "unique_users",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by survey identifier.",
+            "in": "query",
+            "name": "survey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Restrict to one header card (perf optimization); omit to receive all cards. active_subscriptions_statuses = active subscriptions split by status; active_subscribers = live users (the most expensive card); inactive_subscriptions_causes = inactive subscriptions split by cause.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active_subscriptions_statuses",
+                "active_subscribers",
+                "inactive_subscriptions_causes"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Field selection for token economy: an explicit list of field names to include in the response, or [\"*\"] for every field. Omit for this endpoint's own default field set.",
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "header_live": {
+                      "items": {
+                        "additionalProperties": true,
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "header_live"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "504": {
+            "$ref": "#/components/responses/QueryTimeout"
+          }
+        },
+        "summary": "Live subscription and user status (all apps)",
+        "tags": [
+          "Dashboard"
+        ],
+        "x-required-scope": "analytics.dashboards:view"
+      }
+    }
+  }
+}

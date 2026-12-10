@@ -35,6 +35,7 @@ Commands:
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
   applications|apps              Management API: applications
+  apple-catalog                  Management API: apple-catalog
   audiences                      Management API: audiences
   campaigns                      Management API: campaigns
   category-tags                  Management API: category-tags
@@ -45,6 +46,7 @@ Commands:
   flows                          Management API: flows
   web-activations                Management API: web-activations
   fonts                          Management API: fonts
+  google-catalog                 Management API: google-catalog
   placements                     Management API: placements
   plans                          Management API: plans
   distributions                  Management API: distributions
@@ -146,7 +148,7 @@ Options:
                                 or repeated
   -h, --help                    display help for command
 
-Per-dimension conversion + revenue stats for the variants of one AB test. Without ab_test_variant_id (MCP only), returns every variant in one call under `variants`, in position order: prefer this to compare variants. With it, returns one variant.
+Per-dimension conversion + revenue stats for the variants of one AB test. Without ab_test_variant_id (MCP only), returns every variant in one call under `variants`, in position order. With it, returns one variant.
 
 Required scope: experimentation.ab_tests:view
 Request:
@@ -712,6 +714,139 @@ Examples:
   purchasely api PATCH /applications/app_xxx/placements/plc_xxx --data @placement.json --env prod --dry-run
 ```
 
+## apple-catalog
+
+Management API: apple-catalog
+
+### `purchasely apple-catalog`
+
+```text
+Usage: purchasely apple-catalog [options] [command]
+
+Management API: apple-catalog
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  in-app-purchases [options]     List Apple in-app purchases
+  subscription-groups [options]  List Apple subscription groups
+  subscriptions [options]        List Apple subscriptions
+  help [command]                 display help for command
+```
+
+### `purchasely apple-catalog in-app-purchases`
+
+```text
+Usage: purchasely apple-catalog in-app-purchases [options]
+
+List Apple in-app purchases
+
+Options:
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
+  --env <env>              prod or staging. Mandatory for writes
+  --dry-run                print the request without sending it
+  --yes                    accept the confirmation prompt of a risky change
+  --reason <text>          why you run this command (sent in the User-Agent)
+  --rate <n>               requests per second, lower than the default
+  --i-asked-backend        allow a rate above the hard cap
+  --out <file>             write the JSON output to a file, or - for stdout
+  --app <app_id>           application public id (required)
+  --cursor <value>         Opaque next_cursor from the previous page; valid with the same other
+                           arguments. Absent for the first page. [string]
+  --limit <value>          Maximum items per Apple page (1, 200, default 100). meta.next_cursor
+                           names the next page while meta.has_more is true. [integer]
+  --purchase-type <value>  Optional Apple type: CONSUMABLE, NON_CONSUMABLE or
+                           NON_RENEWING_SUBSCRIPTION. Without it, the list covers all three.
+                           Non-renewing duration is not supplied by Apple. [string]
+  -h, --help               display help for command
+
+List Apple consumables, non-consumables and non-renewing subscriptions for the configured iOS app. Optional purchase_type filter. Reads App Store Connect, not Purchasely plans. Requires an App Store Connect API key, not just the StoreKit 2 key. Does not include prices, localizations or offers.
+
+Required scope: setup.apple_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/apple_catalog/in_app_purchases
+
+Example:
+  purchasely apple-catalog in-app-purchases --app app_xxx
+```
+
+### `purchasely apple-catalog subscription-groups`
+
+```text
+Usage: purchasely apple-catalog subscription-groups [options]
+
+List Apple subscription groups
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (required)
+  --cursor <value>   Opaque next_cursor from the previous page; valid with the same other arguments.
+                     Absent for the first page. [string]
+  --limit <value>    Maximum items per Apple page (1, 200, default 100). meta.next_cursor names the
+                     next page while meta.has_more is true. [integer]
+  -h, --help         display help for command
+
+List Apple subscription groups for the configured iOS app. A group's apple_id is the subscription_group_id of its Apple subscriptions. Requires an App Store Connect API key. This lists Apple groups, not Purchasely products.
+
+Required scope: setup.apple_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/apple_catalog/subscription_groups
+
+Example:
+  purchasely apple-catalog subscription-groups --app app_xxx
+```
+
+### `purchasely apple-catalog subscriptions`
+
+```text
+Usage: purchasely apple-catalog subscriptions [options]
+
+List Apple subscriptions
+
+Options:
+  --output <format>                json or table. Default: table in a terminal, json when piped,
+                                   with --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID,
+                                   GEMINI_CLI, CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                      prod or staging. Mandatory for writes
+  --dry-run                        print the request without sending it
+  --yes                            accept the confirmation prompt of a risky change
+  --reason <text>                  why you run this command (sent in the User-Agent)
+  --rate <n>                       requests per second, lower than the default
+  --i-asked-backend                allow a rate above the hard cap
+  --out <file>                     write the JSON output to a file, or - for stdout
+  --app <app_id>                   application public id (required)
+  --cursor <value>                 Opaque next_cursor from the previous page; valid with the same
+                                   other arguments. Absent for the first page. [string]
+  --limit <value>                  Maximum items per Apple page (1, 200, default 100).
+                                   meta.next_cursor names the next page while meta.has_more is true.
+                                   [integer]
+  --subscription-group-id <value>  Optional Apple numeric subscription group ID (apple_id) of this
+                                   application's Apple catalog. Without it, the list covers every
+                                   group. [string]
+  -h, --help                       display help for command
+
+List Apple auto-renewing subscriptions of the configured iOS app: every subscription group in one call, or one group when subscription_group_id is given. Each record carries its subscription_group_id, SKU, state, period and group level; suggested_purchasely_level negates the Apple rank, matching the existing SKU lookup. The level mapping is a suggestion, not a check. Does not include prices, localizations or offers.
+
+Required scope: setup.apple_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/apple_catalog/subscriptions
+
+Example:
+  purchasely apple-catalog subscriptions --app app_xxx
+```
+
 ## applications
 
 Management API: applications
@@ -731,6 +866,7 @@ Commands:
   get [options]                    Get an application
   update [options]                 Update an application
   colors-palette [options]         Get an application's colors palette
+  setup-status [options]           Get an application's setup status
   update-colors-palette [options]  Replace an application's colors palette
   use [options] [app_id]           Save the default app of an env, used by every read without --app
   help [command]                   display help for command
@@ -840,6 +976,37 @@ Example:
   purchasely applications list
 ```
 
+### `purchasely applications setup-status`
+
+```text
+Usage: purchasely applications setup-status [options]
+
+Get an application's setup status
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (required)
+  -h, --help         display help for command
+
+Check what stops an application from selling. Each check is `ok`, `warning` or `missing`; `ready` is true when no check is `missing`. It covers stores, store keys, products, plans, store product ids, stored prices, screens and the screen a placement shows. Prices come from what is already loaded and do not block.
+
+Required scope: setup.apps:view
+Request:
+  GET /management/v1/applications/{application_id}/setup_status
+
+Example:
+  purchasely applications setup-status --app app_xxx
+```
+
 ### `purchasely applications update`
 
 ```text
@@ -867,7 +1034,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Update an application's settings and/or platform credentials.
+Update an application's settings. Configure store credentials on the corresponding platform.
 
 Required scope: setup.apps:edit
 Request:
@@ -879,7 +1046,7 @@ Body (required): --data '<json>' or --data @file.json or --data -
   client_webhook_url (string) URL Purchasely calls for client webhook notifications.
   default_dashboard_currency (string) Default currency for console dashboards (ISO 4217, e.g. EUR).
   default_integration_currency (string) Default currency used for SDK/API integration values (ISO 4217, e.g. EUR).
-  default_screen_id (string) Public ID of the screen (pres_…) to use as this app's default.
+  default_screen_id (string) Public ID of the screen (pres_…) that is this app's default.
   icon_url (string) URL of the app's icon.
   name (string) Display name shown in console.
 
@@ -1017,6 +1184,7 @@ Commands:
   list [options]     List audiences
   create [options]   Create an audience
   update [options]   Update an audience
+  delete [options]   Delete an audience
   discard [options]  Discard an audience
   help [command]     display help for command
 ```
@@ -1064,6 +1232,52 @@ Body (required): --data '<json>' or --data @file.json or --data -
 
 Example:
   purchasely audiences create --app app_xxx --data @body.json --env prod
+```
+
+### `purchasely audiences delete`
+
+```text
+Usage: purchasely audiences delete [options]
+
+Delete an audience
+
+Options:
+  --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
+                           or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                           or CI. Use --output json to force json
+  --env <env>              prod or staging. Mandatory for writes
+  --dry-run                print the request without sending it
+  --yes                    accept the confirmation prompt of a risky change
+  --reason <text>          why you run this command (sent in the User-Agent)
+  --rate <n>               requests per second, lower than the default
+  --i-asked-backend        allow a rate above the hard cap
+  --out <file>             write the JSON output to a file, or - for stdout
+  --app <app_id>           application public id (required)
+  --id <value>             Public ID of the resource. [string, required]
+  --only-if-unused         Safe cleanup: when true, any incoming reference refuses the deletion and
+                           no association is removed. Defaults to false. [boolean]
+  --fields <a,b>           Field selection for token economy: an explicit list of field names to
+                           include in the response, or ["*"] for every field. Omit for this
+                           endpoint's own default field set. [array of string] comma separated or
+                           repeated
+  --confirm-token <token>  token from a CONFIRMATION_REQUIRED response
+  --plan <file>            record the write in this plan file, send nothing. A person reads it, then
+                           runs `apply <file>`
+  -h, --help               display help for command
+
+Delete an audience. Requires confirm_token, from a first request, when live placements, screens or flows still reference the audience.
+
+Required scope: targeting.audiences:delete
+Request:
+  DELETE /management/v1/applications/{application_id}/audiences/{id}
+
+A write needs --env prod or --env staging. Run it with --dry-run first.
+
+Confirmation flow: a risky change first returns the impact and a confirm_token (query).
+  Add --yes to confirm at once, answer the prompt, or resend with --confirm-token <token>.
+
+Example:
+  purchasely audiences delete --app app_xxx --id <id> --env prod
 ```
 
 ### `purchasely audiences discard`
@@ -1319,7 +1533,7 @@ Commands:
   positions [options]    Reorder running campaigns
   get [options]          Get a campaign
   update [options]       Update a campaign
-  delete [options]       Discard a campaign
+  delete [options]       Delete a campaign
   help [command]         display help for command
 ```
 
@@ -1359,11 +1573,11 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  category_tag_ids (array of string) Category tag public IDs (cat_…) to associate. Omit to leave existing category tags untouched.
+  category_tag_ids (array of string) Category tag public IDs (cat_…) to associate. Absent: the existing category tags stay.
   config (object) Campaign configuration. Drafts may be incomplete. Launching requires what, who and when; when must include frequency_cap, impression_cap and exposure_window. Reference persisted IDs, not vendor IDs.
   ends_at (string) ISO8601 end datetime.
   name (string, required) Display name shown in console.
-  placement_ids (array of string) Placement public IDs (plac_…) this campaign targets. For Management/MCP drafts, saves the selection for the console editor; delivery starts only when running. Pass IDs returned by placements_create/list. Omit to leave existing placements untouched; [] clears them.
+  placement_ids (array of string) Placement public IDs (plac_…) this campaign targets. For Management/MCP drafts, saves the selection for the console editor; delivery starts only when running. Absent: the existing placements stay; [] clears them.
   starts_at (string) ISO8601 start datetime. Required by the model when status is running.
   status (enum: draft|running, required) Create a draft or running campaign. A deactivated campaign cannot be created.
   vendor_id (string, required) Stable machine identifier used in SDK calls.
@@ -1377,7 +1591,7 @@ Example:
 ```text
 Usage: purchasely campaigns delete [options]
 
-Discard a campaign
+Delete a campaign
 
 Options:
   --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
@@ -1401,7 +1615,7 @@ Options:
                            runs `apply <file>`
   -h, --help               display help for command
 
-Discard (soft-delete) a campaign. REST-only, requires confirmation.
+Delete a campaign. REST-only, requires confirmation.
 
 Required scope: targeting.campaigns:delete
 Request:
@@ -1515,6 +1729,8 @@ Options:
                             [string]
   --category-tag-ids <a,b>  Filter by category tag public IDs. [array of string] comma separated or
                             repeated
+  --include <a,b>           Optional fields to include. ["stats"] with an application ID adds
+                            conversion metrics. [array of enum: stats] comma separated or repeated
   --fields <a,b>            Field selection for token economy: an explicit list of field names to
                             include in the response, or ["*"] for every field. Omit for this
                             endpoint's own default field set. [array of string] comma separated or
@@ -1523,7 +1739,7 @@ Options:
   --per-page <value>        Results per page. Defaults to 25, capped at 100. [integer]
   -h, --help                display help for command
 
-List campaigns for an application.
+List campaigns. Request stats to add conversion metrics to each campaign on the current page.
 
 Required scope: targeting.campaigns:view
 Request:
@@ -1619,11 +1835,11 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  category_tag_ids (array of string) Category tag public IDs (cat_…) to associate. Omit to leave existing category tags untouched.
+  category_tag_ids (array of string) Category tag public IDs (cat_…) to associate. Absent: the existing category tags stay.
   config (object) Campaign configuration. Drafts may be incomplete. Launching requires what, who and when; when must include frequency_cap, impression_cap and exposure_window. Reference persisted IDs, not vendor IDs.
   ends_at (string) ISO8601 end datetime.
   name (string, required) Display name shown in console.
-  placement_ids (array of string) Placement public IDs (plac_…) this campaign targets. For Management/MCP drafts, saves the selection for the console editor; delivery starts only when running. Pass IDs returned by placements_create/list. Omit to leave existing placements untouched; [] clears them.
+  placement_ids (array of string) Placement public IDs (plac_…) this campaign targets. For Management/MCP drafts, saves the selection for the console editor; delivery starts only when running. Absent: the existing placements stay; [] clears them.
   starts_at (string) ISO8601 start datetime. Required by the model when status is running.
   status (enum: draft|running|deactivated, required) draft, running, or deactivated.
   vendor_id (string, required) Stable machine identifier used in SDK calls.
@@ -1862,7 +2078,7 @@ Options:
 
 List active, actionable client integration errors for an application (or across every application you can access).
 
-Required scope: lookups.client_errors:view
+Required scope: setup.client_errors:view
 Request:
   GET /management/v1/applications/{application_id}/client_errors  (with --app)
   GET /management/v1/client_errors  (without --app)
@@ -1900,7 +2116,7 @@ Options:
 
 Bulk-update client errors (mark read/unread, or resolved). Scoped to the applications you can access.
 
-Required scope: lookups.client_errors:edit
+Required scope: setup.client_errors:edit
 Request:
   PUT /management/v1/applications/{application_id}/client_errors/update_collection
 
@@ -1987,7 +2203,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Declare a custom event property on an application. It is available to every custom event of the app. data_type must be one of: int, bool, float, string, date, array_of_strings.
+Declare a custom event property on an application. It is available to every custom event of the app. data_type is one of: int, bool, float, string, date, array_of_strings.
 
 Required scope: setup.custom_events:create
 Request:
@@ -2149,7 +2365,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Update a custom event property (partial, omitted fields are left untouched). data_type must be one of: int, bool, float, string, date, array_of_strings.
+Update a custom event property (partial, omitted fields are left untouched). data_type is one of: int, bool, float, string, date, array_of_strings.
 
 Required scope: setup.custom_events:edit
 Request:
@@ -2227,7 +2443,7 @@ Body (required): --data '<json>' or --data @file.json or --data -
   active (boolean) Whether the event is active.
   category_tag_ids (array of string) Category tag public IDs (cat_…) to associate with this event.
   color (string) Display color (hex) shown in console.
-  custom_event_properties (array of object) Properties this event carries, fully replaces the existing set. Each entry is either { id } (an existing property public_id of the application) or { name, data_type, position? } (links the application's property with that name, or declares it; data_type is required and must match). A property is shared by every event of the application: it is renamed, retyped or deleted through the custom event properties endpoints. data_type must be one of: int, bool, float, string, date, array_of_strings.
+  custom_event_properties (array of object) Properties this event carries, fully replaces the existing set. Each entry is either { id } (an existing property public_id of the application) or { name, data_type, position? } (links the application's property with that name, or declares it; data_type is required and matches the existing property). A property is shared by every event of the application: it is renamed, retyped or deleted through the custom event properties endpoints. data_type is one of: int, bool, float, string, date, array_of_strings.
   name (string, required) Display name shown in console.
   tracked (boolean) Whether the event is tracked.
   vendor_id (string, required) Stable machine identifier used in SDK calls (unique within the app).
@@ -2349,7 +2565,7 @@ Body (required): --data '<json>' or --data @file.json or --data -
   active (boolean) Whether the event is active.
   category_tag_ids (array of string) Category tag public IDs (cat_…) to associate with this event, fully replaces the existing set.
   color (string) Display color (hex) shown in console.
-  custom_event_properties (array of object) Properties this event carries, fully replaces the existing set. Each entry is either { id } (an existing property public_id of the application) or { name, data_type, position? } (links the application's property with that name, or declares it; data_type is required and must match). A property is shared by every event of the application: it is renamed, retyped or deleted through the custom event properties endpoints. data_type must be one of: int, bool, float, string, date, array_of_strings.
+  custom_event_properties (array of object) Properties this event carries, fully replaces the existing set. Each entry is either { id } (an existing property public_id of the application) or { name, data_type, position? } (links the application's property with that name, or declares it; data_type is required and matches the existing property). A property is shared by every event of the application: it is renamed, retyped or deleted through the custom event properties endpoints. data_type is one of: int, bool, float, string, date, array_of_strings.
   name (string) Display name shown in console.
   tracked (boolean) Whether the event is tracked.
   vendor_id (string) Stable machine identifier used in SDK calls (unique within the app).
@@ -2407,7 +2623,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Create a custom property (user-attribute schema definition) on an application. data_type must be one of: bool, date, float, int, array_string, string, version.
+Create a custom property (user-attribute schema definition) on an application. data_type is one of: bool, date, float, int, array_string, string, version.
 
 Required scope: setup.user_attributes:create
 Request:
@@ -2416,10 +2632,11 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  category (string) Use Insight Attributes for survey answer storage. Other values are ignored, matching the console.
+  category (string) Insight Attributes stores survey answers. Other values are ignored, matching the console.
   data_type (string, required) One of: bool, date, float, int, array_string, string, version.
-  key (string, required) SDK key used to set this property's value. Alphanumeric, must not start with a digit.
+  key (string, required) SDK key used to set this property's value. Alphanumeric, not starting with a digit.
   name (string, required) Display name shown in console.
+  source (string) Who sets the value: sdk (the app, default) or server (the client server, through the server user attributes API). Needs the server user attributes feature, else ignored.
 
 Example:
   purchasely custom-properties create --app app_xxx --data @body.json --env prod
@@ -2479,6 +2696,8 @@ Options:
   --i-asked-backend   allow a rate above the hard cap
   --out <file>        write the JSON output to a file, or - for stdout
   --app <app_id>      application public id (optional: omit for the saved or first app)
+  --source <value>    Filter by source: sdk or server. Builtin properties are sdk. Needs the server
+                      user attributes feature, else ignored. [string]
   --fields <a,b>      Field selection for token economy: an explicit list of field names to include
                       in the response, or ["*"] for every field. Omit for this endpoint's own
                       default field set. [array of string] comma separated or repeated
@@ -2525,7 +2744,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Update a custom property (partial, omitted fields are left untouched). data_type must be one of: bool, date, float, int, array_string, string, version. Builtin properties cannot be updated.
+Update a custom property (partial, omitted fields are left untouched). data_type is one of: bool, date, float, int, array_string, string, version. Builtin properties cannot be updated.
 
 Required scope: setup.user_attributes:edit
 Request:
@@ -2535,8 +2754,9 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   data_type (string) One of: bool, date, float, int, array_string, string, version.
-  key (string) SDK key used to set this property's value. Alphanumeric, must not start with a digit.
+  key (string) SDK key used to set this property's value. Alphanumeric, not starting with a digit.
   name (string) Display name shown in console.
+  source (string) Who sets the value: sdk (the app, default) or server (the client server, through the server user attributes API). Needs the server user attributes feature, else ignored.
 
 Example:
   purchasely custom-properties update --app app_xxx --id <id> --data @body.json --env prod
@@ -2575,17 +2795,17 @@ Commands:
   summary [options]                      Analytics dashboard of an app: MRR, subscriptions, viewers,
                                          conversions with trend charts
   composition-live [options]             Subscription composition
-  events [options]                       Event counts by period
+  events [options]                       Server-side event counts by period
   flow-paths [options]                   Flow paths funnel
-  funnel [options]                       Conversion funnel
+  funnel [options]                       Subscription funnel by start cohort
   header-live [options]                  Live subscription and user status
   header-today [options]                 Today's key figures
   mrr-evolution-live [options]           MRR evolution
   one-time-purchases-revenues [options]  One-time purchase revenue by period
-  one-time-purchases-stats [options]     One-time purchase sales and refunds
+  one-time-purchases-stats [options]     One-time purchase counts and refunds
   subscriptions-revenues [options]       Subscription revenue by period
-  subscriptions-stats [options]          Subscription counts, churn and refunds
-  trials-live [options]                  Trials and intro offers
+  subscriptions-stats [options]          Subscription refunds by start cohort
+  trials-live [options]                  Free trial and intro offer cohorts
   conversion [options]                   Paywall conversion
   mau-reports [options]                  Monthly active users
   paid-subscription-movements [options]  Paid subscription movements
@@ -2695,9 +2915,10 @@ Options:
   --date-range <a,b>                   Two-element [start_date, end_date] window of ISO8601 dates
                                        (YYYY-MM-DD); both ends inclusive (the end date's events are
                                        counted). Every time-series tool in this namespace needs it.
+                                       REST form: date_range[]=2026-10-01&date_range[]=2026-10-25.
                                        [array of string, required] comma separated or repeated
-  --periodicity <value>                Bucket granularity. Defaults to MONTH. Use DAY for ranges up
-                                       to ~60 days, WEEK up to ~6 months, MONTH beyond. Each row's
+  --periodicity <value>                Bucket granularity. Defaults to MONTH. DAY suits ranges up to
+                                       ~60 days, WEEK up to ~6 months, MONTH beyond. Each row's
                                        `period` is the bucket's start date. [enum:
                                        DAY|WEEK|MONTH|YEAR]
   --countries <a,b>                    Filter by store country ISO codes. [array of string] comma
@@ -2718,10 +2939,8 @@ Options:
   --offer-types <a,b>                  Filter by offer type. [array of enum:
                                        NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE]
                                        comma separated or repeated
-  --unique-users <value>               Restrict to unique users ("true"/"false"). [string]
-  --survey <value>                     Filter by survey identifier. [string]
   --primary-metric-group-by <value>    Split the paywall views / unique viewers (primary metric) by
-                                       one dimension. Omit for a single, ungrouped series. Values
+                                       one dimension. Without it, a single, ungrouped series. Values
                                        beyond the 10 largest groups are collapsed into one "Other"
                                        row. platform = store platform (ios, android, …); screen =
                                        paywall screen the subscription was purchased from; placement
@@ -2730,11 +2949,11 @@ Options:
                                        store country (ISO code). [enum:
                                        platform|screen|placement|audience|ab_test_variant|country]
   --secondary-metric-group-by <value>  Split the purchases / conversions (secondary metric) by one
-                                       dimension. Omit for a single, ungrouped series. Values beyond
-                                       the 10 largest groups are collapsed into one "Other" row.
-                                       platform = store platform (ios, android, …); screen = paywall
-                                       screen the subscription was purchased from; placement =
-                                       placement the paywall was shown at; audience = audience the
+                                       dimension. Without it, a single, ungrouped series. Values
+                                       beyond the 10 largest groups are collapsed into one "Other"
+                                       row. platform = store platform (ios, android, …); screen =
+                                       paywall screen the subscription was purchased from; placement
+                                       = placement the paywall was shown at; audience = audience the
                                        user matched; plan = subscription plan; ab_test_variant = A/B
                                        test variant; country = store country (ISO code). [enum:
                                        platform|screen|placement|audience|plan|ab_test_variant|country]
@@ -2779,58 +2998,61 @@ Example:
 ```text
 Usage: purchasely dashboard events [options]
 
-Event counts by period
+Server-side event counts by period
 
 Options:
-  --output <format>           json or table. Default: table in a terminal, json when piped, with
-                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
-                              CURSOR_AGENT) or CI. Use --output json to force json
-  --env <env>                 prod or staging. Mandatory for writes
-  --dry-run                   print the request without sending it
-  --yes                       accept the confirmation prompt of a risky change
-  --reason <text>             why you run this command (sent in the User-Agent)
-  --rate <n>                  requests per second, lower than the default
-  --i-asked-backend           allow a rate above the hard cap
-  --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
-  --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
-                              DAY|WEEK|MONTH|YEAR]
-  --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
-                              comma separated or repeated
-  --platform-names <a,b>      Filter by platform name. [array of enum:
-                              AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
-  --period-types <a,b>        Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
-                              P1Y). [array of string] comma separated or repeated
-  --plans <a,b>               Filter by subscription plan public_id. [array of string] comma
-                              separated or repeated
-  --family-sharing <a,b>      Filter by family-sharing flag ("true"/"false" strings). [array of
-                              string] comma separated or repeated
-  --offer-types <a,b>         Filter by offer type. [array of enum:
-                              NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
-                              separated or repeated
-  --promotional-offers <a,b>  Filter by promotional offer public_id. [array of string] comma
-                              separated or repeated
-  --audiences <a,b>           Filter by audience public_id. [array of string] comma separated or
-                              repeated
-  --campaigns <a,b>           Filter by campaign public_id. [array of string] comma separated or
-                              repeated
-  --placements <a,b>          Filter by placement public_id. [array of string] comma separated or
-                              repeated
-  --screens <a,b>             Filter by screen (paywall) public_id. [array of string] comma
-                              separated or repeated
-  --ab-test-variants <a,b>    Filter by A/B test variant public_id. [array of string] comma
-                              separated or repeated
-  --unique-users <value>      Restrict to unique users ("true"/"false"). [string]
-  --survey <value>            Filter by survey identifier. [string]
-  --fields <a,b>              Field selection for token economy: an explicit list of field names to
-                              include in the response, or ["*"] for every field. Omit for this
-                              endpoint's own default field set. [array of string] comma separated or
-                              repeated
-  -h, --help                  display help for command
+  --output <format>         json or table. Default: table in a terminal, json when piped, with
+                            --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                            CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>               prod or staging. Mandatory for writes
+  --dry-run                 print the request without sending it
+  --yes                     accept the confirmation prompt of a risky change
+  --reason <text>           why you run this command (sent in the User-Agent)
+  --rate <n>                requests per second, lower than the default
+  --i-asked-backend         allow a rate above the hard cap
+  --out <file>              write the JSON output to a file, or - for stdout
+  --app <app_id>            application public id (optional: omit for the saved or first app)
+  --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
+                            both ends inclusive (the end date's events are counted). REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
+                            DAY|WEEK|MONTH|YEAR]
+  --countries <a,b>         Filter by store country ISO codes (or "Unknown"). [array of string]
+                            comma separated or repeated
+  --platform-names <a,b>    Filter by platform name. [array of enum:
+                            AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
+  --period-types <a,b>      Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
+                            P1Y). [array of string] comma separated or repeated
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --audiences <a,b>         Filter by audience public_id. [array of string] comma separated or
+                            repeated
+  --campaigns <a,b>         Filter by campaign public_id. [array of string] comma separated or
+                            repeated
+  --placements <a,b>        Filter by placement public_id. [array of string] comma separated or
+                            repeated
+  --screens <a,b>           Filter by screen (paywall) public_id. [array of string] comma separated
+                            or repeated
+  --ab-test-variants <a,b>  Filter by A/B test variant public_id. [array of string] comma separated
+                            or repeated
+  --fields <a,b>            Field selection for token economy: an explicit list of field names to
+                            include in the response, or ["*"] for every field. Omit for this
+                            endpoint's own default field set. [array of string] comma separated or
+                            repeated
+  -h, --help                display help for command
 
-Event counts per day for an application, or across every application you can access.
+Server-side events recorded by Purchasely, counted per period and per event type: the raw layer under every other chart, with the webhook event names.
+
+- Returns `{data: {"<period>": {period, Activate: n, SubscriptionStarted: n, SubscriptionRenewed: n, TransactionProcessed: n, ...}}}`: one object per period, one key per event type that occurred, names in CamelCase (`SUBSCRIPTION_STARTED` → `SubscriptionStarted`). Every event type is returned, there is no event selection.
+- Definition: one count per backend event, dated on the day Purchasely created it. No deduplication and no lifecycle logic: a renewal counts one `SubscriptionRenewed`, one `TransactionProcessed` and one `Activate` the same day. `Activate` / `Deactivate` are entitlement events (access granted or removed) and fire on every receipt; the others are lifecycle events.
+- Counted: production events, one-time purchase events included, every listed event type included (`RetentionMessageRequested`, `InstallmentPaid`, `RenewalDisabled`, `SubscriptionDeferred`, ...). Not counted: sandbox, SDK events, future-dated events, and the events of subscriptions received through Family Sharing (family members' subscriptions; the purchaser's own is counted), so `FamilySharedRevoked` is 0 here.
+- Unit: count of events. A flow: summable across periods, not comparable to subscription counts (the activation and paid-movement counts dedup per subscription and apply rules).
+- Filters applied: platform_names, plans, period_types, countries (store country), audiences, placements, screens, campaigns, ab_test_variants. The table has no offer type, promotional offer or family-sharing column, so those filters are not offered. Omitting `application_id` blends every app you can access.
+- Not covered here: activations, movements, retention, revenue, each in its own chart. This chart audits volumes (billing retries, grace periods, refunds, pauses) and reconciles with webhooks.
+- Store specifics: pause events are Google Play only; `InstallmentPaid` / `InstallmentRefunded` are App Store monthly-commitment plans only.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/subscription-events
+- Recommended periodicity: DAY for ranges up to ~60 days, WEEK up to ~6 months, MONTH beyond.
 
 Required scope: analytics.dashboards:view
 Request:
@@ -2860,8 +3082,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (required)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
                               comma separated or repeated
   --platform-names <a,b>      Filter by platform name. [array of enum:
@@ -2911,7 +3135,7 @@ Example:
 ```text
 Usage: purchasely dashboard funnel [options]
 
-Conversion funnel
+Subscription funnel by start cohort
 
 Options:
   --output <format>           json or table. Default: table in a terminal, json when piped, with
@@ -2925,8 +3149,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
                               comma separated or repeated
   --platform-names <a,b>      Filter by platform name. [array of enum:
@@ -2965,7 +3191,17 @@ Options:
                               repeated
   -h, --help                  display help for command
 
-Conversion funnel (views -> purchases) for an application, or across every application you can access.
+Subscription funnel for the subscriptions that **started** in the date range, grouped by one `dimension` (platform, country, plan, placement, screen). Distinct subscriptions per step; the console draws it as a Sankey diagram with a table.
+
+- Returns `{data: [{name, results: {subscription_started_count, trial_started_count, trial_converted_count, trial_not_converted_count, first_renewals_count, subscription_terminated_count}}]}`: one entry per dimension value. No periods: one funnel for the whole range.
+- Cohort: subscriptions whose original purchase date falls in `date_range` (both ends inclusive). Their later events count whatever their date, so a recent cohort shows few conversions and renewals yet, and a past cohort keeps moving.
+- Steps: `subscription_started_count` = started (or reactivated) directly at full price, without offer. `trial_started_count` = started with an offer of any kind: free trial, intro offer, promo code, promotional offer (the console labels it "Trial started"). `trial_converted_count` / `trial_not_converted_count` = those offers converted to paid, or ended without converting (the rest are still running). `first_renewals_count` = subscriptions with at least one renewal following a full-price period, converted offers included. `subscription_terminated_count` = full-price direct starts that ended without ever renewing; a converted offer that churns later is not counted here.
+- Reactivations: a lapsed subscriber who comes back on the same subscription counts as a start in the cohort of the original purchase date, not of the comeback.
+- Not counted: sandbox, subscriptions received through Family Sharing (the purchaser's own is counted), one-time purchases. Data exists since 2024 (the start date varies per app); older cohorts are partial.
+- Dimension values: `screen`, `placement` and `plan` are the ones attached to the subscription at purchase ("Unknown" when none); `country` = store country ("Unknown" = blank); `platform` in upper case (IOS, ANDROID, ...).
+- Filters applied: platform_names, plans, period_types (through the plan distributions), countries (store country). Declared but NOT applied: screens, placements, audiences, campaigns, ab_test_variants, offer_types, family_sharing, promotional_offers. Omitting `application_id` blends every app you can access.
+- Use other charts for paywall conversion, activation counts, and raw event volumes.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/funnel
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3066,8 +3302,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
                               comma separated or repeated
   --platform-names <a,b>      Filter by platform name. [array of enum:
@@ -3120,29 +3358,34 @@ Usage: purchasely dashboard mau-reports [options]
 Monthly active users
 
 Options:
-  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
-                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
-                     Use --output json to force json
-  --env <env>        prod or staging. Mandatory for writes
-  --dry-run          print the request without sending it
-  --yes              accept the confirmation prompt of a risky change
-  --reason <text>    why you run this command (sent in the User-Agent)
-  --rate <n>         requests per second, lower than the default
-  --i-asked-backend  allow a rate above the hard cap
-  --out <file>       write the JSON output to a file, or - for stdout
-  --app <app_id>     application public id (optional: omit for the saved or first app)
-  --fields <a,b>     Field selection for token economy: an explicit list of field names to include
-                     in the response, or ["*"] for every field. Omit for this endpoint's own default
-                     field set. [array of string] comma separated or repeated
-  -h, --help         display help for command
+  --output <format>   json or table. Default: table in a terminal, json when piped, with --out, or
+                      under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                      Use --output json to force json
+  --env <env>         prod or staging. Mandatory for writes
+  --dry-run           print the request without sending it
+  --yes               accept the confirmation prompt of a risky change
+  --reason <text>     why you run this command (sent in the User-Agent)
+  --rate <n>          requests per second, lower than the default
+  --i-asked-backend   allow a rate above the hard cap
+  --out <file>        write the JSON output to a file, or - for stdout
+  --app <app_id>      application public id (optional: omit for the saved or first app)
+  --date-range <a,b>  Optional two-element [start_date, end_date] window of ISO8601 dates
+                      (YYYY-MM-DD); both ends inclusive. Defaults to the last 12 months. Data starts
+                      on 2025-06-01. REST form: date_range[]=2026-10-01&date_range[]=2026-10-25.
+                      [array of string] comma separated or repeated
+  --fields <a,b>      Field selection for token economy: an explicit list of field names to include
+                      in the response, or ["*"] for every field. Omit for this endpoint's own
+                      default field set. [array of string] comma separated or repeated
+  -h, --help          display help for command
 
-Monthly active users: app starts and distinct users who started the app, per calendar month, over the rolling 12 months ending today.
+Monthly active users: app starts and distinct users who started the app, per calendar month, over the rolling 12 months ending today, or over `date_range` when you give one.
 
-- Always monthly: takes no `date_range`, `periodicity` or filter.
+- Monthly only: takes no `periodicity` or other filter.
+- `date_range` is optional and starts no earlier than 2025-06-01, the first day with data. Without it, the window is the last 12 months.
 - For one application, returns `{data: {app_starts: [{period: "YYYY-MM", value}], unique_users: [{period, value}]}}`.
-- Without `application_id`, returns `{data: {applications: [{mobile_application_id, mobile_application_name, client_name, chart_data: {app_starts, unique_users}}]}}`, with one entry per application you can access. Values are never summed across applications.
+- Without `application_id`, returns `{data: {applications: [{mobile_application_id, mobile_application_name, client_name, chart_data: {app_starts, unique_users}}]}}`, with one entry per application you can access. Values are not summed across applications.
 - Unit: count of app starts, or of unique users, per month.
-- `unique_users` is a per-month distinct count: do not sum it across months.
+- `unique_users` is a per-month distinct count: a sum across months counts a user once per month.
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3172,8 +3415,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
                               DAY|WEEK|MONTH|YEAR]
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -3193,8 +3438,6 @@ Options:
                               separated or repeated
   --audiences <a,b>           Filter by audience public_id. [array of string] comma separated or
                               repeated
-  --campaigns <a,b>           Filter by campaign public_id. [array of string] comma separated or
-                              repeated
   --placements <a,b>          Filter by placement public_id. [array of string] comma separated or
                               repeated
   --screens <a,b>             Filter by screen (paywall) public_id. [array of string] comma
@@ -3209,7 +3452,16 @@ Options:
                               repeated
   -h, --help                  display help for command
 
-Live MRR evolution (by day and by month) for an application, or across every application you can access.
+MRR: monthly recurring revenue as a snapshot on each date, in the app's dashboard currency.
+
+- Returns `{data: {mrr: {values: {by_day: [...], by_month: [...]}, variations: []}}}`. `by_day`: one `{period, value}` per period boundary of `date_range` (the first day of each month in MONTH periodicity, each Monday in WEEK). `by_month`: four snapshots tagged in `date_kinds`: `selected_date` (the range end date, capped at today) and `one_month_before`, `three_months_before`, `six_months_before`, taken from the calendar boundary of the last period, not from the end date. `variations` is empty: `by_month` carries the snapshots to compare.
+- Definition: on a date, the sum over every paid subscription transaction whose service period covers that date of its amount divided by the days of that period, times 30, converted at that date's rate, rounded. A weekly plan at 7 counts 30; a yearly plan at 100 counts about 8.2; a free trial counts 0; a paid intro offer counts its real price over its real period. Based on transaction amounts and service dates, not on entitlement: a pause or a billing retry changes nothing until the paid period ends.
+- Refunds: the refund is spread over the service period it refunds, so MRR is restated back to that period's start; it does not drop on the refund date.
+- Unit: amount in the app's dashboard currency. A stock, not a flow: a sum or an average of points has no meaning; each point is the value on one date. A month-end figure is `selected_date` with a `date_range` ending on the last day of the month, or the last point with `periodicity=DAY`.
+- Filters applied: platform_names, countries (store country), plans, period_types, screens, placements, audiences, ab_test_variants, offer_types. There is no campaign filter: an MRR per campaign has no meaning here. Omitting `application_id` blends every app the caller can access, converted in one dashboard currency.
+- Not covered here: cash revenue by day, the paying base, entries into and exits from the paid base.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/mrr
+- Recommended periodicity: MONTH for trends, DAY for a precise date.
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3239,8 +3491,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
                               DAY|WEEK|MONTH|YEAR]
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -3276,7 +3530,15 @@ Options:
                               repeated
   -h, --help                  display help for command
 
-Daily one-time-purchase revenue by country/plan, for an application or across every application you can access.
+One-time purchase revenue: gross money paid by users for consumables and non-consumables, tax included, before store commission, in the app's dashboard currency. Slow, and scheduled to be rebuilt on the faster analytics stack.
+
+- Returns `{data: {revenue: {values: [{period, apple, google, ...}]}, revenue_by_country: {values: [{period, <country name>: amount, ...}]}, revenue_by_plan: {values: [{period, <plan name>: amount, ...}]}}}`. Three views of the same total; amounts in the dashboard currency, with up to two decimals.
+- Cash on the day of the purchase; an App Store refund is a negative amount on the day Apple processed it. A Google Play voided purchase creates no negative amount today.
+- Converted from USD at the exchange rate of the day before the transaction. Estimated when the store gives no price.
+- Filters applied: platform_names, plans, countries (store country). Declared but not meaningful or not applied here: period_types, offer_types, screens, placements, audiences, campaigns, ab_test_variants, family_sharing.
+- Not this tool: subscription revenue (`subscriptions_revenues`), purchase counts and refund rate (`one_time_purchases_stats`).
+- Omitting `application_id` blends every app you can access, in the currency of the oldest one.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/revenue
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3292,7 +3554,7 @@ Example:
 ```text
 Usage: purchasely dashboard one-time-purchases-stats [options]
 
-One-time purchase sales and refunds
+One-time purchase counts and refunds
 
 Options:
   --output <format>           json or table. Default: table in a terminal, json when piped, with
@@ -3306,8 +3568,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
                               DAY|WEEK|MONTH|YEAR]
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -3346,7 +3610,15 @@ Options:
                               repeated
   -h, --help                  display help for command
 
-Live one-time-purchase stats (by store/plan, refunds) for an application, or across every application you can access.
+One-time purchases (consumables, non-consumables) made in each period, by store and by plan, and the share since refunded. Slow, and scheduled to be rebuilt together with subscription refunds.
+
+- Returns `{data: {otp_by_store: {values: [{period, apple, google, ...}]}, otp_by_plan: {values: [{period, <plan name>: count, ...}]}, otp_refunds: {values: [{period, percent}]}}}`. Counts of purchases, dated at the purchase.
+- `otp_refunds.percent`: among the purchases made in the period, the share now in the REFUNDED_REVOKED state (App Store refund or revoke, Huawei refund). A purchase counts once. Past periods rise when a refund arrives. Only the rate is returned, not the counts.
+- Google Play is NOT covered by the refund rate: a voided purchase ends in the CANCELLED state, which this chart ignores on both sides of the ratio. Pending and cancelled purchases are never counted.
+- Filters applied: platform_names, plans, countries (store country), product_types (CONSUMABLE, NON_CONSUMABLE). Declared but not read by this query: screens, placements, audiences, campaigns, ab_test_variants, offer_types, period_types, family_sharing (purchases received through Family Sharing always excluded; the purchaser's own is counted).
+- Not this tool: one-time purchase revenue (`one_time_purchases_revenues`), subscription refunds (`subscriptions_stats`).
+- Latency: prefer MONTH and ranges under a year. Omitting `application_id` blends every app you can access.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/iap-refunds
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3378,11 +3650,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3400,9 +3673,11 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --group-by <value>        Split the movements by one dimension. Omit for a single, ungrouped
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --period-types <a,b>      Filter by plan billing period, ISO 8601 (P1W, P1M, P3M, P1Y, ...).
+                            [array of string] comma separated or repeated
+  --group-by <value>        Split the movements by one dimension. Without it, a single, ungrouped
                             series. Values beyond the 10 largest groups are collapsed into one
                             "Other" row. platform = store platform (ios, android, …); screen =
                             paywall screen the subscription was purchased from; placement =
@@ -3427,13 +3702,15 @@ Options:
 Paid subscription movements: for each period, how many PAYING subscriptions (full price or paid offer) entered the paid base and how many left it.
 
 - Returns an array of `{period, group_by, group_by_public_id, group_by_name, total_activations_count, total_churns_count, net_movement_count}` rows.
-- `total_activations_count`: subscriptions that entered the paid base (direct purchases, trial/intro/promo conversions, reactivations).
-- `total_churns_count`: subscriptions that left it (voluntary churn, involuntary/billing-failure churn, refunds).
+- `total_activations_count`: subscriptions that entered the paid base (direct purchases, paid offer starts, trial/intro/promo conversions, reactivations). Despite the name, this includes reactivations: it counts entries into the paid base, not subscription activations. A paid offer enters on the day it starts, not again when it converts to full price.
+- `total_churns_count`: subscriptions that left it (voluntary churn incl. Google Play pause, involuntary/billing-failure churn, refunds).
+- Not a movement: a paid-to-paid plan change, a grace period (access kept), a paid offer converting to full price. Entering billing retry is an exit and the recovery an entry, so a recovered payment failure shows as one churn and one entry; same for pause and resume.
+- Entries are comparable across stores: a returning iOS customer is a REACTIVATION, a returning Android customer an ACTIVATION (Google does not link a purchase to an expired one), both counted here.
 - `net_movement_count`: `total_activations_count - total_churns_count`.
 - Unit: count of subscriptions. A flow: summable across periods.
-- Always restricted to the paid segment (no `segment` parameter). This is the paid counterpart of `subscription_activations`.
-- These movements do not reconcile exactly with `subscription_evolution`: a close is not the previous close plus `net_movement_count`, because the two follow different rules. Movements count only classified store events and apply the paid filter to each event. ENTERED_BILLING_RETRY and GRACE_PERIOD_TERMINATED count as involuntary churn on their date, and a switch from paid to free without DEACTIVATE counts no churn.
-- For the exact base on a date, use `subscription_evolution` (its last row on the `date_range` end date, or `periodicity=DAY`), not a close minus movements.
+- Restricted to the paid segment (no `segment` parameter). It is the paid counterpart of the subscription activation count.
+- These movements do not reconcile exactly with the active subscription base: a close is not the previous close plus `net_movement_count`, because the two follow different rules. Movements count only classified store events and apply the paid filter to each event. ENTERED_BILLING_RETRY and GRACE_PERIOD_TERMINATED count as involuntary churn on their date, and a switch from paid to free without DEACTIVATE counts no churn.
+- The exact base on a date is the active subscription base on that date, not a close minus movements.
 - Recommended periodicity: MONTH.
 - Single application only.
 
@@ -3466,11 +3743,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3488,20 +3766,35 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --segment <value>         Restrict to a revenue segment. all = every subscription (default); paid
-                            = paying, at full price or on a paid (discounted) offer; full_price =
-                            paying the regular price; discounted = paying a reduced
-                            introductory/promotional price; free = on a free trial or free offer.
-                            [enum: all|paid|full_price|discounted|free]
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --period-types <a,b>      Filter by plan billing period, ISO 8601 (P1W, P1M, P3M, P1Y, ...).
+                            [array of string] comma separated or repeated
+  --segment <value>         Restrict to a payment segment. all = paid and free subscriptions
+                            (default). In all, a free trial start is an entry, and a conversion to
+                            paid continues that entry. paid = paid subscriptions only; a free trial
+                            is not an entry. full_price = subscriptions that pay the regular price.
+                            A subscription enters a cohort when its last payment starts to match the
+                            segment. A payment that does not match ends the entry, counted as a
+                            churn. A return is a new entry. [enum: all|paid|full_price]
   --fields <a,b>            Field selection for token economy: an explicit list of field names to
                             include in the response, or ["*"] for every field. Omit for this
                             endpoint's own default field set. [array of string] comma separated or
                             repeated
   -h, --help                display help for command
 
-Paid-subscription retention cohort matrix for a single application.
+Subscription retention: a cohort matrix. Subscriptions are grouped by the period in which they entered the selected segment, and each cohort is followed period after period to see how many are still in it, with the revenue each cohort has generated.
+
+- Returns `{rows, totals, grand_total}`. `rows`: one per (`cohort_date`, `period_date`), with `period_name` ("MONTH 3"), `retained_count`, `retained_ratio` (a 0 to 1 fraction, not a percentage) and `is_partial` (the period is still running). `totals`: one per cohort, with `total_count`, `total_revenue_in_dashboard_currency` and `revenue_per_subscription_in_dashboard_currency`. `grand_total`: the "Total" row of the console, where each period's ratio is computed only over the cohorts old enough to have reached it (not an average of the rows).
+- The segment is a payment state: a subscription is in it while its last payment matches it. `all` (default, console "All subscriptions"): full price, paid offers and free periods. A free trial enters at its start and its conversion to paid continues the same entry; an unpaid trial churns at its end. `paid`: full price and paid intro or promotional offers. A free trial enters at its first payment (a trial started on January 28 that converts on February 4 joins the February cohort) and an unpaid trial is in no cohort. `full_price`: full-price payments only; a paid intro offer started in January that converts in April enters January under `paid` and April under `full_price`. There is no `free` or `discounted` segment.
+- Cohort entry: the period in which the subscription starts to match the segment, after no payment or after a payment that does not match. Cohort exit, counted as churn: the first of a churn of the subscription (termination at expiry, cancellation during a grace period, Google Play pause, entering billing retry, grace period ended unpaid, refund, refund of the first payment after an offer) or a later payment that no longer matches the segment (under `paid`, a free period; under `full_price`, a paid offer or a free period). A return is a new entry: a reactivation, a billing retry recovery, an unpause, or a payment that matches the segment again. So one subscription can have several entries, and `total_count` counts entries, not unique subscribers.
+- Retained in period N: the entry has not ended by the end of period N. An entry that ends during period N is not retained in period N, so period 0 can be below 1; a subscription that starts and churns in the same period is in that cohort and not retained in period 0. A grace period keeps the entry retained. A plan change is not a churn, but under `paid` or `full_price` it ends the entry, or starts one, when it changes the payment type.
+- Cohorts are the entries inside `date_range`, from the start of its first period; the retention periods run until today (100 at most). Events before the first cohort period are not read: a subscription that already matched the segment before it is in no cohort until it returns after an exit, so this is not the active base.
+- Revenue: the transactions of the cohort's entries from their entry until their exit (the payment that ends an entry counts in that entry) or today, refunds deducted, including transactions after the `date_range` end date, converted to the app's dashboard currency (app settings) at the rate of the cohort date. `revenue_per_subscription` divides it by the cohort size.
+- Unit: counts of subscriptions and 0 to 1 ratios; revenue in the app's dashboard currency. Cohorts do not add up across periods, and totals do not reconcile across periodicities: monthly cohorts hide churn-and-recovery pairs that weekly cohorts show twice.
+- Not covered here: the active base per period, entries and exits per period, the conversion of trials and intro offers (no v2 tool yet).
+- How each number is computed and the edge cases (subscriptions already active before the range, same-period churn, reactivations across weekly cohorts, currency conversion): https://docs.purchasely.com/docs/subscription-retention
+- Recommended periodicity: MONTH, matched to the plans' billing period with `period_types`. Filters apply to the latest state of each subscription's lifecycle, not to its state at entry. Single application only.
 
 Required scope: analytics.dashboards:view
 Request:
@@ -3592,11 +3885,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3614,13 +3908,11 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --group-by <value>        Split the series by one dimension. Omit for a single, ungrouped series.
-                            With sdk_version, a version gets its own series when it reaches 3% of
-                            app starts in at least one period. The newest version always gets its
-                            own series. At most 8 versions get their own series. The other versions
-                            are summed into one "Other" series. sdk_running_mode is never collapsed.
+  --group-by <value>        Split the series by one dimension. Without it, a single, ungrouped
+                            series. With sdk_version, a version gets its own series when it reaches
+                            3% of app starts in at least one period. The newest version gets its own
+                            series. At most 8 versions get their own series. The other versions are
+                            summed into one "Other" series. sdk_running_mode is not collapsed.
                             sdk_version = SDK version; sdk_running_mode = SDK running mode. [enum:
                             sdk_version|sdk_running_mode]
   --fields <a,b>            Field selection for token economy: an explicit list of field names to
@@ -3660,8 +3952,9 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string] comma
+                            separated or repeated
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3679,8 +3972,6 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
   --fields <a,b>            Field selection for token economy: an explicit list of field names to
                             include in the response, or ["*"] for every field. Omit for this
                             endpoint's own default field set. [array of string] comma separated or
@@ -3694,7 +3985,7 @@ Request:
   GET /management/v1/applications/{application_id}/dashboard_v2/sdk_versions
 
 Example:
-  purchasely dashboard sdk-versions --app app_xxx --date-range <date-range>
+  purchasely dashboard sdk-versions --app app_xxx
 ```
 
 ### `purchasely dashboard subscription-activations`
@@ -3718,11 +4009,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3740,19 +4032,21 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --group-by <value>        Split the series by one dimension. Omit for a single, ungrouped series.
-                            Values beyond the 10 largest groups are collapsed into one "Other" row.
-                            platform = store platform (ios, android, …); screen = paywall screen the
-                            subscription was purchased from; placement = placement the paywall was
-                            shown at; audience = audience the user matched; ab_test_variant = A/B
-                            test variant; plan = subscription plan; country = store country (ISO
-                            code); offer_types = offer type (NONE, FREE_TRIAL, INTRO_OFFER,
-                            PROMO_CODE, PROMOTIONAL_OFFER); payment_types = payment type
-                            (FULL_PRICE, PAID_OFFER, FREE_OFFER); period_types = plan billing period
-                            (P1W, P1M, P1Y, …); campaign = campaign; event_types = activation event
-                            (SUBSCRIPTION_STARTED, TRIAL_STARTED, TRIAL_CONVERTED,
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --period-types <a,b>      Filter by plan billing period, ISO 8601 (P1W, P1M, P3M, P1Y, ...).
+                            [array of string] comma separated or repeated
+  --group-by <value>        Split the series by one dimension. Without it, a single, ungrouped
+                            series. Values beyond the 10 largest groups are collapsed into one
+                            "Other" row. platform = store platform (ios, android, …); screen =
+                            paywall screen the subscription was purchased from; placement =
+                            placement the paywall was shown at; audience = audience the user
+                            matched; ab_test_variant = A/B test variant; plan = subscription plan;
+                            country = store country (ISO code); offer_types = offer type (NONE,
+                            FREE_TRIAL, INTRO_OFFER, PROMO_CODE, PROMOTIONAL_OFFER); payment_types =
+                            payment type (FULL_PRICE, PAID_OFFER, FREE_OFFER); period_types = plan
+                            billing period (P1W, P1M, P1Y, …); campaign = campaign; event_types =
+                            activation event (SUBSCRIPTION_STARTED, TRIAL_STARTED, TRIAL_CONVERTED,
                             INTRO_OFFER_STARTED/CONVERTED, PROMO_CODE_STARTED/CONVERTED,
                             PROMOTIONAL_OFFER_STARTED/CONVERTED). [enum:
                             platform|screen|placement|audience|ab_test_variant|plan|country|offer_types|payment_types|period_types|campaign|event_types]
@@ -3772,8 +4066,10 @@ Subscription activations: how many subscriptions started in each period.
 - Returns an array of `{period, group_by, group_by_public_id, group_by_name, total_activations_count}` rows, one per period (and per `group_by` value when set).
 - Each subscription counts once, on its first activation event inside the chosen segment: direct purchase, free-trial/intro/promo start, or trial/intro/promo conversion to paid.
 - For `segment=paid`, only the first PAYING activation counts.
-- Reactivations, transfers and family-shared subscriptions are excluded.
-- Unit: count of subscriptions. A flow: summable across periods.
+- Reactivations, billing-retry recoveries and unpauses are not counted, but they take part in choosing a subscription's earliest event and can hide a later start. Family-shared subscriptions are excluded.
+- Store asymmetry: on iOS a customer who resubscribes in the same subscription group continues the same subscription (a reactivation, not an activation); on Android a purchase after full expiry is a new subscription (Google does not link it to the old one), so a returning Android customer IS an activation, usually at full price. iOS and Android activations are not comparable one to one; entries into the paid base are comparable across stores.
+- Filter order: `platform_names`, `countries` and `segment` apply before the earliest event is chosen; `plans`, `period_types`, `screens`, `placements`, `audiences`, `campaigns`, `ab_test_variants` and `offer_types` apply after and can only remove activations. `offer_types` is the offer of the earliest event (FREE_TRIAL returns subscriptions that started with a trial).
+- Unit: count of subscriptions, not people. Dated on the day Purchasely recorded the event, not the store purchase date. A flow: summable across periods.
 - Recommended periodicity: MONTH, or WEEK for ranges under ~6 months.
 - Single application only.
 
@@ -3806,11 +4102,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3828,9 +4125,11 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --group-by <value>        Split the active base by one dimension. Omit for a single, ungrouped
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --period-types <a,b>      Filter by plan billing period, ISO 8601 (P1W, P1M, P3M, P1Y, ...).
+                            [array of string] comma separated or repeated
+  --group-by <value>        Split the active base by one dimension. Without it, a single, ungrouped
                             series. Values beyond the 10 largest groups are collapsed into one
                             "Other" row. platform = store platform (ios, android, …); screen =
                             paywall screen the subscription was purchased from; placement =
@@ -3858,10 +4157,12 @@ Active subscription base per period.
 
 - Returns an array of `{period, group_by, group_by_public_id, group_by_name, count}` rows, one per period (and per `group_by` value when set).
 - `count`: the number of subscriptions active at the close of the period. The last row is the number active at the end of `date_range` (end date included), so a range ending mid-period reads the base on that date.
-- Auto-renewing, cancelled-but-not-expired and grace-period subscriptions all count as active. Family-shared subscriptions and transfers are excluded.
-- Unit: count of active subscriptions. A stock, not a flow: never sum it across periods. Read the last period for the current base.
-- The `paid_subscription_movements` flows do not reconcile exactly with this base: a close is not the previous close plus `net_movement_count`, because the two follow different rules. This base counts every ACTIVATE and DEACTIVATE, keeps a grace-period subscription active until its DEACTIVATE, and ends a paid segment when the offer changes from paid to free.
-- For the exact base on a date, read the last row of a `date_range` that ends on that date, or use `periodicity=DAY`, not a close plus movements.
+- Auto-renewing, cancelled-but-not-expired and grace-period subscriptions all count as active. Not active: billing retry (on hold), paused, expired, revoked, refunded. Family-shared subscriptions and transfers are excluded.
+- The console's "Subscription Status" chart is this tool with `group_by=subscription_status` (AUTO_RENEWING, AUTO_RENEWING_CANCELED, IN_GRACE_PERIOD); there is no separate status tool.
+- `segment` reads the price at which the subscription's current segment opened: a free trial moves from `free` to `paid` on the day it converts, so a drop of the free base is usually conversions, not churn.
+- Unit: count of active subscriptions. A stock, not a flow: a sum across periods has no meaning. The last period is the current base.
+- The paid subscription movements do not reconcile exactly with this base: a close is not the previous close plus `net_movement_count`, because the two follow different rules. This base counts every ACTIVATE and DEACTIVATE, keeps a grace-period subscription active until its DEACTIVATE, and ends a paid segment when the offer changes from paid to free.
+- The exact base on a date is the last row of a `date_range` that ends on that date, or a `periodicity=DAY` row, not a close plus movements.
 - Recommended periodicity: MONTH (WEEK for a close look at the last few months).
 - Single application only.
 
@@ -3894,11 +4195,12 @@ Options:
   --app <app_id>            application public id (required)
   --date-range <a,b>        Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
                             both ends inclusive (the end date's events are counted). Every
-                            time-series tool in this namespace needs it. [array of string, required]
-                            comma separated or repeated
-  --periodicity <value>     Bucket granularity. Defaults to MONTH. Use DAY for ranges up to ~60
-                            days, WEEK up to ~6 months, MONTH beyond. Each row's `period` is the
-                            bucket's start date. [enum: DAY|WEEK|MONTH|YEAR]
+                            time-series tool in this namespace needs it. REST form:
+                            date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                            required] comma separated or repeated
+  --periodicity <value>     Bucket granularity. Defaults to MONTH. DAY suits ranges up to ~60 days,
+                            WEEK up to ~6 months, MONTH beyond. Each row's `period` is the bucket's
+                            start date. [enum: DAY|WEEK|MONTH|YEAR]
   --countries <a,b>         Filter by store country ISO codes. [array of string] comma separated or
                             repeated
   --platform-names <a,b>    Filter by platform name. [array of enum:
@@ -3916,19 +4218,21 @@ Options:
   --offer-types <a,b>       Filter by offer type. [array of enum:
                             NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
                             separated or repeated
-  --unique-users <value>    Restrict to unique users ("true"/"false"). [string]
-  --survey <value>          Filter by survey identifier. [string]
-  --group-by <value>        Split the series by one dimension. Omit for a single, ungrouped series.
-                            Values beyond the 10 largest groups are collapsed into one "Other" row.
-                            platform = store platform (ios, android, …); screen = paywall screen the
-                            subscription was purchased from; placement = placement the paywall was
-                            shown at; audience = audience the user matched; ab_test_variant = A/B
-                            test variant; plan = subscription plan; country = store country (ISO
-                            code); offer_types = offer type (NONE, FREE_TRIAL, INTRO_OFFER,
-                            PROMO_CODE, PROMOTIONAL_OFFER); payment_types = payment type
-                            (FULL_PRICE, PAID_OFFER, FREE_OFFER); period_types = plan billing period
-                            (P1W, P1M, P1Y, …); campaign = campaign; event_types = reactivation
-                            cause (SUBSCRIPTION_REACTIVATED,
+  --plans <a,b>             Filter by subscription plan public_id. [array of string] comma separated
+                            or repeated
+  --period-types <a,b>      Filter by plan billing period, ISO 8601 (P1W, P1M, P3M, P1Y, ...).
+                            [array of string] comma separated or repeated
+  --group-by <value>        Split the series by one dimension. Without it, a single, ungrouped
+                            series. Values beyond the 10 largest groups are collapsed into one
+                            "Other" row. platform = store platform (ios, android, …); screen =
+                            paywall screen the subscription was purchased from; placement =
+                            placement the paywall was shown at; audience = audience the user
+                            matched; ab_test_variant = A/B test variant; plan = subscription plan;
+                            country = store country (ISO code); offer_types = offer type (NONE,
+                            FREE_TRIAL, INTRO_OFFER, PROMO_CODE, PROMOTIONAL_OFFER); payment_types =
+                            payment type (FULL_PRICE, PAID_OFFER, FREE_OFFER); period_types = plan
+                            billing period (P1W, P1M, P1Y, …); campaign = campaign; event_types =
+                            reactivation cause (SUBSCRIPTION_REACTIVATED,
                             SUBSCRIPTION_RECOVERED_FROM_BILLING_RETRY, SUBSCRIPTION_UNPAUSED), or
                             the offer conversion it revealed (TRIAL_CONVERTED,
                             INTRO_OFFER_CONVERTED, PROMO_CODE_CONVERTED,
@@ -3945,13 +4249,17 @@ Options:
                             repeated
   -h, --help                display help for command
 
-Subscription reactivations: how many subscriptions came back to life in each period after having lapsed.
+Subscription reactivations: how many subscriptions known to Purchasely regained access in each period after having lost it.
 
 - Returns an array of `{period, group_by, group_by_public_id, group_by_name, total_reactivations_count}` rows, one per period (and per `group_by` value when set).
-- A reactivation is a re-subscription after expiry or cancellation, a recovery from a billing retry, or an unpause.
-- One count per subscription per day. Family-shared subscriptions are excluded.
-- Unit: count of subscriptions. A flow: summable across periods.
-- Recommended periodicity: MONTH.
+- Counted, for the SAME store subscription: a re-subscription after expiry or cancellation (iOS: any product of the same subscription group, identified by Apple's original transaction id; Android: the same purchase token, or a token Google linked to it, which only happens before the previous subscription expired), a recovery after a billing retry, a resume after a Google Play pause.
+- Not counted: a grace-period recovery (access was not lost), a refund reversal, a plan change, and any return with a NEW store subscription. On Android a purchase after full expiry gets a new, unlinked token: it is a subscription activation, even when the customer is known. Android reactivations are therefore structurally low and are not a win-back measure; most Android SUBSCRIPTION_REACTIVATED events are renewals confirmed by Google just after Purchasely terminated the subscription at its expiry time.
+- `group_by=event_types`: SUBSCRIPTION_REACTIVATED (re-subscription), SUBSCRIPTION_RECOVERED_FROM_BILLING_RETRY, SUBSCRIPTION_UNPAUSED. When the offer changed at the reactivation (a trial converting during a billing retry recovery), the row is labelled TRIAL_CONVERTED, INTRO_OFFER_CONVERTED, PROMO_CODE_CONVERTED or PROMOTIONAL_OFFER_CONVERTED instead. It separates voluntary returns from billing recoveries.
+- `segment` is the price the subscription came back at: `free` (a free win-back offer; the stores rarely grant a second free trial), `discounted` (paid offer), `full_price`, `paid`.
+- One count per subscription per day. Family-shared subscriptions and transfers are excluded.
+- Unit: count of subscriptions. A flow: summable across periods. A reactivation is not an activation; a reactivation at a paid price is also an entry into the paid base. To compare stores, add activations and reactivations.
+- Recommended periodicity: MONTH; DAY to read the days after a win-back campaign.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/subscription-reactivations
 - Single application only.
 
 Required scope: analytics.dashboards:view
@@ -3970,55 +4278,51 @@ Usage: purchasely dashboard subscriptions-revenues [options]
 Subscription revenue by period
 
 Options:
-  --output <format>           json or table. Default: table in a terminal, json when piped, with
-                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
-                              CURSOR_AGENT) or CI. Use --output json to force json
-  --env <env>                 prod or staging. Mandatory for writes
-  --dry-run                   print the request without sending it
-  --yes                       accept the confirmation prompt of a risky change
-  --reason <text>             why you run this command (sent in the User-Agent)
-  --rate <n>                  requests per second, lower than the default
-  --i-asked-backend           allow a rate above the hard cap
-  --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
-  --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
-                              DAY|WEEK|MONTH|YEAR]
-  --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
-                              comma separated or repeated
-  --platform-names <a,b>      Filter by platform name. [array of enum:
-                              AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
-  --period-types <a,b>        Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
-                              P1Y). [array of string] comma separated or repeated
-  --plans <a,b>               Filter by subscription plan public_id. [array of string] comma
-                              separated or repeated
-  --family-sharing <a,b>      Filter by family-sharing flag ("true"/"false" strings). [array of
-                              string] comma separated or repeated
-  --offer-types <a,b>         Filter by offer type. [array of enum:
-                              NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
-                              separated or repeated
-  --promotional-offers <a,b>  Filter by promotional offer public_id. [array of string] comma
-                              separated or repeated
-  --audiences <a,b>           Filter by audience public_id. [array of string] comma separated or
-                              repeated
-  --campaigns <a,b>           Filter by campaign public_id. [array of string] comma separated or
-                              repeated
-  --placements <a,b>          Filter by placement public_id. [array of string] comma separated or
-                              repeated
-  --screens <a,b>             Filter by screen (paywall) public_id. [array of string] comma
-                              separated or repeated
-  --ab-test-variants <a,b>    Filter by A/B test variant public_id. [array of string] comma
-                              separated or repeated
-  --unique-users <value>      Restrict to unique users ("true"/"false"). [string]
-  --survey <value>            Filter by survey identifier. [string]
-  --fields <a,b>              Field selection for token economy: an explicit list of field names to
-                              include in the response, or ["*"] for every field. Omit for this
-                              endpoint's own default field set. [array of string] comma separated or
-                              repeated
-  -h, --help                  display help for command
+  --output <format>       json or table. Default: table in a terminal, json when piped, with --out,
+                          or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                          or CI. Use --output json to force json
+  --env <env>             prod or staging. Mandatory for writes
+  --dry-run               print the request without sending it
+  --yes                   accept the confirmation prompt of a risky change
+  --reason <text>         why you run this command (sent in the User-Agent)
+  --rate <n>              requests per second, lower than the default
+  --i-asked-backend       allow a rate above the hard cap
+  --out <file>            write the JSON output to a file, or - for stdout
+  --app <app_id>          application public id (optional: omit for the saved or first app)
+  --date-range <a,b>      Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
+                          both ends inclusive (the end date's events are counted). REST form:
+                          date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                          required] comma separated or repeated
+  --periodicity <value>   Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
+                          DAY|WEEK|MONTH|YEAR]
+  --countries <a,b>       Filter by store country ISO codes (or "Unknown"). [array of string] comma
+                          separated or repeated
+  --platform-names <a,b>  Filter by platform name. [array of enum:
+                          AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
+  --period-types <a,b>    Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
+                          P1Y). [array of string] comma separated or repeated
+  --plans <a,b>           Filter by subscription plan public_id. [array of string] comma separated
+                          or repeated
+  --family-sharing <a,b>  Filter by family-sharing flag ("true"/"false" strings). [array of string]
+                          comma separated or repeated
+  --offer-types <a,b>     Filter by offer type. [array of enum:
+                          NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma separated
+                          or repeated
+  --fields <a,b>          Field selection for token economy: an explicit list of field names to
+                          include in the response, or ["*"] for every field. Omit for this
+                          endpoint's own default field set. [array of string] comma separated or
+                          repeated
+  -h, --help              display help for command
 
-Daily subscription revenue by country/plan, for an application or across every application you can access.
+Subscription revenue: gross money paid by users for subscriptions (purchases and renewals), tax included, before store commission, in the app's dashboard currency. Slow, and scheduled to be rebuilt on the faster analytics stack.
+
+- Returns `{data: {revenue: {values: [{period, apple, google, stripe, ...}]}, revenue_by_country: {values: [{period, <country name>: amount, ...}]}, revenue_by_plan: {values: [{period, <plan name>: amount, ...}]}}}`. Three views of the same total; amounts in the dashboard currency, with up to two decimals.
+- Cash on the day of the transaction: a yearly plan shows its full price on its purchase day; a refund is a negative amount on the day the store processed it. Not MRR (`mrr_evolution_live` spreads and normalises). Intro and promotional offers count at their real price; free trials count nothing.
+- Converted from USD at the exchange rate of the day before the transaction. Estimated when the store gives no price (guessed from the plan pricing). Subscriptions received through Family Sharing (family members' subscriptions; the purchaser's own is counted) excluded unless `family_sharing` asks for them.
+- Filters: platform_names, plans, period_types, countries (store country), offer_types, family_sharing. The revenue transactions do not record the screen, placement, audience, campaign, A/B test variant or promotional offer. This tool cannot filter by them.
+- Not this tool: one-time purchase revenue (`one_time_purchases_revenues`), the recurring run rate (`mrr_evolution_live`), refund rates (`subscriptions_stats`).
+- Latency: prefer MONTH and ranges under a year. Omitting `application_id` blends every app you can access, in the currency of the oldest one.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/revenue
 
 Required scope: analytics.dashboards:view
 Request:
@@ -4034,7 +4338,7 @@ Example:
 ```text
 Usage: purchasely dashboard subscriptions-stats [options]
 
-Subscription counts, churn and refunds
+Subscription refunds by start cohort
 
 Options:
   --output <format>           json or table. Default: table in a terminal, json when piped, with
@@ -4048,8 +4352,10 @@ Options:
   --i-asked-backend           allow a rate above the hard cap
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK or MONTH (default MONTH). YEAR is not
                               supported by this tool. [enum: DAY|WEEK|MONTH]
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -4085,7 +4391,15 @@ Options:
                               repeated
   -h, --help                  display help for command
 
-Live subscriptions revenue/churn/refund stats for an application, or across every application you can access.
+Subscription refunds by start cohort. Slow, and scheduled to be rebuilt; some rules below will change then.
+
+- Returns `{data: {new_churn: {values: [{period, new, churn, sum}], variations: []}, refund: {values: [{period, refund_count, subscription_count, percent}]}}}`. `active` (active subscribers per store) is only returned to the console and to Purchasely staff.
+- `refund`: for the subscriptions that STARTED in each period (cohort dated at the original purchase, never at the refund), `subscription_count` = subscriptions started, free trials included; `refund_count` = refund events (SUBSCRIPTION_REFUNDED_REVOKED) received so far on them, a subscription refunded twice counts twice; `percent` = refund_count / subscription_count × 100. Past periods rise when a refund arrives; recent periods read low.
+- A refund is counted when the store revokes the subscription: Apple refund, Google revoke or voided purchase, Google expiry with a developer-initiated cancellation. Not counted: an Apple refund of a past instalment of a monthly-commitment plan, refund reversals, Amazon refunds.
+- Filters applied: platform_names, plans, period_types, countries (store country), offer_types, family_sharing (subscriptions received through Family Sharing excluded by default; the purchaser's own is counted). Declared but NOT applied by the refund query: screens, placements, audiences, campaigns, ab_test_variants.
+- Use subscription revenues for refund amounts and paid subscription movements for new subscriptions and churn.
+- Latency: up to 80 s on large apps, times out on wide ranges. Use MONTH and ranges under a year. Omitting `application_id` blends every app you can access.
+- How it is computed and the edge cases: https://docs.purchasely.com/docs/subscription-refunds
 
 Required scope: analytics.dashboards:view
 Request:
@@ -4135,58 +4449,52 @@ Example:
 ```text
 Usage: purchasely dashboard trials-live [options]
 
-Trials and intro offers
+Free trial and intro offer cohorts
 
 Options:
-  --output <format>           json or table. Default: table in a terminal, json when piped, with
-                              --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
-                              CURSOR_AGENT) or CI. Use --output json to force json
-  --env <env>                 prod or staging. Mandatory for writes
-  --dry-run                   print the request without sending it
-  --yes                       accept the confirmation prompt of a risky change
-  --reason <text>             why you run this command (sent in the User-Agent)
-  --rate <n>                  requests per second, lower than the default
-  --i-asked-backend           allow a rate above the hard cap
-  --out <file>                write the JSON output to a file, or - for stdout
-  --app <app_id>              application public id (optional: omit for the saved or first app)
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
-  --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
-                              DAY|WEEK|MONTH|YEAR]
-  --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
-                              comma separated or repeated
-  --platform-names <a,b>      Filter by platform name. [array of enum:
-                              AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
-  --period-types <a,b>        Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
-                              P1Y). [array of string] comma separated or repeated
-  --plans <a,b>               Filter by subscription plan public_id. [array of string] comma
-                              separated or repeated
-  --family-sharing <a,b>      Filter by family-sharing flag ("true"/"false" strings). [array of
-                              string] comma separated or repeated
-  --offer-types <a,b>         Filter by offer type. [array of enum:
-                              NONE|FREE_TRIAL|INTRO_OFFER|PROMOTIONAL_OFFER|PROMO_CODE] comma
-                              separated or repeated
-  --promotional-offers <a,b>  Filter by promotional offer public_id. [array of string] comma
-                              separated or repeated
-  --audiences <a,b>           Filter by audience public_id. [array of string] comma separated or
-                              repeated
-  --campaigns <a,b>           Filter by campaign public_id. [array of string] comma separated or
-                              repeated
-  --placements <a,b>          Filter by placement public_id. [array of string] comma separated or
-                              repeated
-  --screens <a,b>             Filter by screen (paywall) public_id. [array of string] comma
-                              separated or repeated
-  --ab-test-variants <a,b>    Filter by A/B test variant public_id. [array of string] comma
-                              separated or repeated
-  --unique-users <value>      Restrict to unique users ("true"/"false"). [string]
-  --survey <value>            Filter by survey identifier. [string]
-  --fields <a,b>              Field selection for token economy: an explicit list of field names to
-                              include in the response, or ["*"] for every field. Omit for this
-                              endpoint's own default field set. [array of string] comma separated or
-                              repeated
-  -h, --help                  display help for command
+  --output <format>       json or table. Default: table in a terminal, json when piped, with --out,
+                          or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                          or CI. Use --output json to force json
+  --env <env>             prod or staging. Mandatory for writes
+  --dry-run               print the request without sending it
+  --yes                   accept the confirmation prompt of a risky change
+  --reason <text>         why you run this command (sent in the User-Agent)
+  --rate <n>              requests per second, lower than the default
+  --i-asked-backend       allow a rate above the hard cap
+  --out <file>            write the JSON output to a file, or - for stdout
+  --app <app_id>          application public id (optional: omit for the saved or first app)
+  --date-range <a,b>      Two-element [start_date, end_date] window of ISO8601 dates (YYYY-MM-DD);
+                          both ends inclusive (the end date's events are counted). REST form:
+                          date_range[]=2026-10-01&date_range[]=2026-10-25. [array of string,
+                          required] comma separated or repeated
+  --periodicity <value>   Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
+                          DAY|WEEK|MONTH|YEAR]
+  --countries <a,b>       Filter by store country ISO codes (or "Unknown"). [array of string] comma
+                          separated or repeated
+  --platform-names <a,b>  Filter by platform name. [array of enum:
+                          AMAZON|ANDROID|HUAWEI|IOS|STRIPE|SWG] comma separated or repeated
+  --period-types <a,b>    Filter by plan billing period, as an ISO 8601 duration (e.g. P1W, P1M,
+                          P1Y). [array of string] comma separated or repeated
+  --plans <a,b>           Filter by subscription plan public_id. [array of string] comma separated
+                          or repeated
+  --fields <a,b>          Field selection for token economy: an explicit list of field names to
+                          include in the response, or ["*"] for every field. Omit for this
+                          endpoint's own default field set. [array of string] comma separated or
+                          repeated
+  -h, --help              display help for command
 
-Trial/intro-offer cohorts and balances for an application, or across every application you can access.
+Free trials and introductory offers by **start cohort**: for the subscriptions that started with a free trial, or with an intro offer, in each period, how many have converted to paid, how many ended without converting, and how many are still running, split by renewal status. The console page "Subscription Intro Offers" draws two stacked-column charts from it: "New free trials" and "New paid trials" (paid trial = intro offer).
+
+- Available in the Purchasely console (including Ask your data) and to Purchasely staff. API keys and third-party MCP clients get a 403. It takes up to 70 s on large apps: prefer MONTH and ranges under a year.
+- Returns `{data: {trials: {values}, intro_offers: {values}, trials_balance: {values}, intro_offers_balance: {values}}}`. `trials` and `intro_offers` are the cohorts: one row per period of subscription start with `*_converted`, `*_not_converted`, `*_ongoing_auto_renewing`, `*_ongoing_non_auto_renewing`, `*_ongoing_billing_retry`, `*_ongoing_grace_period`. The values drawn below the axis in the console are negative in the response (not converted, billing retry, grace period, ongoing non-renewing). Use their absolute value.
+- Cohort rows read the subscription's **current** state: "ongoing auto-renewing" = offers started in the period, still running, renewal on; "ongoing non auto-renewing" = still running but renewal already turned off (they will not convert); billing retry and grace period = still running, payment failing. Converted and not converted are the offers that ended. Conversion rate in the console = converted / (converted + not converted + billing retry): `trials_converted / (trials_converted + |trials_not_converted| + |trials_ongoing_billing_retry|)`, and the same with the `intro_offers_*` fields.
+- `*_ongoing_auto_renewing` and `*_ongoing_non_auto_renewing` are floored at 0 (absolute value). When TrialStarted or IntroOfferStarted events are missing, they show 0, not the real count.
+- `trials_balance` and `intro_offers_balance` count events by **event date** (started, converted, not converted, and a running balance), not by cohort. The console no longer draws them.
+- Scope: free trials (`TrialStarted/Converted/NotConverted` events) and intro offers (`IntroOffer*` events) only. Promo codes and promotional offers are not on this page: promotional offers have their own console endpoint, not exposed here.
+- Not counted: sandbox, subscriptions received through Family Sharing (the purchaser's own is counted), one-time purchases. Counts are events, not distinct subscriptions. On iOS, a subscription that changed plan is attached to one record: filtering on a plan can miss it.
+- Filters applied: platform_names, plans, period_types (through the plan distributions), countries (store country). Attribution filters (screens, placements, audiences, campaigns, ab_test_variants), offer_types, promotional_offers and family_sharing are not offered: the balances cannot apply them. Omitting `application_id` blends every app you can access.
+- The events chart counts offer starts across all offer types. The funnel chart groups trial-to-paid conversion by dimension.
+- Recommended periodicity: MONTH; a recent cohort reads mostly "ongoing" until its offers end.
 
 Required scope: analytics.dashboards:view
 Request:
@@ -4282,7 +4590,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Add a store distribution (the store SKU / store_product_id) to a plan. The app must already have that store's platform configured. For stripe, pass store_product_ids (an array of Stripe price IDs). store_product_id is frozen once a purchase has been made.
+Add a store distribution (the store SKU / store_product_id) to a plan. Requires that store's platform configured on the app. For stripe, store_product_ids carries (an array of Stripe price IDs). store_product_id is frozen once a purchase has been made.
 
 Required scope: setup.plans:edit
 Request:
@@ -4291,13 +4599,13 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  google_base_plan_backwards_compatible (boolean) play_store subscriptions only, true keeps Google Play Billing v4 backwards compatibility, false is v5-only. REQUIRED for a Play Store renewing subscription (a DB default of true would otherwise apply silently), ask the user, do not guess. Ignored for one-time purchases; forced to false for non-renewing subs.
-  google_base_plan_id (string) play_store subscriptions only, the Google Play base plan id (Billing v5): the part after ":" in a combined "<subscription_id>:<base_plan_id>" SKU. OMIT it when you already included ":<base_plan_id>" in store_product_id.
+  google_base_plan_backwards_compatible (boolean) play_store subscriptions only, true keeps Google Play Billing v4 backwards compatibility, false is v5-only. REQUIRED for a Play Store renewing subscription (a DB default of true would otherwise apply silently); the value is the user's choice, with no safe default. Ignored for one-time purchases; forced to false for non-renewing subs.
+  google_base_plan_id (string) play_store subscriptions only, the Google Play base plan id (Billing v5): the part after ":" in a combined "<subscription_id>:<base_plan_id>" SKU. Absent when store_product_id already carries ":<base_plan_id>".
   is_swg (boolean) play_store only, mark this as a Subscribe with Google distribution.
-  only_if_new (boolean) When true, refuse replacing any existing has-one store distribution or re-adding a linked Stripe price. New Stripe prices remain additive. Use for safe catalog imports.
+  only_if_new (boolean) When true, refuse replacing any existing has-one store distribution or re-adding a linked Stripe price. New Stripe prices remain additive. A repeated import changes no existing distribution.
   store (string, required) Which store this SKU is for: app_store (iOS), play_store (Android), amazon, huawei, or stripe.
-  store_product_id (string) The store SKU / product identifier for app_store/play_store/amazon/huawei. Frozen once a purchase has been made against it. For a play_store subscription the Google Play SKU is "<subscription_id>:<base_plan_id>" (":" separator), pass the combined value here directly (do this when the user gives you a SKU containing ":"), OR pass the subscription_id here and the base plan id separately in google_base_plan_id. Never do both, or the base plan id is duplicated.
-  store_product_ids (array of string) stripe only, the Stripe price IDs. A plan can have many stripe distributions; pass the full set (stripe is has_many, not one-per-plan).
+  store_product_id (string) The store SKU / product identifier for app_store/play_store/amazon/huawei. Frozen once a purchase has been made against it. For a play_store subscription the Google Play SKU is "<subscription_id>:<base_plan_id>" (":" separator). This field takes either the combined value, or the subscription_id alone with the base plan id in google_base_plan_id. A base plan id in both places is duplicated.
+  store_product_ids (array of string) stripe only, the Stripe price IDs. A plan can have many stripe distributions; this field carries the full set (stripe is has_many, not one-per-plan).
 
 Example:
   purchasely distributions create --app app_xxx --plan-id <plan-id> --data @body.json --env prod
@@ -4452,11 +4760,11 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  google_base_plan_backwards_compatible (boolean) play_store subscriptions only, true keeps Google Play Billing v4 backwards compatibility, false is v5-only. REQUIRED for a Play Store renewing subscription (a DB default of true would otherwise apply silently), ask the user, do not guess. Ignored for one-time purchases; forced to false for non-renewing subs.
-  google_base_plan_id (string) play_store subscriptions only, the Google Play base plan id (Billing v5): the part after ":" in a combined "<subscription_id>:<base_plan_id>" SKU. OMIT it when you already included ":<base_plan_id>" in store_product_id.
+  google_base_plan_backwards_compatible (boolean) play_store subscriptions only, true keeps Google Play Billing v4 backwards compatibility, false is v5-only. REQUIRED for a Play Store renewing subscription (a DB default of true would otherwise apply silently); the value is the user's choice, with no safe default. Ignored for one-time purchases; forced to false for non-renewing subs.
+  google_base_plan_id (string) play_store subscriptions only, the Google Play base plan id (Billing v5): the part after ":" in a combined "<subscription_id>:<base_plan_id>" SKU. Absent when store_product_id already carries ":<base_plan_id>".
   is_swg (boolean) play_store only, mark this as a Subscribe with Google distribution.
-  store_product_id (string) The store SKU / product identifier for app_store/play_store/amazon/huawei. Frozen once a purchase has been made against it. For a play_store subscription the Google Play SKU is "<subscription_id>:<base_plan_id>" (":" separator), pass the combined value here directly (do this when the user gives you a SKU containing ":"), OR pass the subscription_id here and the base plan id separately in google_base_plan_id. Never do both, or the base plan id is duplicated.
-  store_product_ids (array of string) stripe only, the Stripe price IDs. REPLACES the plan's entire stripe distribution set: send the full desired set; any existing price id you omit is removed.
+  store_product_id (string) The store SKU / product identifier for app_store/play_store/amazon/huawei. Frozen once a purchase has been made against it. For a play_store subscription the Google Play SKU is "<subscription_id>:<base_plan_id>" (":" separator). This field takes either the combined value, or the subscription_id alone with the base plan id in google_base_plan_id. A base plan id in both places is duplicated.
+  store_product_ids (array of string) stripe only, the Stripe price IDs. REPLACES the plan's entire stripe distribution set: the full desired set; an existing price id absent from it is removed.
 
 Example:
   purchasely distributions update --app app_xxx --plan-id <plan-id> --store <store> --data @body.json --env prod
@@ -4513,7 +4821,7 @@ Commands:
   create [options]  Create an in-app flow
   get [options]     Get an in-app flow
   update [options]  Update an in-app flow
-  delete [options]  Discard an in-app flow
+  delete [options]  Delete an in-app flow
   help [command]    display help for command
 ```
 
@@ -4544,7 +4852,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Create an in-app flow: a graph of steps, each displaying a screen, that the SDK opens through the deeplink ply/flows/<vendor_id>. Send the same content as draft_content to publish it right away.
+Create an in-app flow: a graph of steps, each displaying a screen, that the SDK opens through the deeplink ply/flows/<vendor_id>. content equal to draft_content publishes it right away.
 
 Required scope: experiences.flows:create
 Request:
@@ -4554,12 +4862,12 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   app_flow (boolean) Defaults to true.
-  content (object) Published content. Send the same value as draft_content to publish on creation.
+  content (object) Published content. The same value as draft_content publishes the flow on creation.
   default_presentation_store_public_id (string) Screen public id (pres_…) shown when a step cannot be resolved.
   draft_content (object) Draft content edited in the console before publishing.
   name (string, required) Display name shown in console.
   vendor_id (string, required) Stable machine identifier used by the SDK deeplink ply/flows/<vendor_id>; unique within the app.
-  web_flow (boolean) Must be false: web2app flows are not available on this API.
+  web_flow (boolean) Only false is accepted: web2app flows are not available on this API.
 
 Example:
   purchasely flows create --app app_xxx --data @body.json --env prod
@@ -4570,7 +4878,7 @@ Example:
 ```text
 Usage: purchasely flows delete [options]
 
-Discard an in-app flow
+Delete an in-app flow
 
 Options:
   --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
@@ -4592,7 +4900,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Discard (soft-delete) an in-app flow. Refused while a draft or running A/B test uses it.
+Delete an in-app flow. Refused while a draft or running A/B test uses it.
 
 Required scope: experiences.flows:delete
 Request:
@@ -4713,12 +5021,12 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   app_flow (boolean) Defaults to true.
-  content (object) Published content. Send the same value as draft_content to publish.
+  content (object) Published content. The same value as draft_content publishes the draft.
   default_presentation_store_public_id (string) Screen public id (pres_…) shown when a step cannot be resolved.
   draft_content (object) Draft content edited in the console before publishing.
   name (string) Display name shown in console.
   vendor_id (string) Stable machine identifier used by the SDK deeplink ply/flows/<vendor_id>; unique within the app.
-  web_flow (boolean) Must be false: web2app flows are not available on this API.
+  web_flow (boolean) Only false is accepted: web2app flows are not available on this API.
 
 Example:
   purchasely flows update --app app_xxx --id <id> --data @body.json --env prod
@@ -4934,6 +5242,150 @@ Example:
   purchasely games snake
 ```
 
+## google-catalog
+
+Management API: google-catalog
+
+### `purchasely google-catalog`
+
+```text
+Usage: purchasely google-catalog [options] [command]
+
+Management API: google-catalog
+
+Options:
+  -h, --help                   display help for command
+
+Commands:
+  offers [options]             List Google Play offers
+  one-time-products [options]  List Google Play one-time products
+  subscriptions [options]      List Google Play subscriptions
+  help [command]               display help for command
+```
+
+### `purchasely google-catalog offers`
+
+```text
+Usage: purchasely google-catalog offers [options]
+
+List Google Play offers
+
+Options:
+  --output <format>       json or table. Default: table in a terminal, json when piped, with --out,
+                          or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT)
+                          or CI. Use --output json to force json
+  --env <env>             prod or staging. Mandatory for writes
+  --dry-run               print the request without sending it
+  --yes                   accept the confirmation prompt of a risky change
+  --reason <text>         why you run this command (sent in the User-Agent)
+  --rate <n>              requests per second, lower than the default
+  --i-asked-backend       allow a rate above the hard cap
+  --out <file>            write the JSON output to a file, or - for stdout
+  --app <app_id>          application public id (required)
+  --cursor <value>        Opaque next_cursor from the previous page; valid with the same other
+                          arguments. [string]
+  --limit <value>         Maximum items per Google page (1, 200, default 20). meta.next_cursor names
+                          the next page while meta.has_more is true. [integer]
+  --regions <a,b>         Two-letter region codes (e.g. ["US", "FR"]) whose full regional entries
+                          are returned. Without it, each regional list is replaced by
+                          regional_prices_summary (region_count and reference_prices for US, FR, GB,
+                          DE, JP). ["ALL"] returns every region (very large). A next_cursor is valid
+                          with the same value. [array of string] comma separated or repeated
+  --product-id <value>    Google subscription product_id, as in the app's Google Play subscription
+                          catalog. [string, required]
+  --base-plan-id <value>  Google base_plan_id within that subscription. [string, required]
+  -h, --help              display help for command
+
+List Google Play offers for one subscription base plan, including phases, eligibility and regional configuration. product_id and base_plan_id come from the app's Google Play subscription catalog. Does not create offers or modify the store.
+
+Required scope: setup.google_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/google_catalog/offers
+
+Example:
+  purchasely google-catalog offers --app app_xxx --product-id <product-id> --base-plan-id <base-plan-id>
+```
+
+### `purchasely google-catalog one-time-products`
+
+```text
+Usage: purchasely google-catalog one-time-products [options]
+
+List Google Play one-time products
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (required)
+  --cursor <value>   Opaque next_cursor from the previous page; valid with the same other arguments.
+                     [string]
+  --limit <value>    Maximum items per Google page (1, 200, default 20). meta.next_cursor names the
+                     next page while meta.has_more is true. [integer]
+  --regions <a,b>    Two-letter region codes (e.g. ["US", "FR"]) whose full regional entries are
+                     returned. Without it, each regional list is replaced by regional_prices_summary
+                     (region_count and reference_prices for US, FR, GB, DE, JP). ["ALL"] returns
+                     every region (very large). A next_cursor is valid with the same value. [array
+                     of string] comma separated or repeated
+  -h, --help         display help for command
+
+List Google Play one-time products with localized listings and purchase options. Uses the configured Android package and service account. Google Play does not say whether a product is consumable, and a purchase option has no Purchasely distribution mapping.
+
+Required scope: setup.google_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/google_catalog/one_time_products
+
+Example:
+  purchasely google-catalog one-time-products --app app_xxx
+```
+
+### `purchasely google-catalog subscriptions`
+
+```text
+Usage: purchasely google-catalog subscriptions [options]
+
+List Google Play subscriptions
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (required)
+  --cursor <value>   Opaque next_cursor from the previous page; valid with the same other arguments.
+                     [string]
+  --limit <value>    Maximum items per Google page (1, 200, default 20). meta.next_cursor names the
+                     next page while meta.has_more is true. [integer]
+  --regions <a,b>    Two-letter region codes (e.g. ["US", "FR"]) whose full regional entries are
+                     returned. Without it, each regional list is replaced by regional_prices_summary
+                     (region_count and reference_prices for US, FR, GB, DE, JP). ["ALL"] returns
+                     every region (very large). A next_cursor is valid with the same value. [array
+                     of string] comma separated or repeated
+  -h, --help         display help for command
+
+List Google Play subscriptions with base plans, billing periods, state, a regional price summary (full prices per region with the regions argument) and renewal/prepaid/installment details. Uses the configured Android package and service account. store_product_id combines productId:basePlanId. Google provides no ranking level: the Purchasely level of a mapped plan is the user's choice. No plans or distributions are created.
+
+Required scope: setup.google_catalog:view
+Request:
+  GET /management/v1/applications/{application_id}/google_catalog/subscriptions
+
+Example:
+  purchasely google-catalog subscriptions --app app_xxx
+```
+
 ## one-time-purchases
 
 Management API: one-time-purchases
@@ -4981,7 +5433,7 @@ Options:
 
 Show a one-time purchase, including its webhook delivery history.
 
-Required scope: lookups.one_time_purchases:view
+Required scope: customers.one_time_purchases:view
 Request:
   GET /management/v1/applications/{application_id}/purchasely_one_time_purchases/{id}
 
@@ -5024,7 +5476,7 @@ Options:
 
 List one-time purchases for an application (or across every application you can access).
 
-Required scope: lookups.one_time_purchases:view
+Required scope: customers.one_time_purchases:view
 Request:
   GET /management/v1/applications/{application_id}/purchasely_one_time_purchases  (with --app)
   GET /management/v1/purchasely_one_time_purchases  (without --app)
@@ -5091,7 +5543,7 @@ Commands:
   create [options]               Create a placement
   get [options]                  Get a placement
   update [options]               Update a placement
-  delete [options]               Discard a placement
+  delete [options]               Delete a placement
   audiences [options]            Replace a placement's audiences
   delete-audience [options]      Remove an audience from a placement
   duplicate [options]            Duplicate a placement's targeting
@@ -5129,7 +5581,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Replace the ordered audience-targeting list for a placement. Must include every currently-targeted audience (even if unchanged), an outdated/stale list is rejected with VALIDATION_FAILED. Every audience and presentable referenced must belong to this application, or the call is rejected.
+Replace the ordered audience-targeting list for a placement. A list without every currently-targeted audience (even unchanged) is outdated and rejected with VALIDATION_FAILED. An audience or presentable of another application is rejected.
 
 Required scope: targeting.placements:edit
 Request:
@@ -5138,7 +5590,7 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  audiences (array of object, required) Ordered list of { id: <audience public_id>, priority: <integer>, presentable_id: <optional> }. Fully replaces the existing targeting list, every currently-targeted audience must be present (even if unchanged) or the call is rejected as stale; new entries may be added. Every audience/presentable must belong to this placement's mobile application.
+  audiences (array of object, required) Ordered list of { id: <audience public_id>, priority: <integer>, presentable_id: <optional> }. Fully replaces the existing targeting list. A list without every currently-targeted audience (even unchanged) is rejected as stale; new entries may be added. Every audience/presentable belongs to this placement's mobile application, or the request is rejected.
 
 Example:
   purchasely placements audiences --app app_xxx --id <id> --data @body.json --env prod
@@ -5195,7 +5647,7 @@ Example:
 ```text
 Usage: purchasely placements delete [options]
 
-Discard a placement
+Delete a placement
 
 Options:
   --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
@@ -5210,8 +5662,8 @@ Options:
   --out <file>             write the JSON output to a file, or - for stdout
   --app <app_id>           application public id (required)
   --id <value>             Public ID of the resource. [string, required]
-  --only-if-unused         Safe cleanup: refuse any incoming references and never remove
-                           associations. Defaults to false. [boolean]
+  --only-if-unused         Safe cleanup: when true, any incoming reference refuses the deletion and
+                           no association is removed. Defaults to false. [boolean]
   --fields <a,b>           Field selection for token economy: an explicit list of field names to
                            include in the response, or ["*"] for every field. Omit for this
                            endpoint's own default field set. [array of string] comma separated or
@@ -5221,7 +5673,7 @@ Options:
                            runs `apply <file>`
   -h, --help               display help for command
 
-Discard (soft-delete) a placement. Requires confirm_token on retry if the placement is still associated with running campaigns/audiences. Blocked outright (non-overridable) if the placement has draft/running AB tests or is the app's default placement.
+Delete a placement. Requires confirm_token on retry if the placement is still associated with running campaigns/audiences. Blocked outright (non-overridable) if the placement has draft/running AB tests or is the app's default placement.
 
 Required scope: targeting.placements:delete
 Request:
@@ -5304,7 +5756,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Duplicate a placement's audience-targeting configuration, either into a NEW placement (name + vendor_id) or by copying it onto an EXISTING placement (target_id). Exactly one of target_id or (name and vendor_id) must be given.
+Duplicate a placement's audience-targeting configuration, either into a NEW placement (name + vendor_id) or by copying it onto an EXISTING placement (target_id). Exactly one of target_id or (name and vendor_id) is required.
 
 Required scope: targeting.placements:create
 Request:
@@ -5568,7 +6020,7 @@ Options:
                            runs `apply <file>`
   -h, --help               display help for command
 
-Create a plan for a product. product_type/period_type/level define the plan and cannot be changed once it has purchases, collect them from the user, never guess. Store distributions (SKUs) are managed separately, via the distributions endpoints.
+Create a plan for a product. product_type/period_type/level define the plan and cannot be changed once it has purchases. Their values are the user's choice, with no safe default. Store distributions (SKUs) are managed separately, via the distributions endpoints.
 
 Required scope: setup.plans:create
 Request:
@@ -5579,13 +6031,13 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 Body (required): --data '<json>' or --data @file.json or --data -
   commitment_billing_type (string) iOS App Store commitment billing mode for a subscription (optional). "up_front" = charged the full period at purchase ("1 Year Upfront", the default behavior). "monthly" = "Monthly with 12-Month Commitment", charged monthly with a 12-month commitment; requires a matching SKU in App Store Connect (SDK v6.0+, iOS 26.4+). Worth surfacing for yearly subscription plans; leave blank otherwise.
   confirm_token (string) Confirmation token from a prior confirmation_required response; required to actually create the plan.
-  default_screen_id (string) Public ID of the screen (pres_…) to use as this plan's default.
-  internal_notes (string) Internal-only notes, never shown to end users.
-  level (integer, required) Ranking level (integer) used to compare plans for upgrade/downgrade detection. Ask the user which level this plan should have; do not guess or default it.
+  default_screen_id (string) Public ID of the screen (pres_…) that is this plan's default.
+  internal_notes (string) Internal-only notes, not shown to end users.
+  level (integer, required) Ranking level (integer) used to compare plans for upgrade/downgrade detection. The value is the user's choice, with no default.
   name (string, required) Display name shown in console.
-  period_type (string) ISO-8601-ish billing period, e.g. P1M, P1Y. REQUIRED for subscription plans (RENEWING_SUBSCRIPTION / NON_RENEWING_SUBSCRIPTION); leave blank for CONSUMABLE / NON_CONSUMABLE. Effectively permanent once the plan has purchases, ask the user.
+  period_type (string) ISO-8601-ish billing period, e.g. P1M, P1Y. REQUIRED for subscription plans (RENEWING_SUBSCRIPTION / NON_RENEWING_SUBSCRIPTION); leave blank for CONSUMABLE / NON_CONSUMABLE. Effectively permanent once the plan has purchases; the value is the user's choice.
   product_id (string, required) Public ID of the product (prod_…) this plan belongs to.
-  product_type (string, required) One of CONSUMABLE, NON_CONSUMABLE, NON_RENEWING_SUBSCRIPTION, RENEWING_SUBSCRIPTION. PERMANENT, cannot be changed once the plan has purchases. Ask the user; never guess.
+  product_type (string, required) One of CONSUMABLE, NON_CONSUMABLE, NON_RENEWING_SUBSCRIPTION, RENEWING_SUBSCRIPTION. PERMANENT, cannot be changed once the plan has purchases. The value is the user's choice, with no safe default.
   promo_offers (array of object) Promo offers for this plan.
   vendor_id (string, required) Unique vendor identifier for this plan, scoped to the mobile application.
 
@@ -5787,8 +6239,8 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   commitment_billing_type (string) iOS App Store commitment billing mode for a subscription (optional). "up_front" = charged the full period at purchase ("1 Year Upfront", the default behavior). "monthly" = "Monthly with 12-Month Commitment", charged monthly with a 12-month commitment; requires a matching SKU in App Store Connect (SDK v6.0+, iOS 26.4+). Worth surfacing for yearly subscription plans; leave blank otherwise.
-  default_screen_id (string) Public ID of the screen (pres_…) to use as this plan's default.
-  internal_notes (string) Internal-only notes, never shown to end users.
+  default_screen_id (string) Public ID of the screen (pres_…) that is this plan's default.
+  internal_notes (string) Internal-only notes, not shown to end users.
   level (integer) Ranking level used to compare plans (upgrade/downgrade detection).
   name (string) Display name shown in console.
   period_type (string) ISO-8601-ish duration, e.g. P1M, P1Y (required for subscriptions).
@@ -6059,7 +6511,7 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  default_screen_id (string) Public ID of the screen (pres_…) to use as this product's default.
+  default_screen_id (string) Public ID of the screen (pres_…) that is this product's default.
   description (string) Free-text description of the product.
   icon_url (string) URL of the product's icon.
   name (string, required) Display name shown in console.
@@ -6256,7 +6708,7 @@ Request:
 A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
-  default_screen_id (string) Public ID of the screen (pres_…) to use as this product's default.
+  default_screen_id (string) Public ID of the screen (pres_…) that is this product's default.
   description (string) Free-text description of the product.
   icon_url (string) URL of the product's icon.
   name (string) Display name shown in console.
@@ -6465,7 +6917,7 @@ Commands:
   list [options]                        List screens
   create [options]                      Create a screen
   get [options]                         Get a screen
-  delete [options]                      Discard a screen
+  delete [options]                      Delete a screen
   duplicate [options]                   Duplicate a screen
   make-default [options]                Set the default screen
   publish [options]                     Publish a screen draft
@@ -6605,7 +7057,7 @@ Example:
 ```text
 Usage: purchasely screens delete [options]
 
-Discard a screen
+Delete a screen
 
 Options:
   --output <format>        json or table. Default: table in a terminal, json when piped, with --out,
@@ -6629,7 +7081,7 @@ Options:
                            runs `apply <file>`
   -h, --help               display help for command
 
-Discard (soft-delete) a screen. Requires confirm_token on retry if the screen is still associated with placements/audiences. Blocked outright (non-overridable) if the screen has draft/running A/B tests, is the app's default screen, or is referenced by other screens/flows.
+Delete a screen. Requires confirm_token on retry if the screen is still associated with placements/audiences. Blocked outright (non-overridable) if the screen has draft/running A/B tests, is the app's default screen, or is referenced by other screens/flows.
 
 Required scope: experiences.screens:delete
 Request:
@@ -7133,12 +7585,13 @@ Usage: purchasely subscriptions [options] [command]
 Management API: subscriptions
 
 Options:
-  -h, --help      display help for command
+  -h, --help                 display help for command
 
 Commands:
-  list [options]  List subscriptions
-  get [options]   Get a subscription
-  help [command]  display help for command
+  list [options]             List subscriptions
+  get [options]              Get a subscription
+  redemption-link [options]  Create a redemption link
+  help [command]             display help for command
 ```
 
 ### `purchasely subscriptions get`
@@ -7168,7 +7621,7 @@ Options:
 
 Show a subscription, including its webhook delivery history.
 
-Required scope: lookups.subscriptions:view
+Required scope: customers.subscriptions:view
 Request:
   GET /management/v1/applications/{application_id}/purchasely_subscriptions/{id}
 
@@ -7184,46 +7637,119 @@ Usage: purchasely subscriptions list [options]
 List subscriptions
 
 Options:
-  --output <format>          json or table. Default: table in a terminal, json when piped, with
-                             --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
-                             CURSOR_AGENT) or CI. Use --output json to force json
-  --env <env>                prod or staging. Mandatory for writes
-  --dry-run                  print the request without sending it
-  --yes                      accept the confirmation prompt of a risky change
-  --reason <text>            why you run this command (sent in the User-Agent)
-  --rate <n>                 requests per second, lower than the default
-  --i-asked-backend          allow a rate above the hard cap
-  --out <file>               write the JSON output to a file, or - for stdout
-  --app <app_id>             application public id (optional: omit for the saved or first app)
-  --countries <a,b>          Filter by store country ISO codes. [array of string] comma separated or
-                             repeated
-  --period-types <a,b>       Filter by plan period type (e.g. WEEK, MONTH, YEAR). [array of string]
-                             comma separated or repeated
-  --plans <a,b>              Filter by plan public_id. [array of string] comma separated or repeated
-  --platform <a,b>           Filter by platform name, case-insensitive (IOS, ANDROID, AMAZON,
-                             HUAWEI, STRIPE). [array of string] comma separated or repeated
-  --status <a,b>             Filter by subscription status. [array of string] comma separated or
-                             repeated
-  --ab-test-variant <value>  Filter by ab_test_variant public_id. [string]
-  --audience <value>         Filter by audience public_id. [string]
-  --placement <value>        Filter by placement public_id. [string]
-  --fields <a,b>             Field selection for token economy: an explicit list of field names to
-                             include in the response, or ["*"] for every field. Omit for this
-                             endpoint's own default field set. [array of string] comma separated or
-                             repeated
-  --page <value>             Page number (1-indexed). Defaults to 1. [integer]
-  --per-page <value>         Results per page. Defaults to 25, capped at 100. [integer]
-  -h, --help                 display help for command
+  --output <format>            json or table. Default: table in a terminal, json when piped, with
+                               --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                               CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                  prod or staging. Mandatory for writes
+  --dry-run                    print the request without sending it
+  --yes                        accept the confirmation prompt of a risky change
+  --reason <text>              why you run this command (sent in the User-Agent)
+  --rate <n>                   requests per second, lower than the default
+  --i-asked-backend            allow a rate above the hard cap
+  --out <file>                 write the JSON output to a file, or - for stdout
+  --app <app_id>               application public id (optional: omit for the saved or first app)
+  --countries <a,b>            Filter by store country ISO codes. [array of string] comma separated
+                               or repeated
+  --period-types <a,b>         Filter by plan billing period, case-insensitive: ISO 8601 billing
+                               periods such as P1D, P3D, P1W, P2W, P4W, P1M, P2M, P3M, P4M, P6M,
+                               P8M, P1Y, P2Y (aliases: DAY, WEEK, MONTH, YEAR). [array of string]
+                               comma separated or repeated
+  --plans <a,b>                Filter by plan public_id. [array of string] comma separated or
+                               repeated
+  --platform <a,b>             Filter by platform name, case-insensitive (IOS, ANDROID, AMAZON,
+                               HUAWEI, STRIPE). [array of string] comma separated or repeated
+  --status <a,b>               Filter by subscription status, case-insensitive (ACTIVE, EXPIRED,
+                               BILLING_RETRY_PERIOD, BILLING_GRACE_PERIOD, PAUSED, REVOKED, UNPAID).
+                               [array of string] comma separated or repeated
+  --ab-test-variant <value>    Filter by ab_test_variant public_id. [string]
+  --audience <value>           Filter by audience public_id. [string]
+  --redemption-status <value>  Filter web2app subscriptions by redemption, case-insensitive
+                               (redeemed, not_redeemed). A subscription without a redemption link
+                               matches neither value. [string]
+  --placement <value>          Filter by placement public_id. [string]
+  --created-after <value>      Only subscriptions created in Purchasely at or after this time, ISO
+                               8601 (2026-10-17 or 2026-10-17T00:00:00Z, UTC when no offset). A date
+                               bound reaches older subscriptions without a high page number. The
+                               creation date is when Purchasely started to track the subscription,
+                               not when the user subscribed in the store: the user can have held it
+                               for much longer. [string]
+  --created-before <value>     Only subscriptions created in Purchasely before this time, ISO 8601
+                               (2026-10-17 or 2026-10-17T00:00:00Z, UTC when no offset). A date
+                               bound reaches older subscriptions without a high page number. The
+                               creation date is when Purchasely started to track the subscription,
+                               not when the user subscribed in the store: the user can have held it
+                               for much longer. [string]
+  --screens <a,b>              Filter by the public_id of the screen (paywall) of the purchase. A
+                               deleted screen still matches. [array of string] comma separated or
+                               repeated
+  --offer-types <a,b>          Filter by offer type, case-insensitive (NONE, FREE_TRIAL,
+                               INTRO_OFFER, PROMOTIONAL_OFFER, PROMO_CODE). [array of string] comma
+                               separated or repeated
+  --promotional-offers <a,b>   Filter by promotional offer public_id. [array of string] comma
+                               separated or repeated
+  --auto-renew                 Filter on the store's auto-renewal flag. An expired subscription can
+                               keep true: add status ACTIVE for live subscriptions. [boolean]
+  --purchase-date-range <a,b>  Two-element [start_date, end_date] window of ISO 8601 dates on the
+                               first purchase date (original_purchased_at), both ends inclusive.
+                               REST form:
+                               purchase_date_range[]=2026-10-01&purchase_date_range[]=2026-10-25.
+                               [array of string] comma separated or repeated
+  --fields <a,b>               Field selection for token economy: an explicit list of field names to
+                               include in the response, or ["*"] for every field. Omit for this
+                               endpoint's own default field set. [array of string] comma separated
+                               or repeated
+  --page <value>               Page number (1-indexed). Defaults to 1. [integer]
+  --per-page <value>           Results per page. Defaults to 25, capped at 100. [integer]
+  -h, --help                   display help for command
 
 List subscriptions for an application (or across every application you can access).
 
-Required scope: lookups.subscriptions:view
+Required scope: customers.subscriptions:view
 Request:
   GET /management/v1/applications/{application_id}/purchasely_subscriptions  (with --app)
   GET /management/v1/purchasely_subscriptions  (without --app)
 
 Example:
   purchasely subscriptions list --app app_xxx
+```
+
+### `purchasely subscriptions redemption-link`
+
+```text
+Usage: purchasely subscriptions redemption-link [options]
+
+Create a redemption link
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id (required)
+  --id <value>       Public ID of the resource. [string, required]
+  --fields <a,b>     Field selection for token economy: an explicit list of field names to include
+                     in the response, or ["*"] for every field. Omit for this endpoint's own default
+                     field set. [array of string] comma separated or repeated
+  --plan <file>      record the write in this plan file, send nothing. A person reads it, then runs
+                     `apply <file>`
+  -h, --help         display help for command
+
+Returns the URL, app deeplinks, and expiry date for an active web2app subscription. The live link expires 3 days after the request. When the last link has expired, a new link is created, with no email sent. Errors: ALREADY_REDEEMED (409), NOT_REDEEMABLE (422), LINK_LIMIT_REACHED (422).
+
+Required scope: customers.redemption_links:create
+Request:
+  POST /management/v1/applications/{application_id}/purchasely_subscriptions/{id}/redemption_link
+
+A write needs --env prod or --env staging. Run it with --dry-run first.
+
+Example:
+  purchasely subscriptions redemption-link --app app_xxx --id <id> --env prod
 ```
 
 ## support
@@ -7523,8 +8049,10 @@ Options:
   --out <file>                write the JSON output to a file, or - for stdout
   --app <app_id>              application public id (required)
   --id <value>                Public ID of the resource. [string, required]
-  --date-range <a,b>          Two-element [start_date, end_date] (ISO8601) window. [array of string,
-                              required] comma separated or repeated
+  --date-range <a,b>          Two-element [start_date, end_date] window of ISO8601 dates
+                              (YYYY-MM-DD); both ends inclusive (the end date's events are counted).
+                              REST form: date_range[]=2026-10-01&date_range[]=2026-10-25. [array of
+                              string, required] comma separated or repeated
   --periodicity <value>       Bucket granularity: DAY, WEEK, MONTH or YEAR (default MONTH). [enum:
                               DAY|WEEK|MONTH|YEAR]
   --countries <a,b>           Filter by store country ISO codes (or "Unknown"). [array of string]
@@ -7813,7 +8341,7 @@ Options:
 
 Show a full end-user profile, including transaction/event history and devices.
 
-Required scope: lookups.users:view
+Required scope: customers.users:view
 Request:
   GET /management/v1/applications/{application_id}/users/{id}
 
@@ -7848,7 +8376,7 @@ Options:
 
 Search for an end user by anonymous_id or vendor_id (returns 0 or 1 result).
 
-Required scope: lookups.users:view
+Required scope: customers.users:view
 Request:
   GET /management/v1/applications/{application_id}/users  (with --app)
   GET /management/v1/users  (without --app)
@@ -8006,7 +8534,7 @@ Commands:
   create [options]  Create a web flow
   get [options]     Get a web flow
   update [options]  Update a web flow
-  delete [options]  Discard a web flow
+  delete [options]  Delete a web flow
   help [command]    display help for command
 ```
 
@@ -8037,7 +8565,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Create a web2app flow: a graph of steps, each displaying a screen, served as a funnel in the browser once activated. Send the same content as draft_content to publish it right away.
+Create a web2app flow: a graph of steps, each displaying a screen, served as a funnel in the browser once activated. content equal to draft_content publishes it right away.
 
 Required scope: experiences.web2app:create
 Request:
@@ -8047,7 +8575,7 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   app_flow (boolean) Fixed to false; any other value is refused.
-  content (object) Published content. Send the same value as draft_content to publish on creation.
+  content (object) Published content. The same value as draft_content publishes the flow on creation.
   default_presentation_store_public_id (string) Screen public id (pres_…) shown when a step cannot be resolved.
   draft_content (object) Draft content edited in the console before publishing.
   name (string, required) Display name shown in console.
@@ -8063,7 +8591,7 @@ Example:
 ```text
 Usage: purchasely web-flows delete [options]
 
-Discard a web flow
+Delete a web flow
 
 Options:
   --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
@@ -8085,7 +8613,7 @@ Options:
                      `apply <file>`
   -h, --help         display help for command
 
-Discard (soft-delete) a web2app flow. Refused while a draft or running A/B test uses it.
+Delete a web2app flow. Refused while a draft or running A/B test uses it.
 
 Required scope: experiences.web2app:delete
 Request:
@@ -8206,7 +8734,7 @@ A write needs --env prod or --env staging. Run it with --dry-run first.
 
 Body (required): --data '<json>' or --data @file.json or --data -
   app_flow (boolean) Fixed to false; any other value is refused.
-  content (object) Published content. Send the same value as draft_content to publish.
+  content (object) Published content. The same value as draft_content publishes the draft.
   default_presentation_store_public_id (string) Screen public id (pres_…) shown when a step cannot be resolved.
   draft_content (object) Draft content edited in the console before publishing.
   name (string) Display name shown in console.

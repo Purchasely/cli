@@ -298,7 +298,7 @@ footer{margin:clamp(4rem,9vw,7rem) 0 var(--gutter)}
       <pre id="install-cmd"><code>curl -fsSL https://cli.purchasely.io/install.sh | sh</code></pre>
       <button class="btn" type="button" data-copy="install-cmd" aria-label="Copy the install command">Copy</button>
     </div>
-    <p class="req">macOS and Linux. Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login</code> with a Management API key. For AI screens and support, also run <code>purchasely auth login --browser</code> to sign in with your Purchasely account. No key yet? Try <code>purchasely demo</code>.</p>
+    <p class="req">macOS and Linux (Windows: see Start in one minute). Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login</code> with a Management API key. For AI screens and support, also run <code>purchasely auth login --browser</code> to sign in with your Purchasely account. No key yet? Try <code>purchasely demo</code>.</p>
   </div>
   <div class="term hero-term" role="group" aria-label="Example terminal session">
     <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -463,6 +463,19 @@ purchasely support show &lt;id&gt;
 purchasely support reply &lt;id&gt; --env prod --message "Thanks, it works now"</code></pre>
     </article>
     <article>
+      <h3>Check that an app can sell</h3>
+      <p class="soft">One read request lists what stops an app from selling: stores, store keys, products, plans and screens. Each check is ok, warning or missing.</p>
+<pre class="code"><code>purchasely status --app app_xxx --output table</code></pre>
+      <p class="soft">The command exits 9 when a check is missing, so a script or a CI job can stop on it.</p>
+    </article>
+    <article>
+      <h3>Bring your store catalog into Purchasely</h3>
+      <p class="soft">Read the products that a store holds, complete the file, then plan the missing products, plans and distributions. The plan sends nothing: you read it, then run <code>apply</code>.</p>
+<pre class="code"><code>purchasely catalog pull --store app_store --app app_xxx --out catalog.json
+purchasely catalog plan catalog.json --app app_xxx --env staging --plan plan.json</code></pre>
+      <p class="soft">Run <code>apply plan.json</code>, then plan again, until it prints <code>pending</code> 0. Writes go to Purchasely only, never to a store.</p>
+    </article>
+    <article>
       <h3>Smaller helpers</h3>
       <p class="soft"><code>products show</code> reads a product with its plans. <code>open placements plc_xxx</code> opens the Console page (add <code>--print</code> to only print the address). <code>placements preview</code> shows what the SDK gets for a placement. <code>dashboard pick</code> opens a menu of dashboards. <code>apps use app_xxx</code> saves your default app. The output is a table at a terminal and JSON elsewhere: add <code>--output json</code> to be sure.</p>
     </article>
@@ -624,6 +637,11 @@ purchasely support reply &lt;id&gt; --env prod --message "Thanks, it works now"<
       </div>
       <p class="soft">It downloads the latest version and checks its checksum. It uses <code>~/.local/bin</code> or <code>~/bin</code> if one of them is already on your PATH. Else it creates <code>~/.local/bin</code> and adds one line to your shell profile: <code>~/.zshrc</code> for zsh, <code>~/.bashrc</code> and <code>~/.bash_profile</code> for bash, <code>~/.profile</code> for other shells. It never uses sudo.</p>
       <p class="soft">Open a new terminal if the command is not found.</p>
+      <p class="soft">On 64-bit Windows, run this in PowerShell instead:</p>
+      <div class="cmd">
+        <pre id="step-install-win"><code>irm https://cli.purchasely.io/install.ps1 | iex</code></pre>
+        <button class="btn" type="button" data-copy="step-install-win" aria-label="Copy the Windows install command">Copy</button>
+      </div>
     </li>
     <li>
       <h3>Log in</h3>

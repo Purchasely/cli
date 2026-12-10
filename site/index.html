@@ -139,6 +139,10 @@ code.brk{white-space:normal;display:inline-block;max-width:100%}
 .term .n{color:var(--coral)}
 .hero-term{box-shadow:0 1.5rem 3rem -1.5rem color-mix(in srgb,var(--dark-green) 45%,transparent)}
 
+.film{margin:clamp(2rem,5vw,3.5rem) 0 0}
+.film video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--black-green);border-radius:var(--r-m);box-shadow:0 1.5rem 3rem -1.5rem color-mix(in srgb,var(--dark-green) 45%,transparent)}
+.film figcaption{margin-top:.875rem;font-size:.875rem}
+
 /* sections */
 section{padding:clamp(4rem,9vw,7rem) 0 0}
 .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem 4rem;align-items:end;margin-bottom:3rem}
@@ -318,6 +322,13 @@ footer{margin:clamp(4rem,9vw,7rem) 0 var(--gutter)}
 </div>
 <p id="copy-status" class="status" aria-live="polite"></p>
 
+<figure class="film">
+  <video controls playsinline preload="metadata" poster="/assets/poster-1.2-launch.jpg" aria-label="Purchasely CLI 1.2 launch film, 80 seconds">
+    <source src="/assets/purchasely-cli-1.2-launch.mp4" type="video/mp4">
+  </video>
+  <figcaption class="soft">The Purchasely CLI 1.2 in 80 seconds: the AI screens, support, the store catalog and the check that an app can sell.</figcaption>
+</figure>
+
 <section id="who" aria-labelledby="who-h">
   <div class="head">
     <h2 id="who-h">One tool, every team</h2>
@@ -476,8 +487,20 @@ purchasely catalog plan catalog.json --app app_xxx --env staging --plan plan.jso
       <p class="soft">Run <code>apply plan.json</code>, then plan again, until it prints <code>pending</code> 0. Writes go to Purchasely only, never to a store.</p>
     </article>
     <article>
+      <h3>Go back to an earlier version of a screen</h3>
+      <p class="soft">Restore an earlier version as the draft. The published screen does not change until you run <code>screens publish</code>.</p>
+<pre class="code"><code>purchasely screens restore pres_xxx --app app_xxx --env prod --dry-run</code></pre>
+      <p class="soft">Without <code>--version</code>, it takes the most recent published version that differs from the live one.</p>
+    </article>
+    <article>
+      <h3>A StoreKit file from your plans</h3>
+      <p class="soft">Build an Xcode <code>.storekit</code> file from the App Store plans and prices of an app, to test purchases in the simulator. The command only reads: it writes nothing to your account.</p>
+<pre class="code"><code>purchasely storekit generate --app app_xxx --country US --out Products.storekit</code></pre>
+      <p class="soft">It exits 9 and writes no file when a price is pending or missing, because the file would be wrong.</p>
+    </article>
+    <article>
       <h3>Smaller helpers</h3>
-      <p class="soft"><code>products show</code> reads a product with its plans. <code>open placements plc_xxx</code> opens the Console page (add <code>--print</code> to only print the address). <code>placements preview</code> shows what the SDK gets for a placement. <code>dashboard pick</code> opens a menu of dashboards. <code>apps use app_xxx</code> saves your default app. The output is a table at a terminal and JSON elsewhere: add <code>--output json</code> to be sure.</p>
+      <p class="soft"><code>products show</code> reads a product with its plans. <code>open placements plc_xxx</code> opens the Console page (add <code>--print</code> to only print the address). <code>placements preview</code> shows what the SDK gets for a placement. <code>dashboard pick</code> opens a menu of dashboards. <code>apps use app_xxx</code> saves your default app. With table output, <code>get</code>, <code>create</code> and <code>update</code> of a resource with a Console page end with a <code>Console:</code> line, the page of the item. The output is a table at a terminal and JSON elsewhere: add <code>--output json</code> to be sure.</p>
     </article>
     <article>
       <h3>Call any endpoint</h3>

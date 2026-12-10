@@ -207,7 +207,7 @@ section{padding:0}
 <div class="intro">
   <h1>Recipes</h1>
   <p class="lead">Copy a file, set two secrets, and the Purchasely CLI works for you every day in GitHub Actions. Each recipe only reads your account: it changes nothing in Purchasely.</p>
-  <ol class="toc"><li><a href="#slack">Daily key metrics in Slack</a></li><li><a href="#sheets">Weekly key metrics in Google Sheets</a></li><li><a href="#release-check">Check the placements before a release</a></li><li><a href="#backup">A history of your configuration in git</a></li></ol>
+  <ol class="toc"><li><a href="#slack">Daily key metrics in Slack</a></li><li><a href="#sheets">Weekly key metrics in Google Sheets</a></li><li><a href="#release-check">Check the placements before a release</a></li><li><a href="#backup">A history of your configuration in git</a></li><li><a href="#can-sell">Check that an app can sell</a></li></ol>
 </div>
 
 <section class="setup" aria-labelledby="setup-h">
@@ -412,6 +412,31 @@ jobs:
           git commit -m "Purchasely configuration of $(date -u +%F)"
           git push</code></pre>
   <ul class="notes"><li><code>--out</code> writes each answer to its file. Do not use <code>&gt;</code>: above 200 KB the CLI writes the answer to a file and prints only its path.</li><li><code>--fields '*'</code> asks for every field. Two runs with no change give the same files, so a commit means a real change.</li><li>To read a change: <code>git log -p purchasely/placements.json</code>.</li></ul>
+</article>
+
+<article class="recipe" id="can-sell">
+  <h2>Check that an app can sell</h2>
+  <p class="lead">The build fails when a store, a store key, a product, a plan or a screen is missing. <code>purchasely status</code> reads them in one request and exits 9 when a check is missing.</p>
+  <pre class="code"><code># .github/workflows/purchasely-status.yml
+name: Purchasely status
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install the Purchasely CLI
+        run: |
+          curl -fsSL https://cli.purchasely.io/install.sh | sh
+          echo "$HOME/.local/bin" &gt;&gt; "$GITHUB_PATH"
+      - name: Check that the app can sell
+        env:
+          PURCHASELY_API_KEY: ${{ secrets.PURCHASELY_API_KEY }}
+          PURCHASELY_READ_ONLY: "1"
+        run: purchasely status --app app_xxx --output table</code></pre>
+  <ul class="notes"><li>Each check is ok, warning or missing. Only a missing check gives exit 9.</li></ul>
 </article>
 </main>
 

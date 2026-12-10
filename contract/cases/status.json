@@ -58,7 +58,7 @@
               },
               {
                 "directory": false,
-                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f73657475705f737461747573222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2231626563613836362d383935642d343061362d396364612d386363303138626436356533227d0a",
+                "hex": "7b227473223a22323032332d31312d31345432323a31333a32302e3030305a222c22656e76223a2270726f64222c2273757266616365223a226d616e6167656d656e74222c226b6579223a22613563633430363333643762222c226d6574686f64223a22474554222c2270617468223a222f6d616e6167656d656e742f76312f6170706c69636174696f6e732f7b6170706c69636174696f6e5f69647d2f73657475705f737461747573222c22737461747573223a3230302c22726174655f6c696d69746564223a66616c73652c22726571756573745f6964223a2236653839383761352d393536612d343839662d383939372d376630363737383063646564227d0a",
                 "mode": 384,
                 "path": "state/usage.jsonl",
                 "text": "{\"ts\":\"2023-11-14T22:13:20.000Z\",\"env\":\"prod\",\"surface\":\"management\",\"key\":\"a5cc40633d7b\",\"method\":\"GET\",\"path\":\"/management/v1/applications/{application_id}/setup_status\",\"status\":200,\"rate_limited\":false,\"request_id\":\"<UUID1>\"}\n"
@@ -76,7 +76,7 @@
             "ops": []
           },
           "name": "purchasely",
-          "out": "check      status   message      link\nplatforms  ok       iOS.         https://console.purchasely.io/app_1/settings\nproducts   missing  No product.  https://console.purchasely.io/app_1/products-plans\n",
+          "out": "check      status   message      link\nplatforms  ok       iOS.         https://console.purchasely.io/app_1/settings\nproducts   missing  No product.  https://console.purchasely.io/app_1/products-plans\nConsole: https://console.purchasely.io/app_1/products-plans\n",
           "pid": 55923,
           "pid_probes": [],
           "platform": "darwin",

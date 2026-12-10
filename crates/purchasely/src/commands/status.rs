@@ -3,7 +3,7 @@ use super::products::text;
 use crate::{
     cli::{Command, OptionDef, Parsed},
     core::{
-        errors::{CliError, EXIT},
+        errors::{CliError, EXIT, usage},
         json::Value,
         output::{self, EmitOptions},
         runtime::{self, Runtime},
@@ -25,18 +25,20 @@ fn checks(body: &Value) -> &[Value] {
     }
 }
 
+/// The Console page of the section of a check, when the CLI knows the section.
+fn link(env: &str, app: &str, check: &Value) -> Option<String> {
+    let section = text(get(check, "console_section"))?;
+    let id = text(get(check, "console_id"));
+    super::open::page_url(super::open::host(env), app, &section, id.as_deref()).ok()
+}
+
 /// One row per check. `link` is the Console page of its section, or null when the CLI does not know the section.
 fn table_rows(env: &str, app: &str, body: &Value) -> Value {
     let cell = |v: &Value, key: &str| get(v, key).cloned().unwrap_or(Value::Null);
     let rows = checks(body)
         .iter()
         .map(|check| {
-            let link = text(get(check, "console_section"))
-                .and_then(|section| {
-                    let id = text(get(check, "console_id"));
-                    super::open::page_url(super::open::host(env), app, &section, id.as_deref()).ok()
-                })
-                .map_or(Value::Null, Value::from);
+            let link = link(env, app, check).map_or(Value::Null, Value::from);
             Value::Object(vec![
                 ("check".into(), cell(check, "id")),
                 ("status".into(), cell(check, "status")),
@@ -85,6 +87,16 @@ fn report(
             ..EmitOptions::default()
         },
     )?;
+    if table {
+        // The table cuts a long cell to the width: the whole link goes below it, like `Console:` elsewhere.
+        for check in checks(body) {
+            if text(get(check, "status")).as_deref() != Some("ok")
+                && let Some(url) = link(env, app, check)
+            {
+                rt.d.host.stdout(&format!("Console: {url}\n"));
+            }
+        }
+    }
     let missing: Vec<_> = checks(body)
         .iter()
         .filter(|c| text(get(c, "status")).as_deref() == Some("missing"))
@@ -101,6 +113,9 @@ fn report(
 }
 
 fn status(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    if p.flag("dry-run") {
+        return Err(usage("status sends one read: it has no --dry-run."));
+    }
     let app = super::dashboard::resolve(rt, p)?.ok_or_else(|| {
         CliError::new(
             EXIT::NOT_FOUND,
@@ -225,5 +240,40 @@ mod tests {
         assert_eq!(result.expect_err("still exit 9").exit, EXIT::PARTIAL);
         let printed = json::parse(&printed.concat()).unwrap();
         assert_eq!(printed, json::parse(MISSING).unwrap());
+    }
+
+    #[test]
+    fn dry_run_is_refused_and_sends_nothing() {
+        let (mut rt, _, reqs, _) = runtime_with(&[], None, vec![]);
+        let mut root = Command::new("purchasely");
+        register(&mut root, &mut rt);
+        let argv: Vec<String> = ["status", "--app", "app_1", "--dry-run"]
+            .map(str::to_owned)
+            .to_vec();
+        let p = crate::cli::parse(&root, &argv).unwrap();
+        let leaf = root.find(&p.command).unwrap();
+        let e = (leaf.action.as_ref().unwrap().0)(&p, &mut rt).unwrap_err();
+        assert_eq!(e.exit, 2);
+        assert!(reqs.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_full_link_of_a_missing_check_is_printed_at_width_80() {
+        let (mut rt, _, _, out) =
+            runtime_with(&[("PWD", "/nonexistent-purchasely-dir")], None, vec![]);
+        rt.d.columns = Some(80);
+        let _ = report(
+            &rt,
+            "prod",
+            "app_1",
+            true,
+            None,
+            &json::parse(MISSING).unwrap(),
+        );
+        assert!(
+            out.borrow()
+                .concat()
+                .contains("https://console.purchasely.io/app_1/products-plans"),
+        );
     }
 }

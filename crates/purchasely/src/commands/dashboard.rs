@@ -1083,10 +1083,10 @@ mod tests {
             .into_iter()
             .find(|(item, _)| item.action == "mau-reports")
             .unwrap();
+        // The spec gives mau_reports an optional date_range: it must not become a required flag.
         assert!(flags.is_empty());
         assert!(
-            !item
-                .options
+            item.options
                 .iter()
                 .any(|option| option.name == "date_range")
         );

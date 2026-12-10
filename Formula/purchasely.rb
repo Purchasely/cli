@@ -1,25 +1,25 @@
 class Purchasely < Formula
   desc "Purchasely Management CLI"
   homepage "https://cli.purchasely.io"
-  version "1.2.0"
+  version "1.2.1"
   on_macos do
     on_arm do
-      url "https://github.com/Purchasely/cli/releases/download/v1.2.0/purchasely-1.2.0-darwin-arm64.tar.gz"
-      sha256 "0792b37886b5bcf7be1ee058bf2cb2274344f865b131f4f7dfa89e24f3210369"
+      url "https://github.com/Purchasely/cli/releases/download/v1.2.1/purchasely-1.2.1-darwin-arm64.tar.gz"
+      sha256 "9542b8dc55996ecdb73e03fcdb571deb63a74a0bfab88577faab99fa81fac3ec"
     end
     on_intel do
-      url "https://github.com/Purchasely/cli/releases/download/v1.2.0/purchasely-1.2.0-darwin-x64.tar.gz"
-      sha256 "41c088f0560abe86b79d12b7e4f6489e0fb25e31f9b2b1ba2a1d846576e6f48d"
+      url "https://github.com/Purchasely/cli/releases/download/v1.2.1/purchasely-1.2.1-darwin-x64.tar.gz"
+      sha256 "abe36c9a43a44c06f0fbf7af0ae8903d2c5b4978a6583b2b5af82d147ec36fdb"
     end
   end
   on_linux do
     on_arm do
-      url "https://github.com/Purchasely/cli/releases/download/v1.2.0/purchasely-1.2.0-linux-arm64.tar.gz"
-      sha256 "12223bf22208384cab65e47a7611213bc798dead734120b2849bf855b0facd7e"
+      url "https://github.com/Purchasely/cli/releases/download/v1.2.1/purchasely-1.2.1-linux-arm64.tar.gz"
+      sha256 "f76db9fdb9a3fbdd628000ec6cb7a1f131e1c9142bea6a9336e7d16592781548"
     end
     on_intel do
-      url "https://github.com/Purchasely/cli/releases/download/v1.2.0/purchasely-1.2.0-linux-x64.tar.gz"
-      sha256 "a397c3be62003fe267ca0eb5ca9de124c35b92c7318c6873c888a18a1cdfb6f6"
+      url "https://github.com/Purchasely/cli/releases/download/v1.2.1/purchasely-1.2.1-linux-x64.tar.gz"
+      sha256 "53abfd870b122639ec0bbc9433b6db48aa0473197aee771be2d2aff04b53ab61"
     end
   end
   def install

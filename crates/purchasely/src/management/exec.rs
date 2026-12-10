@@ -51,6 +51,16 @@ impl Globals {
 pub struct Meta {
     pub columns: Option<Vec<String>>,
     pub not_found: Option<String>,
+    /// The Console page of the item, for a show, create or update with a known app.
+    pub console: Option<ConsoleLink>,
+}
+
+/// What `execute` needs to print `Console: <url>`. The id of a create comes from the response.
+#[derive(Clone, Debug)]
+pub struct ConsoleLink {
+    pub resource: String,
+    pub app: String,
+    pub id: Option<String>,
 }
 
 /// Execute a read through the normal HTTP path or the local demo fixture.
@@ -93,7 +103,17 @@ pub fn execute(
         e
     })?;
     let ctx = context(rt, &g)?;
-    output::emit(
+    // A dry run and a plan change nothing: their output is no item.
+    let console = meta
+        .console
+        .as_ref()
+        .filter(|_| !g.dry_run && g.plan.is_none())
+        .and_then(|c| {
+            // The public id of the response wins over the path id, which can be an alias.
+            let id = item_id(&value).or_else(|| c.id.clone());
+            crate::commands::open::console_url(&ctx.env, &c.app, &c.resource, id.as_deref())
+        });
+    output::emit_linked(
         &rt.d,
         &value,
         &EmitOptions {
@@ -105,8 +125,30 @@ pub fn execute(
             columns: meta.columns,
             width: rt.d.columns.unwrap_or(120) as usize,
         },
+        console.as_deref(),
     )?;
     Ok(())
+}
+
+/// The id of the item in a response, also when the API wraps it: `{"placement":{"id":"plc_1"}}`.
+fn item_id(value: &Value) -> Option<String> {
+    let id = |v: &Value| match v {
+        Value::Object(_) => get(v, "id").and_then(Value::as_str),
+        _ => None,
+    };
+    // The same rule as the table: `meta` is no item.
+    id(value).or_else(|| match value {
+        Value::Object(fields) => match fields
+            .iter()
+            .filter(|(k, _)| k != "meta")
+            .collect::<Vec<_>>()
+            .as_slice()
+        {
+            [(_, item)] => id(item),
+            _ => None,
+        },
+        _ => None,
+    })
 }
 
 pub(crate) fn context<'a>(rt: &'a Runtime, g: &Globals) -> Result<Ctx<'a>, CliError> {

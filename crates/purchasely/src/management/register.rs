@@ -241,6 +241,7 @@ fn run_op(rt: &mut Runtime, c: &Generated, p: &Parsed) -> Result<(), CliError> {
         _ => None,
     });
     let not_found = not_found(c, &values);
+    let console = console_link(c, &values);
     let command = c.clone();
     let build = move |env: &str, token: Option<&str>| {
         let mut built = request::build_request(&command, &values, env, data.as_deref(), token)?;
@@ -255,8 +256,34 @@ fn run_op(rt: &mut Runtime, c: &Generated, p: &Parsed) -> Result<(), CliError> {
         build,
         &format!("{}-{}", c.resource, c.action),
         false,
-        exec::Meta { columns, not_found },
+        exec::Meta {
+            columns,
+            not_found,
+            console,
+        },
     )
+}
+
+/// The item of a show, create or update, when the app is known. A create takes its id from the response.
+fn console_link(c: &Generated, values: &BTreeMap<String, Value>) -> Option<exec::ConsoleLink> {
+    if !matches!(c.action.as_str(), "get" | "create" | "update") {
+        return None;
+    }
+    let app = values.get("application_id").and_then(Value::as_str)?;
+    let id = c
+        .app_op
+        .as_ref()?
+        .params
+        .iter()
+        .rfind(|p| p.location == "path" && p.name != "application_id")
+        .and_then(|p| values.get(&p.name))
+        .and_then(Value::as_str)
+        .filter(|_| c.action != "create");
+    Some(exec::ConsoleLink {
+        resource: c.resource.clone(),
+        app,
+        id,
+    })
 }
 
 /// `placement "plc_1" not found in app app_1`, from the path ids of the request. None when the app is the only one.
@@ -301,6 +328,173 @@ mod tests {
             p.options.insert((*k).into(), vec![(*v).into()]);
         }
         p
+    }
+
+    use crate::core::app::testkit::runtime_with;
+
+    /// The lines on stdout after a run of `resource action` with these flags and one fake answer.
+    fn run_with_answer(
+        resource: &str,
+        action: &str,
+        flags: &[(&str, &str)],
+        answer: crate::core::app::testkit::Answer,
+    ) -> String {
+        let (mut rt, _, _, out) = runtime_with(
+            &[("PWD", "/nonexistent-purchasely-dir")],
+            None,
+            vec![answer],
+        );
+        let mut p = parsed(flags);
+        for (k, _) in flags {
+            p.option_sources.insert((*k).into(), "cli");
+        }
+        run_op(&mut rt, &command(resource, action), &p).unwrap();
+        out.borrow().concat()
+    }
+
+    #[test]
+    fn show_prints_the_console_page_of_the_item() {
+        let out = run_with_answer(
+            "placements",
+            "get",
+            &[("app", "app_1"), ("id", "plc_1"), ("output", "table")],
+            ("/placements/plc_1", 200, r#"{"id":"plc_1","name":"Home"}"#),
+        );
+        assert!(
+            out.ends_with("Console: https://console.purchasely.io/app_1/placements/plc_1\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn create_prints_the_page_of_the_new_item_and_update_the_page_of_the_item() {
+        let out = run_with_answer(
+            "placements",
+            "create",
+            &[
+                ("app", "app_1"),
+                ("env", "staging"),
+                ("output", "table"),
+                ("data", r#"{"name":"Home"}"#),
+            ],
+            // The API wraps a created item.
+            (
+                "/placements",
+                201,
+                r#"{"placement":{"id":"plc_new","name":"Home"}}"#,
+            ),
+        );
+        assert!(
+            out.ends_with(
+                "Console: https://console-staging.purchasely.io/app_1/placements/plc_new\n"
+            ),
+            "{out}"
+        );
+        let out = run_with_answer(
+            "flows",
+            "update",
+            &[
+                ("app", "app_1"),
+                ("env", "prod"),
+                ("id", "flow_1"),
+                ("output", "table"),
+                ("data", r#"{"name":"Home"}"#),
+            ],
+            ("/flows/flow_1", 200, r#"{"id":"flow_1","name":"Home"}"#),
+        );
+        // flows has a section page, and no page for one id.
+        assert!(
+            out.ends_with("Console: https://console.purchasely.io/app_1/flows\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn the_public_id_of_the_response_wins_over_an_alias_in_the_path() {
+        let out = run_with_answer(
+            "products",
+            "update",
+            &[
+                ("app", "app_1"),
+                ("env", "prod"),
+                ("id", "premium"),
+                ("output", "table"),
+                ("data", r#"{"name":"Premium"}"#),
+            ],
+            (
+                "/products/premium",
+                200,
+                r#"{"product":{"id":"prod_1","name":"Premium"},"meta":{}}"#,
+            ),
+        );
+        assert!(
+            out.ends_with("Console: https://console.purchasely.io/app_1/products-plans/prod_1\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_dry_run_or_a_plan_prints_no_line() {
+        let plan =
+            std::env::temp_dir().join(format!("console-link-plan-{}.json", std::process::id()));
+        let plan = plan.to_string_lossy().into_owned();
+        for extra in [("dry-run", "true"), ("plan", plan.as_str())] {
+            let (mut rt, urls, _, out) =
+                runtime_with(&[("PWD", "/nonexistent-purchasely-dir")], None, vec![]);
+            let flags = [
+                ("app", "app_1"),
+                ("env", "prod"),
+                ("output", "table"),
+                extra,
+                ("data", r#"{"name":"Home"}"#),
+            ];
+            let mut p = parsed(&flags);
+            for (k, _) in flags {
+                p.option_sources.insert(k.into(), "cli");
+            }
+            run_op(&mut rt, &command("placements", "create"), &p).unwrap();
+            assert!(urls.borrow().is_empty(), "{extra:?}");
+            let out = out.borrow().concat();
+            assert!(!out.contains("Console:"), "{extra:?}: {out}");
+        }
+        let _ = std::fs::remove_file(&plan);
+    }
+
+    #[test]
+    fn a_resource_with_no_console_section_prints_no_line() {
+        let out = run_with_answer(
+            "fonts",
+            "get",
+            &[("app", "app_1"), ("id", "font_1"), ("output", "table")],
+            ("/fonts/font_1", 200, r#"{"id":"font_1","name":"Mono"}"#),
+        );
+        assert!(!out.contains("Console:"), "{out}");
+    }
+
+    #[test]
+    fn json_output_has_no_console_line() {
+        let out = run_with_answer(
+            "placements",
+            "get",
+            &[("app", "app_1"), ("id", "plc_1"), ("output", "json")],
+            ("/placements/plc_1", 200, r#"{"id":"plc_1","name":"Home"}"#),
+        );
+        assert!(!out.contains("Console:"), "{out}");
+        assert_eq!(out, "{\n  \"id\": \"plc_1\",\n  \"name\": \"Home\"\n}\n");
+    }
+
+    #[test]
+    fn no_known_app_gives_no_link() {
+        // No generated show, create or update has a form without an app: a missing app stops earlier.
+        let c = command("placements", "get");
+        let mut values = BTreeMap::new();
+        values.insert("id".to_owned(), Value::from("plc_1".to_owned()));
+        assert!(console_link(&c, &values).is_none());
+        values.insert("application_id".to_owned(), Value::from("app_1".to_owned()));
+        assert_eq!(
+            console_link(&c, &values).unwrap().id.as_deref(),
+            Some("plc_1")
+        );
     }
 
     #[test]

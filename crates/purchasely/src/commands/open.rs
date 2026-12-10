@@ -87,6 +87,38 @@ pub fn page_url(
     Ok(url)
 }
 
+/// The Console section of a generated resource, and whether its detail page takes an id.
+const CONSOLE_SECTIONS: [(&str, &str, bool); 13] = [
+    ("ab-tests", "ab-tests", true),
+    ("audiences", "audiences", true),
+    ("campaigns", "campaigns", true),
+    ("custom-events", "custom-events", true),
+    ("flows", "flows", false),
+    ("one-time-purchases", "one-time-purchases", true),
+    ("placements", "placements", true),
+    // A plan page is under its product: the section page is the safe address.
+    ("plans", "products-plans", false),
+    ("products", "products-plans", true),
+    ("screens", "screens", false),
+    ("subscriptions", "subscriptions", true),
+    ("users", "users", true),
+    ("webhooks", "webhooks", false),
+];
+
+/// The Console page of a generated resource for the app, or None when the resource has no page.
+pub(crate) fn console_url(
+    env: &str,
+    app: &str,
+    resource: &str,
+    id: Option<&str>,
+) -> Option<String> {
+    let (_, section, detail) = CONSOLE_SECTIONS.iter().find(|(r, ..)| *r == resource)?;
+    let id = id.filter(|_| *detail);
+    page_url(host(env), app, section, id)
+        .or_else(|_| page_url(host(env), app, section, None))
+        .ok()
+}
+
 fn host(env: &str) -> &'static str {
     if env == "staging" {
         "https://console-staging.purchasely.io"

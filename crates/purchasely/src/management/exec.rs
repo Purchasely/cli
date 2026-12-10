@@ -518,21 +518,12 @@ pub fn validate_api_path(raw: &str) -> Result<String, CliError> {
     Ok(format!("{PREFIX}{path}"))
 }
 
-/// TS `writePlan`: pretty JSON, mode 0600 when the file is created.
+/// TS `writePlan`: pretty JSON, mode 0600. A sibling temp file then a rename: a failure keeps the old plan.
 pub fn write_plan(path: &Path, plan: &Value) -> Result<(), CliError> {
-    use std::io::Write;
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
-        .open(path)
-        .and_then(|mut f| {
-            f.write_all(
-                format!("{}\n", json::stringify_pretty(plan).unwrap_or_default()).as_bytes(),
-            )
-        })
-        .map_err(|e| CliError::new(EXIT::GENERIC, "FILE_ERROR", vec![e.to_string()]))
+    let file_error = |m: String| CliError::new(EXIT::GENERIC, "FILE_ERROR", vec![m]);
+    let text = json::stringify_pretty(plan).map_err(|e| file_error(e.message.into()))?;
+    crate::core::config::write_atomic_str(path, &format!("{text}\n"), false)
+        .map_err(|e| file_error(e.to_string()))
 }
 
 pub fn append_plan(file: &str, entry: &Value) -> Result<usize, CliError> {
@@ -579,7 +570,7 @@ fn get_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
         None
     }
 }
-fn plan_entry(name: &str, env: &str, r: &Built) -> Value {
+pub(crate) fn plan_entry(name: &str, env: &str, r: &Built) -> Value {
     let mut v = vec![
         ("command".into(), Value::from(name.to_owned())),
         ("env".into(), Value::from(env.to_owned())),
@@ -631,6 +622,32 @@ mod tests {
         assert_eq!(decode_component("caf%C3%A9").as_deref(), Some("café"));
         assert_eq!(decode_component("%FF"), None);
         assert_eq!(decode_component("%+1"), None);
+    }
+    /// A new plan that cannot be prepared must not touch the plan file that a person already read. The
+    /// directory takes no new file, so a write through a sibling temp file fails and an in-place write does not.
+    #[cfg(unix)]
+    #[test]
+    fn write_plan_failure_keeps_the_existing_plan() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("write-plan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("plan.json");
+        fs::write(&file, "OLD PLAN\n").unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o500)).unwrap();
+        // A root user can create a file in any directory: nothing to check then.
+        let probe = dir.join("probe");
+        let root = fs::write(&probe, "").is_ok();
+        let plan = Value::Object(vec![("version".into(), Value::Number(1.))]);
+        let result = write_plan(&file, &plan);
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+        let kept = fs::read_to_string(&file).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        if root {
+            return;
+        }
+        assert_eq!(kept, "OLD PLAN\n");
+        assert_eq!(result.unwrap_err().code, "FILE_ERROR");
     }
     #[test]
     fn accepts_management_prefix() {

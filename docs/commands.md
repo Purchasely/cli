@@ -31,6 +31,7 @@ Commands:
   demo [options]                 Try the CLI with no key: sample data of a fictional app, for a
                                  first test
   screens                        Management API: screens
+  catalog                        Management API: catalog
   support [options]              Your support conversations: list, open, read, reply
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
@@ -1846,6 +1847,95 @@ Body (required): --data '<json>' or --data @file.json or --data -
 
 Example:
   purchasely campaigns update --app app_xxx --id <id> --data @body.json --env prod
+```
+
+## catalog
+
+Management API: catalog
+
+### `purchasely catalog`
+
+```text
+Usage: purchasely catalog [options] [command]
+
+Management API: catalog
+
+Options:
+  -h, --help                display help for command
+
+Commands:
+  pull [options]            Read the store catalog of an app into a catalog file
+  plan [options] <catalog>  Plan the products, plans and distributions that a catalog file adds
+  help [command]            display help for command
+```
+
+### `purchasely catalog plan`
+
+```text
+Usage: purchasely catalog plan [options] <catalog>
+
+Plan the products, plans and distributions that a catalog file adds
+
+Arguments:
+  catalog            catalog file
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  --plan <file>      the plan file to write. It is replaced at each run. A person reads it, then
+                     runs `apply <file>`
+  -h, --help         display help for command
+
+The CLI sends nothing. It reads the products and plans of the app, then writes the plan file.
+One run plans one phase: the products, then the plans, then the distributions. Apply the plan, then run again,
+until the output says {"pending":0,"blocked_by_parents":0}. Applying a plan asks you to confirm it.
+The file needs, for each plan: level, product_type, period_type (a subscription only), commitment_billing_type
+(a yearly renewing plan) and google_base_plan_backwards_compatible (a renewing Play plan).
+A conflict with the app (a SKU or a vendor ID in use elsewhere) exits 2 and writes nothing.
+Writes go to Purchasely only, never to a store. A write needs --env prod or --env staging. --app is required.
+
+Example:
+  purchasely catalog plan catalog.json --app app_xxx --env staging --plan plan.json
+```
+
+### `purchasely catalog pull`
+
+```text
+Usage: purchasely catalog pull [options]
+
+Read the store catalog of an app into a catalog file
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --store <store>    app_store or play_store
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  -h, --help         display help for command
+
+Reads the catalog that the store holds, through the Management API (it follows the cursor). Needs the
+store credentials in Purchasely. Write the file with --out, complete it (level, product_type and the other
+fields that a store does not hold), then run `catalog plan`.
+Example:
+  purchasely catalog pull --store app_store --app app_xxx --out catalog.json
 ```
 
 ## category-tags

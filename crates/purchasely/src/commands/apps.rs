@@ -16,7 +16,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-fn generated(resource: &str, action: &str) -> Result<spec::Command, CliError> {
+pub(crate) fn generated(resource: &str, action: &str) -> Result<spec::Command, CliError> {
     spec::derive_commands(&spec::embedded_spec().1)
         .into_iter()
         .find(|c| c.resource == resource && c.action == action)

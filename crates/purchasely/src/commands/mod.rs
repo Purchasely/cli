@@ -14,6 +14,7 @@ pub mod api;
 pub mod apply;
 pub mod apps;
 pub mod auth;
+pub mod catalog;
 pub mod completion;
 pub mod dashboard;
 pub mod demo;

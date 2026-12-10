@@ -570,7 +570,7 @@ fn get_mut<'a>(v: &'a mut Value, k: &str) -> Option<&'a mut Value> {
         None
     }
 }
-fn plan_entry(name: &str, env: &str, r: &Built) -> Value {
+pub(crate) fn plan_entry(name: &str, env: &str, r: &Built) -> Value {
     let mut v = vec![
         ("command".into(), Value::from(name.to_owned())),
         ("env".into(), Value::from(env.to_owned())),

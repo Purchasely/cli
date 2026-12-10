@@ -45,6 +45,13 @@ fn s(v: &str) -> Value {
 fn object(pairs: Vec<(&str, Value)>) -> Value {
     Value::Object(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
+/// The Backend deletes every character of a vendor ID outside this alphabet before it stores the ID.
+fn stored_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_' || c == '-'
+}
+fn stored(id: &str) -> String {
+    id.chars().filter(|c| stored_char(*c)).collect()
+}
 fn copy(v: Option<&Value>) -> Value {
     v.cloned().unwrap_or(Value::Null)
 }
@@ -62,7 +69,7 @@ fn row(
 ) -> Vec<(String, Value)> {
     [
         ("store_product_id", s(sku)),
-        ("vendor_id", s(vendor)),
+        ("vendor_id", s(&stored(vendor))),
         ("name", s(name)),
         ("product_type", product_type),
         ("period_type", period),
@@ -76,7 +83,7 @@ fn row(
 }
 fn product(vendor: &str, name: &str, plans: Vec<Value>) -> Value {
     object(vec![
-        ("vendor_id", s(vendor)),
+        ("vendor_id", s(&stored(vendor))),
         ("name", s(name)),
         ("plans", Value::Array(plans)),
     ])
@@ -270,6 +277,15 @@ fn read_catalog(value: &Value) -> Result<Catalog, CliError> {
             }
         }
         _ => problems.push("The catalog file needs a \"products\" array.".to_owned()),
+    }
+    for p in &products {
+        for id in std::iter::once(&p.vendor_id).chain(p.plans.iter().map(|plan| &plan.vendor_id)) {
+            if !id.chars().all(stored_char) {
+                problems.push(format!(
+                    "vendor_id \"{id}\" has a character outside 0-9, A-Z, a-z, _ and -: the Backend would delete it."
+                ));
+            }
+        }
     }
     let mut seen = BTreeSet::new();
     let mut again = |kind: &str, v: &str| {
@@ -650,6 +666,11 @@ fn read_all(
 }
 
 fn pull(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    if p.flag("dry-run") {
+        return Err(usage(
+            "catalog pull sends several reads and sends no write: drop --dry-run.",
+        ));
+    }
     let store = p.opt("store").unwrap_or_default();
     let env = rt.env(p.opt("env"))?;
     let resolved = app::saved_app(&rt.d.env, &rt.cfg, p.opt("app"), &env)
@@ -1493,6 +1514,81 @@ mod tests {
         let plans = items(&items(&file, "products")[0], "plans");
         assert_eq!(plans.len(), 2, "both pages are in the file");
         assert!(reqs.borrow().iter().all(|r| r.method == "GET"));
+    }
+
+    const GROUPED: &str = r#"[{"apple_id":"7","name":"Premium Group"}]"#;
+    const MONTHLY_SUB: &str = r#"[{"name":"Monthly","store_product_id":"com.x.monthly","product_type":"RENEWING_SUBSCRIPTION","subscription_group_id":"7","suggested_purchasely_level":1,"period_type":"P1M"}]"#;
+
+    #[test]
+    fn pull_writes_the_vendor_ids_that_the_backend_stores() {
+        let file = apple_catalog(
+            items(&v(&format!("{{\"g\":{GROUPED}}}")), "g"),
+            items(&v(&format!("{{\"s\":{MONTHLY_SUB}}}")), "s"),
+            &[],
+        );
+        let product = &items(&file, "products")[0];
+        assert_eq!(field(product, "vendor_id").as_deref(), Some("PremiumGroup"));
+        let plan = &items(product, "plans")[0];
+        assert_eq!(field(plan, "vendor_id").as_deref(), Some("comxmonthly"));
+        assert_eq!(
+            field(plan, "store_product_id").as_deref(),
+            Some("com.x.monthly")
+        );
+    }
+
+    #[test]
+    fn pulled_file_plans_to_zero_against_the_stored_ids() {
+        let file = apple_catalog(
+            items(&v(&format!("{{\"g\":{GROUPED}}}")), "g"),
+            items(&v(&format!("{{\"s\":{MONTHLY_SUB}}}")), "s"),
+            &[],
+        );
+        let text = json::stringify(&file, None).unwrap();
+        let product: Answer = (
+            "/products?",
+            200,
+            r#"{"products":[{"id":"prd_1","name":"Premium Group","vendor_id":"PremiumGroup"}],"meta":{"has_more":false}}"#,
+        );
+        let stored = live_plan("pln_1", "comxmonthly", Some("com.x.monthly"));
+        let run = run_plan("pulled", &text, vec![product, live_plans(&stored)], None);
+        run.result.as_ref().unwrap();
+        assert!(run.requests().is_empty());
+        assert_eq!(run.counts(), ("0".into(), "0".into()));
+    }
+
+    #[test]
+    fn vendor_id_outside_the_stored_alphabet_is_refused() {
+        let file = r#"{"version":1,"store":"app_store","products":[{"vendor_id":"premium.group","name":"P","plans":[]}]}"#;
+        let run = run_plan("bad-vendor", file, vec![NO_PRODUCTS], None);
+        let (exit, messages) = run.exit();
+        assert_eq!(exit, 2);
+        assert!(
+            messages.iter().any(|m| m.contains("premium.group")),
+            "{messages:?}"
+        );
+    }
+
+    #[test]
+    fn pull_refuses_dry_run() {
+        let (mut rt, _, reqs, _) = runtime_with(&[], None, vec![]);
+        let mut root = Command::new("purchasely");
+        register(&mut root, &mut rt);
+        let argv: Vec<String> = [
+            "catalog",
+            "pull",
+            "--store",
+            "app_store",
+            "--app",
+            "app_1",
+            "--dry-run",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let p = crate::cli::parse(&root, &argv).unwrap();
+        let leaf = root.find(&p.command).unwrap();
+        let e = (leaf.action.as_ref().unwrap().0)(&p, &mut rt).unwrap_err();
+        assert_eq!(e.exit, 2);
+        assert!(reqs.borrow().is_empty());
     }
 
     trait GetStr {

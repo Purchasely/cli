@@ -176,7 +176,7 @@ jobs:
           jq -c --arg h "$(sha256sum "out/$name" | cut -d' ' -f1)" --arg w "$winhash" '.sha256 = $h | if $w != "" then .windows_x64.sha256 = $w else . end' out/latest.json > "$RUNNER_TEMP/latest.json"
           mv "$RUNNER_TEMP/latest.json" out/latest.json
       # Node runs wrangler, the Pages deploy tool, here only. The CLI itself needs no Node.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.gate.outputs.promote == 'true'
         with:
           node-version: 22

@@ -6868,11 +6868,12 @@ Usage: purchasely retention-images [options] [command]
 Apple Retention Messaging: the images
 
 Options:
-  -h, --help      display help for command
+  -h, --help               display help for command
 
 Commands:
-  list [options]  List the Apple retention images and their review status
-  help [command]  display help for command
+  list [options]           List the Apple retention images and their review status
+  upload [options] <file>  Upload an image for Apple retention messages
+  help [command]           display help for command
 ```
 
 ### `purchasely retention-images list`
@@ -6907,6 +6908,47 @@ Example:
   purchasely retention-images list --app app_xxx --environment sandbox
 ```
 
+### `purchasely retention-images upload`
+
+```text
+Usage: purchasely retention-images upload [options] <file>
+
+Upload an image for Apple retention messages
+
+Arguments:
+  file                         a PNG, 10 MB at most
+
+Options:
+  --output <format>            json or table. Default: table in a terminal, json when piped, with
+                               --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                               CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                  prod or staging. Mandatory for writes
+  --dry-run                    print the request without sending it
+  --yes                        accept the confirmation prompt of a risky change
+  --reason <text>              why you run this command (sent in the User-Agent)
+  --rate <n>                   requests per second, lower than the default
+  --i-asked-backend            allow a rate above the hard cap
+  --out <file>                 write the JSON output to a file, or - for stdout
+  --app <app_id>               application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                               then `apps use`
+  --environment <environment>  sandbox or production: the environment of Apple (required)
+  --size <size>                bullet_point (an icon) or full_size (a banner) (required)
+  --name <name>                the name of the image (default: the file name without .png)
+  -h, --help                   display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+bullet_point: 1024 x 1024 px, no transparency. full_size: 3840 px wide, 160 to 2160 px high.
+An image for production goes to Apple review at once. retention-messages copy finds the PRODUCTION image by
+its name and size: give it the name of the SANDBOX image.
+A write: it needs --env prod or --env staging.
+
+Example:
+  purchasely retention-images upload videos.png --environment production --size bullet_point --app app_xxx --env prod
+```
+
 ## retention-messages
 
 Apple Retention Messaging: the messages
@@ -6924,6 +6966,7 @@ Options:
 Commands:
   list [options]                List the Apple retention messages
   copy [options] <messages...>  Copy Apple retention messages from SANDBOX to PRODUCTION
+  delete [options] <message>    Delete an Apple retention message, in Purchasely and at Apple
   help [command]                display help for command
 ```
 
@@ -6967,6 +7010,43 @@ A write: it needs --env prod or --env staging.
 
 Example:
   purchasely retention-messages copy yearly_offer monthly_offer --app app_xxx --env prod --dry-run
+```
+
+### `purchasely retention-messages delete`
+
+```text
+Usage: purchasely retention-messages delete [options] <message>
+
+Delete an Apple retention message, in Purchasely and at Apple
+
+Arguments:
+  message            id of the message (rtm_...), from retention-messages list
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  -h, --help         display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+Deletes every language of the message. This cannot be undone. A message that a targeting rule uses is
+refused: delete the rule first in the Console. If Apple refuses one language, run the same command again to
+finish. A write: it needs --env prod or --env staging, and a confirmation or --yes.
+
+Example:
+  purchasely retention-messages delete rtm_xxx --app app_xxx --env prod
 ```
 
 ### `purchasely retention-messages list`

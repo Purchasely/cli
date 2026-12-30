@@ -412,6 +412,56 @@ fn resolve_app(p: &Parsed, rt: &Runtime, env: &str) -> Result<String, CliError> 
     Ok(resolved.id)
 }
 
+/// The app of a write, after the `--env` and the allowlist checks.
+fn write_app(p: &Parsed, rt: &Runtime, env: &str) -> Result<String, CliError> {
+    if p.opt("env").is_none() {
+        return Err(CliError::new(
+            EXIT::REFUSED,
+            "REFUSED",
+            vec!["A write needs --env prod or --env staging. Add it, also with --dry-run.".into()],
+        ));
+    }
+    let app = resolve_app(p, rt, env)?;
+    // The allowlist reads the app in a Management URL path.
+    allowlist(
+        rt,
+        env,
+        &format!(
+            "{}/management/v1/applications/{}",
+            base_url(env),
+            encode_component(&app)
+        ),
+    )?;
+    Ok(app)
+}
+
+/// `--environment`, as Apple spells it.
+fn environment(p: &Parsed) -> Result<Option<String>, CliError> {
+    let Some(raw) = p.opt("environment") else {
+        return Ok(None);
+    };
+    let environment = raw.to_uppercase();
+    if environment != SANDBOX && environment != PRODUCTION {
+        return Err(usage(format!(
+            "--environment takes sandbox or production (Apple's environment), got \"{raw}\"."
+        )));
+    }
+    Ok(Some(environment))
+}
+
+/// The warnings of an answer, on stderr.
+fn warn(rt: &Runtime, label: &str, answer: &Value) {
+    if let Some(Value::Array(warnings)) = get(answer, "meta").and_then(|m| get(m, "warnings")) {
+        for w in warnings.iter().filter_map(Value::as_str) {
+            rt.d.host.stderr(&format!(
+                "warning: {}: {}\n",
+                output::safe(label, false),
+                output::safe(&w, false)
+            ));
+        }
+    }
+}
+
 /// Runs `body`, and prints the status line once: `login=unread` when the command ended before its login.
 fn with_status(
     p: &Parsed,
@@ -468,13 +518,7 @@ fn list(p: &Parsed, rt: &mut Runtime, tool: &'static str) -> Result<(), CliError
     with_status(p, rt, |rt, env, banner| {
         let app = resolve_app(p, rt, env)?;
         let mut args = vec![("application_id".to_owned(), Value::from(app))];
-        if let Some(raw) = p.opt("environment") {
-            let environment = raw.to_uppercase();
-            if environment != SANDBOX && environment != PRODUCTION {
-                return Err(usage(format!(
-                    "--environment takes sandbox or production (Apple's environment), got \"{raw}\"."
-                )));
-            }
+        if let Some(environment) = environment(p)? {
             args.push(("environment".into(), Value::from(environment)));
         }
         let fields: Option<Vec<String>> = p.opt("fields").map(|f| {
@@ -542,27 +586,7 @@ fn copy(
     plan: impl FnOnce(&mcp::Client<'_>, &str) -> Result<Plan, CliError>,
 ) -> Result<(), CliError> {
     with_status(p, rt, |rt, env, banner| {
-        if p.opt("env").is_none() {
-            return Err(CliError::new(
-                EXIT::REFUSED,
-                "REFUSED",
-                vec![
-                    "A write needs --env prod or --env staging. Add it, also with --dry-run."
-                        .into(),
-                ],
-            ));
-        }
-        let app = resolve_app(p, rt, env)?;
-        // The allowlist reads the app in a Management URL path.
-        allowlist(
-            rt,
-            env,
-            &format!(
-                "{}/management/v1/applications/{}",
-                base_url(env),
-                encode_component(&app)
-            ),
-        )?;
+        let app = write_app(p, rt, env)?;
         let dry_run = p.flag("dry-run");
         if demo::enabled(&rt.d) {
             return Err(if dry_run {
@@ -619,16 +643,7 @@ fn copy(
                 );
                 e
             })?;
-            let warnings = get(&answer, "meta").and_then(|m| get(m, "warnings"));
-            if let Some(Value::Array(warnings)) = warnings {
-                for w in warnings.iter().filter_map(Value::as_str) {
-                    rt.d.host.stderr(&format!(
-                        "warning: {}: {}\n",
-                        output::safe(&label(&source), false),
-                        output::safe(&w, false)
-                    ));
-                }
-            }
+            warn(rt, &label(&source), &answer);
             // The key of the created record is the singular of the list.
             let created = get(&answer, root.trim_end_matches('s'));
             rows.push(row("created", &source, created));
@@ -696,6 +711,132 @@ fn copy_rules(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
     )
 }
 
+/// One write tool. `shown` is what a dry run prints in place of the arguments; `ask` is what a person confirms.
+fn write_call(
+    p: &Parsed,
+    rt: &mut Runtime,
+    tool: &'static str,
+    args: Args,
+    shown: Option<Args>,
+    ask: Option<&str>,
+) -> Result<(), CliError> {
+    with_status(p, rt, |rt, env, banner| {
+        let app = write_app(p, rt, env)?;
+        let arguments = |args: Args| {
+            let mut all = vec![("application_id".to_owned(), string(&app))];
+            all.extend(args);
+            Value::Object(all)
+        };
+        if p.flag("dry-run") {
+            return print(
+                rt,
+                &mcp::dry_run(env, tool, arguments(shown.unwrap_or(args))),
+            );
+        }
+        if demo::enabled(&rt.d) {
+            return Err(demo::write_error());
+        }
+        if rt.read_only() {
+            return Err(read_only_error(&rt.d));
+        }
+        if let Some(ask) = ask
+            && !p.flag("yes")
+        {
+            let approved = rt.d.is_tty && {
+                let answer = rt.d.host.prompt(&format!("{ask} [y/N] "), false);
+                matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+            };
+            if !approved {
+                return Err(CliError::new(
+                    EXIT::CONFIRMATION,
+                    "CONFIRMATION_REQUIRED",
+                    vec![format!("{ask} Add --yes to confirm. Nothing was sent.")],
+                ));
+            }
+        }
+        let client = mcp::Client::connect_browser(rt, p, env, banner)?;
+        let answer = client.call(tool, arguments(args), true)?;
+        warn(rt, p.opt("name").unwrap_or(""), &answer);
+        emit(p, rt, env, &answer, None)
+    })
+}
+
+fn delete_message(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    let id = p.arguments.first().map(String::as_str).unwrap_or_default();
+    // A vendor id names one message in SANDBOX and another one in PRODUCTION.
+    if !id.starts_with("rtm_") {
+        return Err(usage(format!(
+            "retention-messages delete takes a message id (rtm_...), got \"{id}\". Read it with retention-messages list."
+        )));
+    }
+    write_call(
+        p,
+        rt,
+        "delete_retention_message",
+        vec![("id".into(), string(id))],
+        None,
+        Some(&format!(
+            "Delete the message {id} at Apple, with all its languages? This cannot be undone."
+        )),
+    )
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// The limit of the Backend.
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+
+fn upload_image(p: &Parsed, rt: &mut Runtime) -> Result<(), CliError> {
+    let file = p.arguments.first().map(String::as_str).unwrap_or_default();
+    let environment = environment(p)?.ok_or_else(|| {
+        usage("retention-images upload needs --environment sandbox or --environment production.")
+    })?;
+    let size = p.opt("size").unwrap_or_default().to_uppercase();
+    if size != "BULLET_POINT" && size != "FULL_SIZE" {
+        return Err(usage(
+            "retention-images upload needs --size bullet_point (an icon) or --size full_size (a banner).",
+        ));
+    }
+    let bytes = std::fs::read(file).map_err(|e| usage(format!("Cannot read {file}: {e}.")))?;
+    if !bytes.starts_with(PNG) {
+        return Err(usage(format!("{file} is not a PNG.")));
+    }
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(usage(format!("{file} is larger than 10 MB.")));
+    }
+    let name = match p.opt("name") {
+        Some(name) => name.to_owned(),
+        None => std::path::Path::new(file)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+    let args = |data: String| -> Args {
+        vec![
+            ("name".into(), string(&name)),
+            ("environment".into(), string(&environment)),
+            ("image_size".into(), string(&size)),
+            ("data".into(), Value::from(data)),
+        ]
+    };
+    write_call(
+        p,
+        rt,
+        "upload_retention_image",
+        args(base64(&bytes)),
+        Some(args(format!("<base64 of {} bytes>", bytes.len()))),
+        None,
+    )
+}
+
+/// Standard base64 with its padding, from the base64url of the login.
+fn base64(bytes: &[u8]) -> String {
+    let mut out = oauth::base64url(bytes).replace('-', "+").replace('_', "/");
+    while !out.len().is_multiple_of(4) {
+        out.push('=');
+    }
+    out
+}
+
 const AFTER_LOGIN: &str = "\nNeeds the browser login (`purchasely auth login --browser`), not the Management API key.\nThe app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.\n--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.\n";
 
 fn leaf(name: &str, description: &str) -> Command {
@@ -731,7 +872,9 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     for name in [
         "retention-messages list",
         "retention-messages copy",
+        "retention-messages delete",
         "retention-images list",
+        "retention-images upload",
         "retention-rules list",
         "retention-rules copy",
     ] {
@@ -763,6 +906,35 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     ))
     .after_help(format!("{AFTER_LOGIN}\nThe copy keeps the audience, the offer or the plan, and the active state. Its message is the PRODUCTION\nmessage with the same vendor id: run retention-messages copy first. Copies go after the rules that\nPRODUCTION already has, in their SANDBOX order. An active rule starts to answer Apple when its message is\napproved. A rule that PRODUCTION already has is skipped. --dry-run reads the rules and prints the\nrequests, and creates nothing. A write: it needs --env prod or --env staging.\n\nExample:\n  purchasely retention-rules copy rtrule_xxx rtrule_yyy --app app_xxx --env prod --dry-run\n"))
     .action(copy_rules);
+    let messages_delete = leaf(
+        "delete",
+        "Delete an Apple retention message, in Purchasely and at Apple",
+    )
+    .argument(Argument::required(
+        "<message>",
+        "id of the message (rtm_...), from retention-messages list",
+    ))
+    .after_help(format!("{AFTER_LOGIN}\nDeletes every language of the message. This cannot be undone. A message that a targeting rule uses is\nrefused: delete the rule first in the Console. If Apple refuses one language, run the same command again to\nfinish. A write: it needs --env prod or --env staging, and a confirmation or --yes.\n\nExample:\n  purchasely retention-messages delete rtm_xxx --app app_xxx --env prod\n"))
+    .action(delete_message);
+    let mut images_upload = leaf("upload", "Upload an image for Apple retention messages")
+        .argument(Argument::required("<file>", "a PNG, 10 MB at most"));
+    images_upload.options.extend([
+        OptionDef::value(
+            "--environment <environment>",
+            "sandbox or production: the environment of Apple (required)",
+        ),
+        OptionDef::value(
+            "--size <size>",
+            "bullet_point (an icon) or full_size (a banner) (required)",
+        ),
+        OptionDef::value(
+            "--name <name>",
+            "the name of the image (default: the file name without .png)",
+        ),
+    ]);
+    images_upload = images_upload
+        .after_help(format!("{AFTER_LOGIN}\nbullet_point: 1024 x 1024 px, no transparency. full_size: 3840 px wide, 160 to 2160 px high.\nAn image for production goes to Apple review at once. retention-messages copy finds the PRODUCTION image by\nits name and size: give it the name of the SANDBOX image.\nA write: it needs --env prod or --env staging.\n\nExample:\n  purchasely retention-images upload videos.png --environment production --size bullet_point --app app_xxx --env prod\n"))
+        .action(upload_image);
     for (name, description, commands) in [
         (
             "retention-messages",
@@ -774,16 +946,20 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
                     "list_retention_messages",
                 ),
                 messages_copy,
+                messages_delete,
             ],
         ),
         (
             "retention-images",
             "Apple Retention Messaging: the images",
-            vec![list_leaf(
-                "retention-images",
-                "List the Apple retention images and their review status",
-                "list_retention_images",
-            )],
+            vec![
+                list_leaf(
+                    "retention-images",
+                    "List the Apple retention images and their review status",
+                    "list_retention_images",
+                ),
+                images_upload,
+            ],
         ),
         (
             "retention-rules",
@@ -1319,5 +1495,96 @@ mod tests {
         let err = take_stderr().concat();
         assert!(err.contains("rtrule_s1 go after it"), "{err}");
         assert!(err.contains("another value of active"), "{err}");
+    }
+
+    const DELETED: &str = r#"{"retention_message":{"id":"rtm_s1","deleted":true}}"#;
+
+    #[test]
+    fn delete_sends_nothing_without_a_confirmation() {
+        let argv = "retention-messages delete rtm_s1 --app app_1 --env prod";
+        let answers = || vec![INIT, tool("delete_retention_message", DELETED)];
+        let (result, reqs, _) = exec(argv, answers());
+        let error = result.unwrap_err();
+        assert_eq!(error.exit, EXIT::CONFIRMATION);
+        assert!(error.messages[0].contains("rtm_s1"), "{error:?}");
+        assert!(reqs.borrow().is_empty());
+
+        let (result, reqs, _) = exec(&format!("{argv} --yes"), answers());
+        result.unwrap();
+        assert_eq!(
+            calls(&reqs),
+            vec![(
+                "delete_retention_message".to_owned(),
+                r#"{"application_id":"app_1","id":"rtm_s1"}"#.to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn delete_refuses_a_vendor_id_and_a_missing_env() {
+        for argv in [
+            "retention-messages delete yearly --app app_1 --env prod --yes",
+            "retention-messages delete rtm_s1 --app app_1 --yes",
+        ] {
+            let (result, reqs, _) = exec(argv, reads());
+            assert!(result.is_err(), "{argv}");
+            assert!(reqs.borrow().is_empty(), "{argv}");
+        }
+    }
+
+    #[test]
+    fn base64_is_the_standard_one_with_its_padding() {
+        for (bytes, expected) in [
+            (&b"M"[..], "TQ=="),
+            (b"Ma", "TWE="),
+            (b"Man", "TWFu"),
+            (b"\xfb\xff\xfe", "+//+"),
+        ] {
+            assert_eq!(base64(bytes), expected);
+        }
+    }
+
+    #[test]
+    fn upload_sends_the_png_and_never_prints_it() {
+        let dir = std::env::temp_dir().join(format!("retention-upload-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("videos.png");
+        std::fs::write(&file, PNG).unwrap();
+        let argv = format!(
+            "retention-images upload {} --environment production --size bullet_point --app app_1 --env prod",
+            file.display()
+        );
+        let answers = || {
+            vec![
+                INIT,
+                tool(
+                    "upload_retention_image",
+                    r#"{"retention_image":{"id":"rtimg_1","name":"videos","approval_status":"PENDING"}}"#,
+                ),
+            ]
+        };
+        let (result, reqs, _) = exec(&argv, answers());
+        result.unwrap();
+        assert_eq!(
+            calls(&reqs),
+            vec![(
+                "upload_retention_image".to_owned(),
+                r#"{"application_id":"app_1","name":"videos","environment":"PRODUCTION","image_size":"BULLET_POINT","data":"iVBORw0KGgo="}"#.to_owned()
+            )]
+        );
+        let (result, reqs, out) = exec(&format!("{argv} --dry-run"), answers());
+        result.unwrap();
+        assert!(reqs.borrow().is_empty());
+        let out = out.borrow().concat();
+        assert!(
+            out.contains("<base64 of 8 bytes>") && !out.contains("iVBOR"),
+            "{out}"
+        );
+
+        std::fs::write(&file, b"GIF89a").unwrap();
+        let (result, reqs, _) = exec(&argv, answers());
+        assert_eq!(result.unwrap_err().exit, EXIT::USAGE);
+        assert!(reqs.borrow().is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -205,7 +205,7 @@ fn auth_error(message: String) -> CliError {
 }
 pub fn not_logged_in(name: &str) -> CliError {
     auth_error(format!(
-        "No browser login. The AI screen commands use the browser login, not the Management API key. {}",
+        "No browser login. This command uses the browser login, not the Management API key. {}",
         login_hint(name)
     ))
 }

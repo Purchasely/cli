@@ -1457,8 +1457,8 @@ Options:
   --i-asked-backend  allow a rate above the hard cap
   --out <file>       write the JSON output to a file, or - for stdout
   --api-key <key>    the key (visible in the shell history: prefer the prompt or stdin)
-  --browser          log in with the browser instead of a key (for screens generate, ai-edit, copy,
-                     and support)
+  --browser          log in with the browser instead of a key (for the AI screens, support and Apple
+                     retention messages)
   -h, --help         display help for command
 
 The key comes from the hidden prompt, from --api-key or from stdin. It is not checked against the API: no read endpoint works for every Management scope.

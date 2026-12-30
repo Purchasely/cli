@@ -6950,8 +6950,8 @@ Options:
   --out <file>       write the JSON output to a file, or - for stdout
   --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
                      use`
-  --with-defaults    also make each copy the default message of the same products, in place of their
-                     current one
+  --with-defaults    also make each copy the default message of the same products, while they have
+                     none. Needs images that Apple approved
   -h, --help         display help for command
 
 Needs the browser login (`purchasely auth login --browser`), not the Management API key.

@@ -180,20 +180,9 @@ fn run(
     {
         crate::run::status_line(rt, env, "oauth", "login=unread");
     }
-    // The login hint names the env of this command: a bare one would log into production.
-    match (result, env) {
-        (Err(mut e), Some(env)) if e.code == "UNAUTHORIZED" => {
-            for m in &mut e.messages {
-                if !m.contains("--env") {
-                    *m = m.replace(
-                        "auth login --browser`",
-                        &format!("auth login --browser --env {env}`"),
-                    );
-                }
-            }
-            Err(e)
-        }
-        (result, _) => result,
+    match env {
+        Some(env) => result.map_err(|e| oauth::name_env(e, &env)),
+        None => result,
     }
 }
 
@@ -216,25 +205,7 @@ fn run_call(
     if p.flag("dry-run") {
         crate::run::status_line(rt, &env, "oauth", "login=unread");
         printed.set(true);
-        let request = Value::Object(vec![
-            ("method".into(), string("POST")),
-            ("url".into(), Value::from(mcp::url(&env))),
-            (
-                "headers".into(),
-                Value::Object(vec![(
-                    "Authorization".into(),
-                    string("Bearer <browser login>"),
-                )]),
-            ),
-            (
-                "body".into(),
-                mcp::request(
-                    2,
-                    "tools/call",
-                    mcp::tool_params(first.tool, Value::Object(first.args.clone())),
-                ),
-            ),
-        ]);
+        let request = mcp::dry_run(&env, first.tool, Value::Object(first.args.clone()));
         rt.d.host.stdout(&format!(
             "{}\n",
             json::stringify_pretty(&request).unwrap_or_default()

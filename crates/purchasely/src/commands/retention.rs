@@ -9,6 +9,7 @@ use crate::{
         http::read_only_error,
         json::{self, Value},
         mcp::{self, get},
+        oauth,
         output::{self, EmitOptions},
         runtime::{self, Runtime},
     },
@@ -42,6 +43,7 @@ fn label(v: &Value) -> String {
 /// What a copy does: the rows that PRODUCTION already has, then one tool call per missing row.
 #[derive(Default)]
 struct Plan {
+    warnings: Vec<String>,
     exists: Vec<Value>,
     creates: Vec<(Value, Args)>,
 }
@@ -89,14 +91,24 @@ fn production_image(identifier: &str, images: &[Value]) -> Result<String, String
         name.as_deref().unwrap_or("?"),
         size.as_deref().unwrap_or("?")
     );
-    let same: Vec<&Value> = images
-        .iter()
-        .filter(|i| {
-            text(i, "environment").as_deref() == Some(PRODUCTION)
-                && text(i, "name") == name
-                && text(i, "image_size") == size
-        })
-        .collect();
+    let named = |environment: &str| -> Vec<&Value> {
+        images
+            .iter()
+            .filter(|i| {
+                text(i, "environment").as_deref() == Some(environment)
+                    && text(i, "name") == name
+                    && text(i, "image_size") == size
+            })
+            .collect()
+    };
+    // Names are not unique: two SANDBOX images with one name cannot be told apart in PRODUCTION.
+    let twins = named(SANDBOX).len();
+    if twins > 1 {
+        return Err(format!(
+            "SANDBOX has {twins} images {shown}, so its PRODUCTION image is not certain. Create this message in the Console"
+        ));
+    }
+    let same = named(PRODUCTION);
     let usable: Vec<&&Value> = same
         .iter()
         .filter(|i| text(i, "approval_status").as_deref() != Some("REJECTED"))
@@ -174,6 +186,26 @@ fn sources<'a>(
     found
 }
 
+/// The languages of a message that Apple did not reject.
+fn locales(message: &Value) -> Vec<String> {
+    match get(message, "localizations") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter(|l| text(l, "approval_status").as_deref() != Some("REJECTED"))
+            .filter_map(|l| text(l, "user_locale"))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+/// The products whose default message is this one.
+fn products(message: &Value) -> Vec<Value> {
+    match get(message, "default_for_product_ids") {
+        Some(Value::Array(items)) => items.clone(),
+        _ => vec![],
+    }
+}
+
 fn plan_messages(
     refs: &[String],
     messages: &[Value],
@@ -188,6 +220,27 @@ fn plan_messages(
             text(m, "environment").as_deref() == Some(PRODUCTION)
                 && text(m, "vendor_id") == vendor_id
         }) {
+            let absent: Vec<String> = locales(source)
+                .into_iter()
+                .filter(|l| !locales(existing).contains(l))
+                .collect();
+            if !absent.is_empty() {
+                plan.warnings.push(format!(
+                    "{}: PRODUCTION already has this message, without {} (never added, or rejected by Apple). The copy does not add a language: use the Console.",
+                    label(source),
+                    absent.join(", ")
+                ));
+            }
+            if with_defaults
+                && products(source)
+                    .iter()
+                    .any(|p| !products(existing).contains(p))
+            {
+                plan.warnings.push(format!(
+                    "{}: PRODUCTION already has this message, and it is not the default of the same products. Set it in the Console.",
+                    label(source)
+                ));
+            }
             plan.exists.push(row("exists", source, Some(existing)));
             continue;
         }
@@ -223,11 +276,33 @@ fn plan_messages(
             ("environment".into(), string(PRODUCTION)),
             ("localizations".into(), Value::Array(localizations)),
         ];
-        if with_defaults
-            && let Some(products @ Value::Array(items)) = get(source, "default_for_product_ids")
-            && !items.is_empty()
-        {
-            args.push(("default_for_product_ids".into(), products.clone()));
+        let defaults = products(source);
+        if with_defaults && !defaults.is_empty() {
+            // The new message waits for its review, and a product has one default: the move leaves it without any.
+            for held in messages.iter().filter(|m| {
+                text(m, "environment").as_deref() == Some(PRODUCTION)
+                    && products(m).iter().any(|p| defaults.contains(p))
+            }) {
+                problems.push(format!(
+                    "{}: {} is already the default PRODUCTION message of the same product, and the copy would remove it before Apple approves the new one. Copy without --with-defaults and change the default in the Console after the approval.",
+                    label(source),
+                    label(held)
+                ));
+            }
+            // Apple refuses a default message whose image is in review, and nothing sets it again later.
+            let used = json::stringify(&args[3].1, None).unwrap_or_default();
+            for image in images.iter().filter(|i| {
+                text(i, "environment").as_deref() == Some(PRODUCTION)
+                    && text(i, "approval_status").as_deref() != Some("APPROVED")
+                    && text(i, "image_identifier").is_some_and(|id| used.contains(&id))
+            }) {
+                problems.push(format!(
+                    "{}: Apple has not approved its image \"{}\" yet, and a default message needs approved images. Wait for the approval (retention-images list), or copy without --with-defaults and set the default in the Console after the approval.",
+                    label(source),
+                    text(image, "name").unwrap_or_default()
+                ));
+            }
+            args.push(("default_for_product_ids".into(), Value::Array(defaults)));
         }
         plan.creates.push((source.clone(), args));
     }
@@ -241,14 +316,9 @@ fn plan_messages(
 fn plan_rules(refs: &[String], rules: &[Value], messages: &[Value]) -> Result<Plan, CliError> {
     let mut problems = vec![];
     let mut plan = Plan::default();
-    let priority = |r: &Value| match get(r, "priority") {
-        Some(Value::Number(n)) => *n,
-        _ => f64::MAX,
-    };
-    // A new rule goes after the last one of PRODUCTION: this order keeps the order of SANDBOX.
-    let mut found = sources(refs, rules, "rule", &mut problems);
-    found.sort_by(|a, b| priority(a).total_cmp(&priority(b)));
-    for source in found {
+    let found = sources(refs, rules, "rule", &mut problems);
+    // A new rule goes after the last one of PRODUCTION: the order of the list keeps the order of SANDBOX.
+    for source in rules.iter().filter(|r| found.contains(r)) {
         let id = label(source);
         if get(source, "ab_test") == Some(&Value::Bool(true)) {
             problems.push(format!(
@@ -284,6 +354,21 @@ fn plan_rules(refs: &[String], rules: &[Value], messages: &[Value]) -> Result<Pl
                     .all(|key| ref_id(r, key) == ref_id(source, key))
         };
         if let Some(existing) = rules.iter().find(same) {
+            if !plan.creates.is_empty() {
+                let first: Vec<String> = plan.creates.iter().map(|(s, _)| label(s)).collect();
+                plan.warnings.push(format!(
+                    "{id} is already in PRODUCTION, so {} go after it, not before it as in SANDBOX. The first rule that matches wins: set the order in the Console.",
+                    first.join(", ")
+                ));
+            }
+            if ["active", "only_if_cheaper"]
+                .iter()
+                .any(|key| get(existing, key) != get(source, key))
+            {
+                plan.warnings.push(format!(
+                    "{id}: PRODUCTION already has this rule, with another value of active or only_if_cheaper. The copy does not change it: use the Console."
+                ));
+            }
             plan.exists.push(row("exists", source, Some(existing)));
             continue;
         }
@@ -343,7 +428,7 @@ fn with_status(
     if !printed.get() {
         banner(rt, "unread");
     }
-    result
+    result.map_err(|e| oauth::name_env(e, &env))
 }
 
 fn emit(
@@ -491,9 +576,14 @@ fn copy(
         }
         let client = mcp::Client::connect_browser(rt, p, env, banner)?;
         let Plan {
+            warnings,
             exists: mut rows,
             creates,
         } = plan(&client, &app)?;
+        for w in &warnings {
+            rt.d.host
+                .stderr(&format!("warning: {}\n", output::safe(w, false)));
+        }
         let arguments = |args: Args| {
             let mut all = vec![("application_id".to_owned(), string(&app))];
             all.extend(args);
@@ -522,7 +612,7 @@ fn copy(
                 e.messages.insert(
                     0,
                     format!(
-                        "{} failed. {done} created, {} left. Then run the same command again: it skips what PRODUCTION already has.",
+                        "{} failed. {done} created before it, {} left with it. Then run the same command again: it skips what PRODUCTION already has.",
                         label(&source),
                         total - done
                     ),
@@ -658,7 +748,7 @@ pub fn register(program: &mut Command, rt: &mut Runtime) {
     ));
     messages_copy.options.push(OptionDef::boolean(
         "--with-defaults",
-        "also make each copy the default message of the same products, in place of their current one",
+        "also make each copy the default message of the same products, while they have none. Needs images that Apple approved",
     ));
     messages_copy = messages_copy
         .after_help(format!("{AFTER_LOGIN}\nThe copy has the same name, vendor id, languages and texts. Each image becomes the PRODUCTION image with the\nsame name and size: upload that one first in the Console. Its review at Apple can still be open.\nEach language goes to Apple review at once, and Apple never lets a message change. Run --dry-run first: it\nreads the messages, prints the requests and creates nothing. A message whose vendor id is already in\nPRODUCTION is skipped, so the same command can run again after an error.\nA write: it needs --env prod or --env staging.\n\nExample:\n  purchasely retention-messages copy yearly_offer monthly_offer --app app_xxx --env prod --dry-run\n"))
@@ -905,7 +995,7 @@ mod tests {
 
     #[test]
     fn message_copy_takes_the_default_products_only_when_asked() {
-        let mut answers = reads();
+        let mut answers = with_images("PENDING", "APPROVED");
         answers.push(tool(
             "create_retention_message",
             r#"{"retention_message":{"id":"rtm_new"}}"#,
@@ -918,6 +1008,18 @@ mod tests {
         let creates = creates(&reqs);
         assert!(creates[0].ends_with(r#""default_for_product_ids":["sku.year"]}"#));
         assert!(!creates[1].contains("default_for_product_ids"));
+    }
+
+    #[test]
+    fn a_default_message_waits_for_the_approval_of_its_images() {
+        // "videos" is PENDING in PRODUCTION, "races" is APPROVED.
+        let argv = "retention-messages copy yearly --with-defaults --app app_1 --env prod";
+        let (result, reqs, _) = exec(argv, reads());
+        let error = result.unwrap_err();
+        assert_eq!(error.exit, EXIT::VALIDATION);
+        assert!(error.messages[0].contains("\"videos\""), "{error:?}");
+        assert_eq!(error.messages.len(), 2, "{error:?}");
+        assert!(creates(&reqs).is_empty());
     }
 
     #[test]
@@ -1031,7 +1133,7 @@ mod tests {
             (EXIT::PARTIAL, "VALIDATION_FAILED")
         );
         assert!(
-            e.messages[0].starts_with("monthly failed. 1 created, 1 left."),
+            e.messages[0].starts_with("monthly failed. 1 created before it, 1 left with it."),
             "{e:?}"
         );
         assert!(e.to_json().contains("rtm_new"), "{}", e.to_json());
@@ -1134,5 +1236,88 @@ mod tests {
         assert_eq!(e.exit, EXIT::AUTH);
         assert!(e.message().contains("auth login --browser"), "{e:?}");
         assert!(urls.borrow().is_empty());
+    }
+
+    /// The reads with one text of the fixtures replaced.
+    fn reads_with(from: &str, to: &str) -> Vec<Answer> {
+        assert!([MESSAGES, IMAGES, RULES].iter().any(|f| f.contains(from)));
+        vec![
+            INIT,
+            tool("list_retention_messages", &MESSAGES.replacen(from, to, 1)),
+            tool("list_retention_images", &IMAGES.replacen(from, to, 1)),
+            tool(
+                "list_retention_targeting_rules",
+                &RULES.replacen(from, to, 1),
+            ),
+        ]
+    }
+
+    #[test]
+    fn two_sandbox_images_with_one_name_stop_the_copy() {
+        let answers = reads_with(
+            r#""name":"races","image_identifier":"img-s2""#,
+            r#""name":"videos","image_identifier":"img-s2""#,
+        );
+        let (result, reqs, _) = exec(
+            "retention-messages copy yearly --app app_1 --env prod",
+            answers,
+        );
+        let error = result.unwrap_err();
+        assert!(
+            error.messages[0].contains("SANDBOX has 2 images \"videos\""),
+            "{error:?}"
+        );
+        assert!(creates(&reqs).is_empty());
+    }
+
+    #[test]
+    fn a_copy_never_takes_the_default_of_a_live_message() {
+        let mut answers = reads_with(
+            r#""environment":"PRODUCTION","default_for_product_ids":[]"#,
+            r#""environment":"PRODUCTION","default_for_product_ids":["sku.year"]"#,
+        );
+        answers[2] = tool(
+            "list_retention_images",
+            &IMAGES.replace("PENDING", "APPROVED"),
+        );
+        let argv = "retention-messages copy yearly --with-defaults --app app_1 --env prod";
+        let (result, reqs, _) = exec(argv, answers);
+        let error = result.unwrap_err();
+        assert_eq!(error.exit, EXIT::VALIDATION);
+        assert!(error.messages[0].contains("already"), "{error:?}");
+        assert!(creates(&reqs).is_empty());
+    }
+
+    #[test]
+    fn an_existing_message_warns_about_what_it_misses() {
+        let answers = reads_with(
+            r#""environment":"SANDBOX","default_for_product_ids":[],"localizations":[]"#,
+            r#""environment":"SANDBOX","default_for_product_ids":["sku.old"],"localizations":[{"user_locale":"fr","approval_status":"APPROVED"}]"#,
+        );
+        let (result, _, _) = exec(
+            "retention-messages copy already --with-defaults --app app_1 --env prod",
+            answers,
+        );
+        result.unwrap();
+        let err = take_stderr().concat();
+        assert!(err.contains("without fr"), "{err}");
+        assert!(err.contains("not the default"), "{err}");
+    }
+
+    #[test]
+    fn an_existing_rule_warns_when_the_order_or_the_state_differs() {
+        // PRODUCTION has the second rule only, paused.
+        let answers = reads_with(
+            r#""active":true,"ab_test":false,"response_type":"PROMOTIONAL_OFFER","environment":"PRODUCTION","audience":{"id":"aud_1""#,
+            r#""active":false,"ab_test":false,"response_type":"PROMOTIONAL_OFFER","environment":"PRODUCTION","audience":{"id":"aud_2""#,
+        );
+        let (result, _, _) = exec(
+            "retention-rules copy rtrule_s2 rtrule_s1 --app app_1 --env prod --dry-run",
+            answers,
+        );
+        result.unwrap();
+        let err = take_stderr().concat();
+        assert!(err.contains("rtrule_s1 go after it"), "{err}");
+        assert!(err.contains("another value of active"), "{err}");
     }
 }

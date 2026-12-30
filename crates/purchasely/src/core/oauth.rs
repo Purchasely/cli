@@ -203,6 +203,18 @@ pub fn login_hint(name: &str) -> String {
 fn auth_error(message: String) -> CliError {
     CliError::new(EXIT::AUTH, "UNAUTHORIZED", vec![message])
 }
+/// The login hint of `e`, with the env of the command: a bare one logs into production.
+pub fn name_env(mut e: CliError, env: &str) -> CliError {
+    if e.code == "UNAUTHORIZED" {
+        for m in e.messages.iter_mut().filter(|m| !m.contains("--env")) {
+            *m = m.replace(
+                "auth login --browser`",
+                &format!("auth login --browser --env {env}`"),
+            );
+        }
+    }
+    e
+}
 pub fn not_logged_in(name: &str) -> CliError {
     auth_error(format!(
         "No browser login. This command uses the browser login, not the Management API key. {}",

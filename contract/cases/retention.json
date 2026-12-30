@@ -1,0 +1,242 @@
+{
+  "cases": [
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "retention-messages",
+            "list",
+            "--app",
+            "app_1",
+            "--environment",
+            "sandbox",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"list_retention_messages\",\n      \"arguments\": {\n        \"application_id\": \"app_1\",\n        \"environment\": \"SANDBOX\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "retention-images",
+            "list",
+            "--app",
+            "app_1",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"list_retention_images\",\n      \"arguments\": {\n        \"application_id\": \"app_1\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "retention-rules",
+            "list",
+            "--app",
+            "app_1",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 0,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "{\n  \"method\": \"POST\",\n  \"url\": \"https://api.purchasely.io/mcp/client\",\n  \"headers\": {\n    \"Authorization\": \"Bearer <browser login>\"\n  },\n  \"body\": {\n    \"jsonrpc\": \"2.0\",\n    \"id\": 2,\n    \"method\": \"tools/call\",\n    \"params\": {\n      \"name\": \"list_retention_targeting_rules\",\n      \"arguments\": {\n        \"application_id\": \"app_1\"\n      }\n    }\n  }\n}\n",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "retention::dry-run of a list shows the tool call with a placeholder"
+    },
+    {
+      "source": "bless",
+      "steps": [
+        {
+          "answers": [],
+          "argv": [
+            "retention-messages",
+            "copy",
+            "yearly",
+            "--app",
+            "app_1",
+            "--dry-run"
+          ],
+          "calls": [],
+          "code": 10,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n{\"error\":{\"code\":\"REFUSED\",\"messages\":[\"A write needs --env prod or --env staging. Add it, also with --dry-run.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        },
+        {
+          "answers": [],
+          "argv": [
+            "retention-rules",
+            "copy",
+            "rtrule_1",
+            "--app",
+            "app_1",
+            "--env",
+            "prod"
+          ],
+          "calls": [],
+          "code": 10,
+          "columns": null,
+          "env": {
+            "PURCHASELY_API_KEY": "",
+            "PURCHASELY_DISABLE_AUTOUPDATE": "1",
+            "PURCHASELY_READ_ONLY": "1"
+          },
+          "err": "purchasely env=prod surface=oauth identity=- login=unread\n{\"error\":{\"code\":\"REFUSED\",\"messages\":[\"Read-only mode: PURCHASELY_READ_ONLY=1 is set. This command writes, so the CLI sent nothing.\"]}}\n",
+          "execs": [],
+          "ext": null,
+          "files_after": {
+            "<ROOT>": []
+          },
+          "files_before": {
+            "<ROOT>": []
+          },
+          "host": "https://cli.test",
+          "is_tty": false,
+          "keychain": {
+            "after": {},
+            "before": {},
+            "ops": []
+          },
+          "name": "purchasely",
+          "out": "",
+          "pid": 55923,
+          "pid_probes": [],
+          "platform": "darwin",
+          "prompts": [],
+          "stdin": "",
+          "t_after": 1700000000000,
+          "t_before": 1700000000000,
+          "version": "9.9.9",
+          "wall": "2026-01-15T12:00:00.000Z"
+        }
+      ],
+      "test": "retention::a copy needs --env and a read-only run refuses it before any request"
+    }
+  ]
+}

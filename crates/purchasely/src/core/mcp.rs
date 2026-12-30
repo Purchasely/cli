@@ -7,7 +7,7 @@ use super::{
     oauth,
     runtime::Runtime,
 };
-use crate::management::request::base_url;
+use crate::{cli::Parsed, management::request::base_url};
 use std::cell::{Cell, RefCell};
 
 const PROTOCOL: &str = "2025-03-26";
@@ -28,6 +28,25 @@ pub fn tool_params(tool: &str, arguments: Value) -> Value {
     Value::Object(vec![
         ("name".into(), Value::from(tool.to_owned())),
         ("arguments".into(), arguments),
+    ])
+}
+
+/// What `--dry-run` prints for a tool call. The token is never read.
+pub fn dry_run(env: &str, tool: &str, arguments: Value) -> Value {
+    Value::Object(vec![
+        ("method".into(), Value::from("POST".to_owned())),
+        ("url".into(), Value::from(url(env))),
+        (
+            "headers".into(),
+            Value::Object(vec![(
+                "Authorization".into(),
+                Value::from("Bearer <browser login>".to_owned()),
+            )]),
+        ),
+        (
+            "body".into(),
+            request(2, "tools/call", tool_params(tool, arguments)),
+        ),
     ])
 }
 
@@ -117,6 +136,35 @@ impl<'a> Client<'a> {
         ]);
         client.rpc("initialize", params, false)?;
         Ok(client)
+    }
+
+    /// `connect` with the stored browser login and the `--reason` and `--rate` of the command. `banner` gets the
+    /// `login=` value of the status line once the login was read, also when there is none.
+    pub fn connect_browser(
+        rt: &'a Runtime,
+        p: &Parsed,
+        env: &str,
+        banner: impl Fn(&Runtime, &str),
+    ) -> Result<Self, CliError> {
+        let login = oauth::access_token(rt, env);
+        banner(
+            rt,
+            match &login {
+                Ok(_) => "browser",
+                Err(e) if e.code == "UNAUTHORIZED" => "-",
+                Err(_) => "unreadable",
+            },
+        );
+        let login = login?;
+        let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
+        Self::connect(
+            rt,
+            env,
+            login.access_token,
+            login.client_id,
+            p.opt("reason").map(str::to_owned),
+            rate,
+        )
     }
 
     /// No wait, retry or request of the next calls goes past `at` (`host.now`): they fail with TIMEOUT.

@@ -24,6 +24,7 @@ pub mod open;
 pub mod placements;
 pub mod products;
 pub mod reference;
+pub mod retention;
 pub mod screens_ai;
 pub mod screens_restore;
 pub mod search;

@@ -33,6 +33,9 @@ Commands:
   screens                        Management API: screens
   catalog                        Management API: catalog
   support [options]              Your support conversations: list, open, read, reply
+  retention-messages             Apple Retention Messaging: the messages
+  retention-images               Apple Retention Messaging: the images
+  retention-rules                Apple Retention Messaging: the targeting rules
   ab-tests                       Management API: ab-tests
   answers                        Management API: answers
   applications|apps              Management API: applications
@@ -6851,6 +6854,242 @@ Options:
   -h, --help         display help for command
 
 --format json prints the tree of commands, arguments and options as JSON, for agents. Hidden commands are left out.
+```
+
+## retention-images
+
+Apple Retention Messaging: the images
+
+### `purchasely retention-images`
+
+```text
+Usage: purchasely retention-images [options] [command]
+
+Apple Retention Messaging: the images
+
+Options:
+  -h, --help      display help for command
+
+Commands:
+  list [options]  List the Apple retention images and their review status
+  help [command]  display help for command
+```
+
+### `purchasely retention-images list`
+
+```text
+Usage: purchasely retention-images list [options]
+
+List the Apple retention images and their review status
+
+Options:
+  --output <format>            json or table. Default: table in a terminal, json when piped, with
+                               --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                               CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                  prod or staging. Mandatory for writes
+  --dry-run                    print the request without sending it
+  --yes                        accept the confirmation prompt of a risky change
+  --reason <text>              why you run this command (sent in the User-Agent)
+  --rate <n>                   requests per second, lower than the default
+  --i-asked-backend            allow a rate above the hard cap
+  --out <file>                 write the JSON output to a file, or - for stdout
+  --app <app_id>               application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                               then `apps use`
+  --environment <environment>  sandbox or production: the environment of Apple (default: both)
+  --fields <a,b>               the fields to print, or * for all of them
+  -h, --help                   display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+Example:
+  purchasely retention-images list --app app_xxx --environment sandbox
+```
+
+## retention-messages
+
+Apple Retention Messaging: the messages
+
+### `purchasely retention-messages`
+
+```text
+Usage: purchasely retention-messages [options] [command]
+
+Apple Retention Messaging: the messages
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  list [options]                List the Apple retention messages
+  copy [options] <messages...>  Copy Apple retention messages from SANDBOX to PRODUCTION
+  help [command]                display help for command
+```
+
+### `purchasely retention-messages copy`
+
+```text
+Usage: purchasely retention-messages copy [options] <messages...>
+
+Copy Apple retention messages from SANDBOX to PRODUCTION
+
+Arguments:
+  messages           ids or vendor ids of SANDBOX messages
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  --with-defaults    also make each copy the default message of the same products, in place of their
+                     current one
+  -h, --help         display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+The copy has the same name, vendor id, languages and texts. Each image becomes the PRODUCTION image with the
+same name and size: upload that one first in the Console. Its review at Apple can still be open.
+Each language goes to Apple review at once, and Apple never lets a message change. Run --dry-run first: it
+reads the messages, prints the requests and creates nothing. A message whose vendor id is already in
+PRODUCTION is skipped, so the same command can run again after an error.
+A write: it needs --env prod or --env staging.
+
+Example:
+  purchasely retention-messages copy yearly_offer monthly_offer --app app_xxx --env prod --dry-run
+```
+
+### `purchasely retention-messages list`
+
+```text
+Usage: purchasely retention-messages list [options]
+
+List the Apple retention messages
+
+Options:
+  --output <format>            json or table. Default: table in a terminal, json when piped, with
+                               --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                               CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                  prod or staging. Mandatory for writes
+  --dry-run                    print the request without sending it
+  --yes                        accept the confirmation prompt of a risky change
+  --reason <text>              why you run this command (sent in the User-Agent)
+  --rate <n>                   requests per second, lower than the default
+  --i-asked-backend            allow a rate above the hard cap
+  --out <file>                 write the JSON output to a file, or - for stdout
+  --app <app_id>               application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                               then `apps use`
+  --environment <environment>  sandbox or production: the environment of Apple (default: both)
+  --fields <a,b>               the fields to print, or * for all of them
+  -h, --help                   display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+Example:
+  purchasely retention-messages list --app app_xxx --environment sandbox
+```
+
+## retention-rules
+
+Apple Retention Messaging: the targeting rules
+
+### `purchasely retention-rules`
+
+```text
+Usage: purchasely retention-rules [options] [command]
+
+Apple Retention Messaging: the targeting rules
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  list [options]             List the retention targeting rules
+  copy [options] <rules...>  Copy retention targeting rules from SANDBOX to PRODUCTION
+  help [command]             display help for command
+```
+
+### `purchasely retention-rules copy`
+
+```text
+Usage: purchasely retention-rules copy [options] <rules...>
+
+Copy retention targeting rules from SANDBOX to PRODUCTION
+
+Arguments:
+  rules              ids of SANDBOX rules (retention-rules list)
+
+Options:
+  --output <format>  json or table. Default: table in a terminal, json when piped, with --out, or
+                     under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI, CURSOR_AGENT) or CI.
+                     Use --output json to force json
+  --env <env>        prod or staging. Mandatory for writes
+  --dry-run          print the request without sending it
+  --yes              accept the confirmation prompt of a risky change
+  --reason <text>    why you run this command (sent in the User-Agent)
+  --rate <n>         requests per second, lower than the default
+  --i-asked-backend  allow a rate above the hard cap
+  --out <file>       write the JSON output to a file, or - for stdout
+  --app <app_id>     application public id. Without it: PURCHASELY_APP, .purchasely.json, then `apps
+                     use`
+  -h, --help         display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+The copy keeps the audience, the offer or the plan, and the active state. Its message is the PRODUCTION
+message with the same vendor id: run retention-messages copy first. Copies go after the rules that
+PRODUCTION already has, in their SANDBOX order. An active rule starts to answer Apple when its message is
+approved. A rule that PRODUCTION already has is skipped. --dry-run reads the rules and prints the
+requests, and creates nothing. A write: it needs --env prod or --env staging.
+
+Example:
+  purchasely retention-rules copy rtrule_xxx rtrule_yyy --app app_xxx --env prod --dry-run
+```
+
+### `purchasely retention-rules list`
+
+```text
+Usage: purchasely retention-rules list [options]
+
+List the retention targeting rules
+
+Options:
+  --output <format>            json or table. Default: table in a terminal, json when piped, with
+                               --out, or under an agent (CLAUDECODE, CODEX_THREAD_ID, GEMINI_CLI,
+                               CURSOR_AGENT) or CI. Use --output json to force json
+  --env <env>                  prod or staging. Mandatory for writes
+  --dry-run                    print the request without sending it
+  --yes                        accept the confirmation prompt of a risky change
+  --reason <text>              why you run this command (sent in the User-Agent)
+  --rate <n>                   requests per second, lower than the default
+  --i-asked-backend            allow a rate above the hard cap
+  --out <file>                 write the JSON output to a file, or - for stdout
+  --app <app_id>               application public id. Without it: PURCHASELY_APP, .purchasely.json,
+                               then `apps use`
+  --environment <environment>  sandbox or production: the environment of Apple (default: both)
+  --fields <a,b>               the fields to print, or * for all of them
+  -h, --help                   display help for command
+
+Needs the browser login (`purchasely auth login --browser`), not the Management API key.
+The app comes from --app, PURCHASELY_APP, .purchasely.json or `apps use`, never from the first app of a key.
+--env is the Purchasely server. SANDBOX and PRODUCTION are the environments of Apple: both are on --env prod.
+
+Example:
+  purchasely retention-rules list --app app_xxx --environment sandbox
 ```
 
 ## screen-versions

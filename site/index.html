@@ -302,7 +302,7 @@ footer{margin:clamp(4rem,9vw,7rem) 0 var(--gutter)}
       <pre id="install-cmd"><code>curl -fsSL https://cli.purchasely.io/install.sh | sh</code></pre>
       <button class="btn" type="button" data-copy="install-cmd" aria-label="Copy the install command">Copy</button>
     </div>
-    <p class="req">macOS and Linux (Windows: see Start in one minute). Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login</code> with a Management API key. For AI screens and support, also run <code>purchasely auth login --browser</code> to sign in with your Purchasely account. No key yet? Try <code>purchasely demo</code>.</p>
+    <p class="req">macOS and Linux (Windows: see Start in one minute). Install with <code>brew tap purchasely/cli https://github.com/Purchasely/cli</code>, <code>brew trust purchasely/cli</code> (Homebrew 7 and later), then <code>brew install purchasely</code>, or with the command below. Then <code>purchasely auth login</code> with a Management API key. For AI screens, support and Apple retention messages, also run <code>purchasely auth login --browser</code> to sign in with your Purchasely account. No key yet? Try <code>purchasely demo</code>.</p>
   </div>
   <div class="term hero-term" role="group" aria-label="Example terminal session">
     <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -474,6 +474,15 @@ purchasely support show &lt;id&gt;
 purchasely support reply &lt;id&gt; --env prod --message "Thanks, it works now"</code></pre>
     </article>
     <article>
+      <h3>Move Apple retention messages to production</h3>
+      <p class="soft">Copy the messages and the targeting rules that you tested in the SANDBOX of Apple. Each icon becomes the PRODUCTION icon with the same name. What PRODUCTION already has is skipped.</p>
+<pre class="code"><code>purchasely auth login --browser
+purchasely retention-messages list --app app_xxx --environment sandbox
+purchasely retention-messages copy yearly_offer --app app_xxx --env prod --dry-run
+purchasely retention-rules copy rtrule_xxx --app app_xxx --env prod --dry-run</code></pre>
+      <p class="soft">Remove <code>--dry-run</code> to create them. Each message goes to Apple review at once and cannot change after that.</p>
+    </article>
+    <article>
       <h3>Check that an app can sell</h3>
       <p class="soft">One read request lists what stops an app from selling: stores, store keys, products, plans and screens. Each check is ok, warning or missing.</p>
 <pre class="code"><code>purchasely status --app app_xxx --output table</code></pre>
@@ -527,7 +536,7 @@ purchasely catalog plan catalog.json --app app_xxx --env staging --plan plan.jso
         <tr><th scope="row">Repeat the same task</th><td>A script runs it again, with no AI and no tokens</td><td>The model runs it again, each time</td></tr>
         <tr><th scope="row">CI and automation</th><td>Yes: an environment variable for the key, stable exit codes</td><td>Not made for it</td></tr>
         <tr><th scope="row">Needs a shell</th><td>Yes</td><td>No: it also works in chat and browser apps</td></tr>
-        <tr><th scope="row">Access per user</th><td>One API key per person or per pipeline, plus a browser login with your Purchasely account for AI screens and support</td><td>Can use a login per user (OAuth), which suits shared or hosted agents</td></tr>
+        <tr><th scope="row">Access per user</th><td>One API key per person or per pipeline, plus a browser login with your Purchasely account for AI screens, support and Apple retention messages</td><td>Can use a login per user (OAuth), which suits shared or hosted agents</td></tr>
       </tbody>
     </table>
   </div>
@@ -672,7 +681,7 @@ purchasely catalog plan catalog.json --app app_xxx --env staging --plan plan.jso
         <pre id="step-login"><code>purchasely auth login</code></pre>
         <button class="btn" type="button" data-copy="step-login" aria-label="Copy the login command">Copy</button>
       </div>
-      <p class="soft">Create the key in the Purchasely Console, from the account menu, in Management API keys. It is not the SDK API key of your app. The CLI asks for the key with a hidden prompt. In CI, set <code>PURCHASELY_API_KEY</code> as a secret instead. For AI screens and support, also run <code>purchasely auth login --browser</code>: you sign in with your Purchasely account in the browser, with no key to paste.</p>
+      <p class="soft">Create the key in the Purchasely Console, from the account menu, in Management API keys. It is not the SDK API key of your app. The CLI asks for the key with a hidden prompt. In CI, set <code>PURCHASELY_API_KEY</code> as a secret instead. For AI screens, support and Apple retention messages, also run <code>purchasely auth login --browser</code>: you sign in with your Purchasely account in the browser, with no key to paste.</p>
     </li>
     <li>
       <h3>Read your first data</h3>

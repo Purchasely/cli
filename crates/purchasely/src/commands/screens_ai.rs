@@ -7,7 +7,7 @@ use crate::{
         errors::{CliError, EXIT, usage},
         http::read_only_error,
         json::{self, Value},
-        mcp, oauth,
+        mcp,
         output::{self, EmitOptions},
         runtime::{self, Runtime},
     },
@@ -120,21 +120,7 @@ fn run_call(
     let arguments = Value::Object(arguments);
     if p.flag("dry-run") {
         banner(rt, "unread");
-        let request = Value::Object(vec![
-            ("method".into(), string("POST")),
-            ("url".into(), Value::from(mcp::url(&env))),
-            (
-                "headers".into(),
-                Value::Object(vec![(
-                    "Authorization".into(),
-                    string("Bearer <browser login>"),
-                )]),
-            ),
-            (
-                "body".into(),
-                mcp::request(2, "tools/call", mcp::tool_params(call.tool, arguments)),
-            ),
-        ]);
+        let request = mcp::dry_run(&env, call.tool, arguments);
         rt.d.host.stdout(&format!(
             "{}\n",
             json::stringify_pretty(&request).unwrap_or_default()
@@ -159,32 +145,7 @@ fn run_call(
     if call.write && rt.read_only() {
         return Err(read_only_error(&rt.d));
     }
-    let login = match oauth::access_token(rt, &env) {
-        Ok(login) => {
-            banner(rt, "browser");
-            login
-        }
-        Err(e) => {
-            banner(
-                rt,
-                if e.code == "UNAUTHORIZED" {
-                    "-"
-                } else {
-                    "unreadable"
-                },
-            );
-            return Err(e);
-        }
-    };
-    let rate = rt.rate("management", p.opt("rate"), p.flag("i-asked-backend"))?;
-    let client = mcp::Client::connect(
-        rt,
-        &env,
-        login.access_token,
-        login.client_id,
-        p.opt("reason").map(str::to_owned),
-        rate,
-    )?;
+    let client = mcp::Client::connect_browser(rt, p, &env, banner)?;
     let mut answer = client.call(call.tool, arguments, call.write)?;
     if call.write && !p.flag("no-wait") {
         answer = wait(rt, &client, &app, &env, answer)?;

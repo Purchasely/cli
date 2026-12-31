@@ -229,7 +229,7 @@ pub fn html(r: &Reference) -> String {
       <li><a href="{DOCS}">Management API docs</a></li>
       <li><a href="https://www.purchasely.com">purchasely.com</a></li>
     </ul>
-    <small>© 2026 Purchasely. All rights reserved.</small>
+    <small>© Purchasely. All rights reserved.</small>
   </div>
 </footer>
 </div>

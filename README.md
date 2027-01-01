@@ -95,4 +95,4 @@ rm "$(command -v purchasely)"
 
 ## License
 
-Copyright (c) 2026 Purchasely SAS. All rights reserved. Only customers of Purchasely may use the CLI, to use the Purchasely platform. See [LICENSE](LICENSE).
+Copyright (c) 2026-present Purchasely SAS. All rights reserved. Only customers of Purchasely may use the CLI, to use the Purchasely platform. See [LICENSE](LICENSE).
